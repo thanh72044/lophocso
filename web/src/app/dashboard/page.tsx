@@ -409,23 +409,31 @@ async function DashboardContent() {
                   <span className="font-medium text-slate-700">
                     I.1 Trắc nghiệm A/B/C/D
                   </span>
-                  <span className="font-semibold text-indigo-700">~3,0đ</span>
+                  <span className="font-semibold text-indigo-700">
+                    ~3,0 điểm
+                  </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
                   <span className="font-medium text-slate-700">
                     I.2 Đúng / Sai (4 ý a,b,c,d)
                   </span>
-                  <span className="font-semibold text-indigo-700">~2,0đ</span>
+                  <span className="font-semibold text-indigo-700">
+                    ~2,0 điểm
+                  </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
                   <span className="font-medium text-slate-700">
                     I.3 Trả lời ngắn
                   </span>
-                  <span className="font-semibold text-indigo-700">~2,0đ</span>
+                  <span className="font-semibold text-indigo-700">
+                    ~2,0 điểm
+                  </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
                   <span className="font-medium text-slate-700">II. Tự luận</span>
-                  <span className="font-semibold text-indigo-700">~3,0đ</span>
+                  <span className="font-semibold text-indigo-700">
+                    ~3,0 điểm
+                  </span>
                 </div>
               </div>
 
@@ -434,10 +442,10 @@ async function DashboardContent() {
                   Thang điểm lũy tiến câu Đúng/Sai 4 ý:
                 </p>
                 <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-indigo-800">
-                  <span>• Đúng 1 ý: 0,10đ</span>
-                  <span>• Đúng 2 ý: 0,25đ</span>
-                  <span>• Đúng 3 ý: 0,50đ</span>
-                  <span>• Đúng 4 ý: 1,00đ</span>
+                  <span>• Đúng 1 ý: 0,10 điểm</span>
+                  <span>• Đúng 2 ý: 0,25 điểm</span>
+                  <span>• Đúng 3 ý: 0,50 điểm</span>
+                  <span>• Đúng 4 ý: 1,00 điểm</span>
                 </div>
               </div>
             </section>

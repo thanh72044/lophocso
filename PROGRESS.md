@@ -19,10 +19,9 @@
 - [x] Khởi tạo Git và đẩy mã nguồn lên GitHub Private repo (`https://github.com/thanh72044/lophocso.git`).
 - [x] Khởi tạo Next.js (`web/`) với TypeScript, Tailwind CSS, ESLint, App Router (`src/`) và cài các thư viện (`@supabase/supabase-js`, `@supabase/ssr`, `@google/genai`, `docx`, `exceljs`, `lucide-react`).
 - [x] **Hoàn tất Giai đoạn 0:** Tạo Project Supabase (Singapore), chạy `supabase/schema.sql`, lấy Gemini API Key, cấu hình `web/.env.local`, cấu hình Redirect URL và deploy bản khung thành công lên Vercel (`Root Directory = web`).
-- [x] **Bước 1.1 (MVP):** Xác thực & Hồ sơ Giáo viên (`/login`, `/dashboard`, `/auth/callback`, `/auth/signout`, `src/proxy.ts` bảo vệ route, thanh trạng thái gói cước & lượt AI, cập nhật thông tin giáo viên/trường).
-- [x] **Bước 1.2 (MVP):** Quản lý Lớp học & Học sinh (`/classes`, thêm/sửa/xóa lớp, chọn Khối 1–12, tùy chọn bật/tắt chia Tổ 1–4 theo từng lớp, Import từ file `.xlsx`/`.csv`/file mẫu hoặc dán nhanh từ Excel, áp dụng giới hạn gói Free 1 lớp / 20 HS).
-
-- [x] **Bước 1.3 (MVP):** Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams`, `/exams/matrix` — 100% code thuần 0đ AI; hỗ trợ CV 7991 & TT 27, tự cân tròn 10,00 điểm, tự sinh Bản Đặc tả và xuất file Word `.docx`).
+- [x] **Bước 1.1 (MVP):** Xác thực & Hồ sơ Giáo viên (`/login`, `/reset-password`, `/dashboard`, `/auth/callback`, `/auth/signout`, `src/proxy.ts` bảo vệ route; có nút xem/ẩn mật khẩu, quên & đổi mật khẩu; hỗ trợ phân quyền `role = 'admin'` full access; Dashboard 2 cột kèm bảng tra cứu nhanh CV 7991 và cập nhật tên giáo viên/trường).
+- [x] **Bước 1.2 (MVP):** Quản lý Lớp học & Học sinh (`/classes`, thêm/sửa/xóa lớp, menu chọn Khối Lớp 1–12, tùy chọn tích bật/tắt chia Tổ 1–4 theo từng lớp, Import từ file `.xlsx`/`.csv`/tải file mẫu hoặc dán nhanh từ Excel, nút quay về trang chủ, áp dụng giới hạn gói Free 1 lớp / 20 HS).
+- [x] **Bước 1.3 (MVP):** Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams`, `/exams/matrix` — 100% code thuần 0đ AI; hỗ trợ CV 7991 & TT 27, tích bật/tắt từng dạng câu hỏi, nhãn tiếng Việt rõ ràng + chú giải mức độ, tự cân tròn 10,00 điểm, tự sinh Bản Đặc tả và xuất file Word `.docx` khổ A4 dọc kèm khung ký duyệt BGH / Tổ trưởng / Người ra đề chống tách trang).
 
 ---
 
@@ -33,6 +32,9 @@
 ---
 
 ## 📝 Ghi chú / Vấn đề cần nhớ
-- Thư mục `web/` đã được khởi tạo bằng Next.js 16.5.0 (`src/` + Tailwind CSS + TypeScript); khi deploy Vercel nhớ set **Root Directory = `web`**.
-- Khi làm phần đề thi CV 7991 cần hỗ trợ đủ 4 dạng: `multiple_choice`, `true_false_4`, `short_answer`, `essay`.
+- Thư mục `web/` đang dùng Next.js 16.5.0 (`src/proxy.ts` thay cho `middleware.ts`, bật `cacheComponents: true` nên các Server Component đọc `cookies()`/`searchParams` cần bọc trong `<Suspense>`); khi deploy Vercel nhớ set **Root Directory = `web`**.
+- Production URL đang chạy trên Vercel: `https://lophocso-beta.vercel.app`.
+- Khi cần bật đăng nhập Google 1 chạm, cần thêm Google Client ID & Secret trong Supabase (`Authentication -> Providers -> Google`); hiện tại đăng nhập Email/Mật khẩu + Quên/Đổi mật khẩu đang hoạt động bình thường.
+- Nếu cần nâng một tài khoản thành Admin (`role = 'admin'`), chạy câu lệnh `alter table public.profiles add column if not exists role ...` và `update public.profiles set role = 'admin', plan = 'pro', ai_credits = 9999 where email = '...'` trong Supabase SQL Editor.
+- Khi làm Bước 1.4–1.5 (`exam_questions`), cần hỗ trợ đủ 4 dạng: `multiple_choice`, `true_false_4`, `short_answer`, `essay` theo chuẩn `docs/CHUAN_DE_THI.md`.
 

@@ -1,0 +1,8 @@
+# Quy tắc Dự án LopHocSo (dành cho Cline)
+
+1. Đọc `AGENTS.md`, `PLAN.md`, `PROGRESS.md` và `docs/CHUAN_DE_THI.md` ở thư mục gốc `C:\lophocso` để nắm toàn bộ bối cảnh sản phẩm, chuẩn đề thi CV 7991/TT 27, tech stack (Next.js + Supabase + Vercel) và tiến độ hiện tại.
+2. Luôn trả lời và giải thích ngắn gọn, rõ ràng bằng tiếng Việt.
+3. Code Next.js sẽ đặt trong thư mục con `C:\lophocso\web` (tránh trộn với `PLAN.md`, `supabase/schema.sql`).
+4. Ưu tiên dùng code thuần cho Ma trận 7991/TT27, trộn đề và xuất Word (`.docx`); chỉ gọi Gemini API tại Server Route (`/api/ai/...`) và luôn kiểm tra quota/credits của người dùng trong `profiles`.
+5. Không bao giờ hardcode API Key (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `SEPAY_WEBHOOK_SECRET`).
+6. Sau mỗi phần hoàn thành, nhớ cập nhật lại `PROGRESS.md`.

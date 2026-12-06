@@ -3,7 +3,7 @@
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
 **Cập nhật lần cuối:** 2026-12-06  
-**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.3: Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams/matrix`)
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.4: Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`)
 
 ---
 
@@ -22,10 +22,11 @@
 - [x] **Bước 1.1 (MVP):** Xác thực & Hồ sơ Giáo viên (`/login`, `/dashboard`, `/auth/callback`, `/auth/signout`, `src/proxy.ts` bảo vệ route, thanh trạng thái gói cước & lượt AI, cập nhật thông tin giáo viên/trường).
 - [x] **Bước 1.2 (MVP):** Quản lý Lớp học & Học sinh (`/classes`, thêm/sửa/xóa lớp, chọn Khối 1–12, tùy chọn bật/tắt chia Tổ 1–4 theo từng lớp, Import từ file `.xlsx`/`.csv`/file mẫu hoặc dán nhanh từ Excel, áp dụng giới hạn gói Free 1 lớp / 20 HS).
 
+- [x] **Bước 1.3 (MVP):** Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams`, `/exams/matrix` — 100% code thuần 0đ AI; hỗ trợ CV 7991 & TT 27, tự cân tròn 10,00 điểm, tự sinh Bản Đặc tả và xuất file Word `.docx`).
+
 ---
 
 ## ⏳ Việc cần làm tiếp theo (Giai đoạn 1 — MVP)
-- [ ] **Bước 1.3:** Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams/matrix` — 100% code thuần, 0đ AI).
 - [ ] **Bước 1.4:** Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`, đổi số câu tương tự).
 - [ ] **Bước 1.5:** Máy Trộn Đề & Xuất File Word chuẩn (`/api/exams/[id]/export`).
 

@@ -66,13 +66,17 @@ export function AppHeader({
               <Users className="h-4 w-4" />
               Lớp học
             </Link>
-            <span
-              title="Sẽ mở ở Bước 1.3"
-              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-1.5 text-slate-400"
+            <Link
+              href="/exams"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activePath === "/exams"
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
             >
               <FileSpreadsheet className="h-4 w-4" />
               Đề thi &amp; Ma trận
-            </span>
+            </Link>
           </nav>
         </div>
 
@@ -136,6 +140,17 @@ export function AppHeader({
         >
           <Users className="h-3.5 w-3.5" />
           Lớp học
+        </Link>
+        <Link
+          href="/exams"
+          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
+            activePath === "/exams"
+              ? "bg-indigo-50 text-indigo-700"
+              : "text-slate-600"
+          }`}
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" />
+          Đề thi &amp; Ma trận
         </Link>
       </nav>
     </header>

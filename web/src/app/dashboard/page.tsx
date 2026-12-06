@@ -10,7 +10,6 @@ import {
   FileSpreadsheet,
   Sparkles,
   FileDown,
-  Lock,
   CheckCircle2,
   Circle,
   BookOpen,
@@ -115,7 +114,8 @@ async function DashboardContent() {
       done: totalExams > 0,
       title: "3. Dựng Ma trận 7991/TT27 & trộn đề Word",
       desc: "Cân tròn 10 điểm tự động, nhờ AI sinh câu hỏi và xuất nhiều mã đề.",
-      badge: totalExams > 0 ? `${totalExams} đề` : "Bước 1.3 – 1.5",
+      badge: totalExams > 0 ? `${totalExams} đề` : "Dựng Ma trận →",
+      href: "/exams/matrix",
     },
   ];
 
@@ -340,34 +340,44 @@ async function DashboardContent() {
                     <FileSpreadsheet className="h-4 w-4 text-indigo-600" />
                     Đề thi &amp; Ma trận gần đây
                   </h2>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                    <Lock className="h-3 w-3" />
-                    Bước 1.3 – 1.5
-                  </span>
+                  <Link
+                    href="/exams"
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+                  >
+                    Quản lý đề →
+                  </Link>
                 </div>
 
                 {recentExams && recentExams.length > 0 ? (
                   <ul className="space-y-2">
                     {(recentExams as RecentExam[]).map((exam) => (
-                      <li
-                        key={exam.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm"
-                      >
-                        <span className="truncate font-medium text-slate-800">
-                          {exam.title}
-                        </span>
-                        <span className="ml-2 shrink-0 rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                          {exam.standard_type.toUpperCase()}
-                        </span>
+                      <li key={exam.id}>
+                        <Link
+                          href={`/exams/matrix?examId=${exam.id}`}
+                          className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm transition hover:border-indigo-200 hover:bg-indigo-50/40"
+                        >
+                          <span className="truncate font-medium text-slate-800">
+                            {exam.title}
+                          </span>
+                          <span className="ml-2 shrink-0 rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                            {exam.standard_type.toUpperCase()}
+                          </span>
+                        </Link>
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
                     <p className="text-xs text-slate-500">
-                      Chưa có đề thi nào. Các đề soạn theo chuẩn CV 7991 / TT27
-                      sẽ hiển thị để xuất Word 1 chạm.
+                      Chưa có đề thi nào. Dựng khung Ma trận &amp; Bản Đặc tả
+                      tròn 10 điểm chỉ trong vài giây.
                     </p>
+                    <Link
+                      href="/exams/matrix"
+                      className="mt-2.5 inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                    >
+                      + Dựng Ma trận đầu tiên
+                    </Link>
                   </div>
                 )}
               </div>

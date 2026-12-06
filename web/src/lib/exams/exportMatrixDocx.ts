@@ -1,0 +1,408 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  Footer,
+  Packer,
+  PageOrientation,
+  Paragraph,
+  ShadingType,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  VerticalAlign,
+  WidthType,
+  convertMillimetersToTwip,
+} from "docx";
+import {
+  COGNITIVE_LEVELS,
+  QUESTION_TYPES,
+  QUESTION_TYPE_LABELS,
+  calculateMatrixSummary,
+  formatScoreVi,
+  getCognitiveLabels,
+  type ExamMatrixConfig,
+} from "@/lib/exams/matrix";
+
+export interface MatrixExportMeta {
+  title: string;
+  subject: string;
+  grade: string;
+  schoolName?: string;
+  durationMinutes: number;
+  isPro: boolean;
+}
+
+const FONT_NAME = "Times New Roman";
+
+const CELL_BORDERS = {
+  top: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
+  bottom: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
+  left: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
+  right: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
+};
+
+function makeCell(
+  text: string,
+  options?: {
+    bold?: boolean;
+    align?: (typeof AlignmentType)[keyof typeof AlignmentType];
+    colSpan?: number;
+    rowSpan?: number;
+    shading?: string;
+    sizeHalfPt?: number;
+    widthPct?: number;
+  }
+): TableCell {
+  return new TableCell({
+    columnSpan: options?.colSpan,
+    rowSpan: options?.rowSpan,
+    verticalAlign: VerticalAlign.CENTER,
+    borders: CELL_BORDERS,
+    width: options?.widthPct
+      ? { size: options.widthPct, type: WidthType.PERCENTAGE }
+      : undefined,
+    shading: options?.shading
+      ? { type: ShadingType.CLEAR, fill: options.shading }
+      : undefined,
+    margins: {
+      top: 60,
+      bottom: 60,
+      left: 70,
+      right: 70,
+    },
+    children: [
+      new Paragraph({
+        alignment: options?.align ?? AlignmentType.CENTER,
+        children: [
+          new TextRun({
+            text,
+            font: FONT_NAME,
+            size: options?.sizeHalfPt ?? 20, // 10pt mặc định cho bảng nhiều cột
+            bold: options?.bold ?? false,
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+export async function buildMatrixDocxBlob(
+  config: ExamMatrixConfig,
+  meta: MatrixExportMeta
+): Promise<Blob> {
+  const summary = calculateMatrixSummary(config);
+  const levelLabels = getCognitiveLabels(config.standard);
+  const standardName =
+    config.standard === "tt27"
+      ? "Thông tư 27 (Tiểu học)"
+      : "Công văn 7991 (THCS / THPT)";
+
+  // Hàng tiêu đề 1 của Bảng Ma trận
+  const headerRow1 = new TableRow({
+    tableHeader: true,
+    children: [
+      makeCell("TT", { bold: true, rowSpan: 2, shading: "E2E8F0", widthPct: 4 }),
+      makeCell("Chủ đề / Nội dung kiến thức", {
+        bold: true,
+        rowSpan: 2,
+        shading: "E2E8F0",
+        widthPct: 22,
+      }),
+      ...QUESTION_TYPES.map((qType) =>
+        makeCell(
+          `${QUESTION_TYPE_LABELS[qType].short}\n(${formatScoreVi(config.pointsPerQuestion[qType])}đ/câu)`,
+          { bold: true, colSpan: 3, shading: "E2E8F0", widthPct: 14 }
+        )
+      ),
+      makeCell("Tổng câu", {
+        bold: true,
+        rowSpan: 2,
+        shading: "E2E8F0",
+        widthPct: 9,
+      }),
+      makeCell("Tổng điểm", {
+        bold: true,
+        rowSpan: 2,
+        shading: "E2E8F0",
+        widthPct: 9,
+      }),
+    ],
+  });
+
+  // Hàng tiêu đề 2 (NB / TH / VD cho mỗi dạng)
+  const headerRow2 = new TableRow({
+    tableHeader: true,
+    children: QUESTION_TYPES.flatMap(() =>
+      COGNITIVE_LEVELS.map((level) =>
+        makeCell(levelLabels[level].short, {
+          bold: true,
+          shading: "F1F5F9",
+          sizeHalfPt: 18,
+        })
+      )
+    ),
+  });
+
+  // Các hàng chủ đề
+  const topicRows = config.topics.map((row, idx) => {
+    const totals = summary.topicTotals[row.id] ?? { count: 0, points: 0 };
+    return new TableRow({
+      children: [
+        makeCell(String(idx + 1)),
+        makeCell(row.topic || `Chủ đề ${idx + 1}`, {
+          align: AlignmentType.LEFT,
+          bold: true,
+        }),
+        ...QUESTION_TYPES.flatMap((qType) =>
+          COGNITIVE_LEVELS.map((level) => {
+            const count = row.counts[qType][level] || 0;
+            return makeCell(count > 0 ? String(count) : "");
+          })
+        ),
+        makeCell(String(totals.count), { bold: true }),
+        makeCell(formatScoreVi(totals.points), { bold: true }),
+      ],
+    });
+  });
+
+  // Hàng tổng số câu
+  const totalQuestionsRow = new TableRow({
+    children: [
+      makeCell("Tổng số câu", {
+        bold: true,
+        colSpan: 2,
+        shading: "F8FAFC",
+      }),
+      ...QUESTION_TYPES.flatMap((qType) =>
+        COGNITIVE_LEVELS.map((level) => {
+          const sum = config.topics.reduce(
+            (acc, row) => acc + (row.counts[qType][level] || 0),
+            0
+          );
+          return makeCell(sum > 0 ? String(sum) : "0", {
+            bold: true,
+            shading: "F8FAFC",
+          });
+        })
+      ),
+      makeCell(String(summary.totalQuestions), {
+        bold: true,
+        shading: "E0E7FF",
+      }),
+      makeCell("", { shading: "F8FAFC" }),
+    ],
+  });
+
+  // Hàng tổng điểm từng phần
+  const totalPointsRow = new TableRow({
+    children: [
+      makeCell("Tổng số điểm", {
+        bold: true,
+        colSpan: 2,
+        shading: "F8FAFC",
+      }),
+      ...QUESTION_TYPES.map((qType) =>
+        makeCell(
+          `${formatScoreVi(summary.byType[qType].points)} (${summary.byType[qType].percent}%)`,
+          { bold: true, colSpan: 3, shading: "F8FAFC" }
+        )
+      ),
+      makeCell("100%", { bold: true, shading: "F8FAFC" }),
+      makeCell(formatScoreVi(summary.totalPoints), {
+        bold: true,
+        shading: "E0E7FF",
+      }),
+    ],
+  });
+
+  const matrixTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      headerRow1,
+      headerRow2,
+      ...topicRows,
+      totalQuestionsRow,
+      totalPointsRow,
+    ],
+  });
+
+  // Bảng Bản Đặc tả
+  const specHeader = new TableRow({
+    tableHeader: true,
+    children: [
+      makeCell("TT", { bold: true, shading: "E2E8F0", widthPct: 5 }),
+      makeCell("Chủ đề / Nội dung", {
+        bold: true,
+        shading: "E2E8F0",
+        widthPct: 24,
+      }),
+      makeCell("Yêu cầu cần đạt / Mô tả kiến thức", {
+        bold: true,
+        shading: "E2E8F0",
+        widthPct: 43,
+      }),
+      makeCell("Phân bổ số câu theo mức độ", {
+        bold: true,
+        shading: "E2E8F0",
+        widthPct: 28,
+      }),
+    ],
+  });
+
+  const specRows = config.topics.map((row, idx) => {
+    const details: string[] = [];
+    for (const qType of QUESTION_TYPES) {
+      const parts = COGNITIVE_LEVELS.map((level) => {
+        const count = row.counts[qType][level] || 0;
+        return count > 0 ? `${count} ${levelLabels[level].short}` : null;
+      }).filter(Boolean);
+      if (parts.length > 0) {
+        details.push(`${QUESTION_TYPE_LABELS[qType].short}: ${parts.join(", ")}`);
+      }
+    }
+
+    return new TableRow({
+      children: [
+        makeCell(String(idx + 1)),
+        makeCell(row.topic || `Chủ đề ${idx + 1}`, {
+          align: AlignmentType.LEFT,
+          bold: true,
+        }),
+        makeCell(row.requirement || "(Chưa nhập yêu cầu cần đạt)", {
+          align: AlignmentType.LEFT,
+        }),
+        makeCell(details.join(" | ") || "0 câu", {
+          align: AlignmentType.LEFT,
+        }),
+      ],
+    });
+  });
+
+  const specTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [specHeader, ...specRows],
+  });
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            size: {
+              width: convertMillimetersToTwip(297),
+              height: convertMillimetersToTwip(210),
+              orientation: PageOrientation.LANDSCAPE,
+            },
+            margin: {
+              top: convertMillimetersToTwip(15),
+              bottom: convertMillimetersToTwip(15),
+              left: convertMillimetersToTwip(15),
+              right: convertMillimetersToTwip(15),
+            },
+          },
+        },
+        footers: meta.isPro
+          ? undefined
+          : {
+              default: new Footer({
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.RIGHT,
+                    children: [
+                      new TextRun({
+                        text: "Tạo bởi LopHocSo.vn (Bản dùng thử)",
+                        font: FONT_NAME,
+                        size: 18,
+                        italics: true,
+                        color: "64748B",
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 80 },
+            children: [
+              new TextRun({
+                text: (meta.schoolName?.trim() || "TRƯỜNG .........................").toUpperCase(),
+                font: FONT_NAME,
+                size: 24,
+                bold: true,
+              }),
+            ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 60 },
+            children: [
+              new TextRun({
+                text: `MA TRẬN & BẢN ĐẶC TẢ ĐỀ KIỂM TRA: ${meta.title.toUpperCase()}`,
+                font: FONT_NAME,
+                size: 26,
+                bold: true,
+              }),
+            ],
+          }),
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 200 },
+            children: [
+              new TextRun({
+                text: `Môn: ${meta.subject || "..."}  —  Khối: ${meta.grade || "..."}  —  Thời gian: ${meta.durationMinutes} phút  —  Chuẩn: ${standardName}`,
+                font: FONT_NAME,
+                size: 22,
+                italics: true,
+              }),
+            ],
+          }),
+          new Paragraph({
+            spacing: { after: 100 },
+            children: [
+              new TextRun({
+                text: "I. KHUNG MA TRẬN ĐỀ KIỂM TRA",
+                font: FONT_NAME,
+                size: 24,
+                bold: true,
+              }),
+            ],
+          }),
+          matrixTable,
+          new Paragraph({
+            spacing: { before: 120, after: 200 },
+            children: [
+              new TextRun({
+                text: `Tỷ lệ mức độ: ${COGNITIVE_LEVELS.map(
+                  (level) =>
+                    `${levelLabels[level].full}: ${summary.byLevel[level].percent}% (${formatScoreVi(summary.byLevel[level].points)} điểm)`
+                ).join("  |  ")}`,
+                font: FONT_NAME,
+                size: 20,
+                italics: true,
+              }),
+            ],
+          }),
+          new Paragraph({
+            spacing: { before: 160, after: 100 },
+            children: [
+              new TextRun({
+                text: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA",
+                font: FONT_NAME,
+                size: 24,
+                bold: true,
+              }),
+            ],
+          }),
+          specTable,
+        ],
+      },
+    ],
+  });
+
+  return await Packer.toBlob(doc);
+}
+

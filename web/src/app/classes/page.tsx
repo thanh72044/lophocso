@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { AppHeader } from "@/components/layout/AppHeader";
 import {
@@ -107,7 +109,7 @@ async function ClassesContent({
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
               Quản lý Lớp học &amp; Học sinh
@@ -117,6 +119,14 @@ async function ClassesContent({
               giây.
             </p>
           </div>
+
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Về trang chủ
+          </Link>
         </div>
 
         <ClassesManager

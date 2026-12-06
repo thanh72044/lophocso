@@ -6,7 +6,7 @@ export interface ParsedStudentRow {
   teamName?: TeamName;
 }
 
-function normalizeTeam(raw?: string): TeamName | undefined {
+export function normalizeTeamName(raw?: string): TeamName | undefined {
   if (!raw) return undefined;
   const cleaned = raw.trim().toLowerCase();
   if (cleaned === "1" || cleaned === "tổ 1" || cleaned === "to 1") return "Tổ 1";
@@ -44,10 +44,10 @@ export function parsePastedStudents(rawText: string): ParsedStudentRow[] {
       const firstIsOrder = /^\d+[.)]?$/.test(cols[0]);
       if (firstIsOrder) {
         namePart = cols[1] ?? "";
-        teamName = normalizeTeam(cols[2]);
+        teamName = normalizeTeamName(cols[2]);
       } else {
         namePart = cols[0];
-        teamName = normalizeTeam(cols[1]);
+        teamName = normalizeTeamName(cols[1]);
       }
     }
 

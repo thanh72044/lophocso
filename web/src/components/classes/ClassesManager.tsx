@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   TEAM_OPTIONS,
@@ -27,6 +27,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Star,
+  Upload,
+  Download,
 } from "lucide-react";
 
 export interface ClassRecord {
@@ -143,6 +145,8 @@ export function ClassesManager({
     "auto_balance" | TeamName
   >("auto_balance");
   const [importingStudents, setImportingStudents] = useState(false);
+  const [parsingFile, setParsingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Thêm lẻ 1 học sinh
   const [singleName, setSingleName] = useState("");
@@ -377,6 +381,59 @@ export function ClassesManager({
         cls.id === classId ? { ...cls, student_count: newCount } : cls
       )
     );
+  }
+
+  async function handleUploadExcelFile(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    clearFlash();
+    setParsingFile(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const response = await fetch("/api/classes/parse-excel", {
+        method: "POST",
+        body: formData,
+      });
+
+      const payload = (await response.json()) as {
+        rows?: { fullName: string; teamName?: TeamName }[];
+        error?: string;
+      };
+
+      if (!response.ok || !payload.rows) {
+        setErrorMsg(payload.error ?? "Không đọc được file Excel.");
+        return;
+      }
+
+      if (payload.rows.length === 0) {
+        setErrorMsg(
+          `File "${file.name}" không có dòng tên học sinh hợp lệ nào.`
+        );
+        return;
+      }
+
+      const formattedText = payload.rows
+        .map((row) =>
+          row.teamName ? `${row.fullName}\t${row.teamName}` : row.fullName
+        )
+        .join("\n");
+
+      setPasteText(formattedText);
+      setSuccessMsg(
+        `Đã đọc ${payload.rows.length} học sinh từ file "${file.name}". Kiểm tra lại danh sách bên dưới rồi bấm "Thêm ${payload.rows.length} học sinh vào lớp".`
+      );
+    } catch {
+      setErrorMsg("Có lỗi kết nối khi đọc file Excel.");
+    } finally {
+      setParsingFile(false);
+    }
   }
 
   async function handleImportStudents() {
@@ -951,14 +1008,49 @@ export function ClassesManager({
               {/* Import nhanh 5 giây từ Excel */}
               {showImportBox && (
                 <section className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-xs">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <ClipboardPaste className="h-4 w-4 text-indigo-600" />
-                      Import nhanh 5 giây (Copy từ Excel / Google Sheets dán vào đây)
-                    </h2>
-                    <span className="text-xs text-slate-500">
-                      Mỗi dòng 1 học sinh • Tự bỏ STT đầu dòng
-                    </span>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                        <ClipboardPaste className="h-4 w-4 text-indigo-600" />
+                        Import học sinh (Tải file Excel hoặc dán trực tiếp)
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Hỗ trợ file .xlsx / .csv (cả kiểu tách 2 cột Họ &amp; Tên)
+                        hoặc copy cột tên dán vào ô dưới.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".xlsx,.csv,.txt"
+                        onChange={handleUploadExcelFile}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={parsingFile}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50"
+                      >
+                        {parsingFile ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" />
+                        )}
+                        Chọn file .xlsx / .csv
+                      </button>
+
+                      <a
+                        href="/api/classes/sample-excel"
+                        download="Mau_Danh_Sach_Hoc_Sinh.xlsx"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Tải file mẫu
+                      </a>
+                    </div>
                   </div>
 
                   <textarea

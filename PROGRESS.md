@@ -20,7 +20,7 @@
 - [x] Khởi tạo Next.js (`web/`) với TypeScript, Tailwind CSS, ESLint, App Router (`src/`) và cài các thư viện (`@supabase/supabase-js`, `@supabase/ssr`, `@google/genai`, `docx`, `exceljs`, `lucide-react`).
 - [x] **Hoàn tất Giai đoạn 0:** Tạo Project Supabase (Singapore), chạy `supabase/schema.sql`, lấy Gemini API Key, cấu hình `web/.env.local`, cấu hình Redirect URL và deploy bản khung thành công lên Vercel (`Root Directory = web`).
 - [x] **Bước 1.1 (MVP):** Xác thực & Hồ sơ Giáo viên (`/login`, `/dashboard`, `/auth/callback`, `/auth/signout`, `src/proxy.ts` bảo vệ route, thanh trạng thái gói cước & lượt AI, cập nhật thông tin giáo viên/trường).
-- [x] **Bước 1.2 (MVP):** Quản lý Lớp học & Học sinh (`/classes`, thêm/sửa/xóa lớp, chia Tổ 1–4, Import nhanh 5 giây từ Excel, áp dụng giới hạn gói Free 1 lớp / 20 HS).
+- [x] **Bước 1.2 (MVP):** Quản lý Lớp học & Học sinh (`/classes`, thêm/sửa/xóa lớp, chọn Khối 1–12, tùy chọn bật/tắt chia Tổ 1–4 theo từng lớp, Import từ file `.xlsx`/`.csv`/file mẫu hoặc dán nhanh từ Excel, áp dụng giới hạn gói Free 1 lớp / 20 HS).
 
 ---
 

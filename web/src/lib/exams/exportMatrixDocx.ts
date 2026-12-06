@@ -17,10 +17,10 @@ import {
 } from "docx";
 import {
   COGNITIVE_LEVELS,
-  QUESTION_TYPES,
   QUESTION_TYPE_LABELS,
   calculateMatrixSummary,
   formatScoreVi,
+  getActiveQuestionTypes,
   getCognitiveLabels,
   type ExamMatrixConfig,
 } from "@/lib/exams/matrix";
@@ -93,11 +93,13 @@ export async function buildMatrixDocxBlob(
   meta: MatrixExportMeta
 ): Promise<Blob> {
   const summary = calculateMatrixSummary(config);
+  const activeTypes = getActiveQuestionTypes(config);
   const levelLabels = getCognitiveLabels(config.standard);
   const standardName =
     config.standard === "tt27"
       ? "Thông tư 27 (Tiểu học)"
       : "Công văn 7991 (THCS / THPT)";
+  const typeColWidthPct = Math.max(12, Math.floor(56 / activeTypes.length));
 
   // Hàng tiêu đề 1 của Bảng Ma trận
   const headerRow1 = new TableRow({
@@ -110,10 +112,10 @@ export async function buildMatrixDocxBlob(
         shading: "E2E8F0",
         widthPct: 22,
       }),
-      ...QUESTION_TYPES.map((qType) =>
+      ...activeTypes.map((qType) =>
         makeCell(
           `${QUESTION_TYPE_LABELS[qType].short}\n(${formatScoreVi(config.pointsPerQuestion[qType])}đ/câu)`,
-          { bold: true, colSpan: 3, shading: "E2E8F0", widthPct: 14 }
+          { bold: true, colSpan: 3, shading: "E2E8F0", widthPct: typeColWidthPct }
         )
       ),
       makeCell("Tổng câu", {
@@ -134,7 +136,7 @@ export async function buildMatrixDocxBlob(
   // Hàng tiêu đề 2 (NB / TH / VD cho mỗi dạng)
   const headerRow2 = new TableRow({
     tableHeader: true,
-    children: QUESTION_TYPES.flatMap(() =>
+    children: activeTypes.flatMap(() =>
       COGNITIVE_LEVELS.map((level) =>
         makeCell(levelLabels[level].short, {
           bold: true,
@@ -155,7 +157,7 @@ export async function buildMatrixDocxBlob(
           align: AlignmentType.LEFT,
           bold: true,
         }),
-        ...QUESTION_TYPES.flatMap((qType) =>
+        ...activeTypes.flatMap((qType) =>
           COGNITIVE_LEVELS.map((level) => {
             const count = row.counts[qType][level] || 0;
             return makeCell(count > 0 ? String(count) : "");
@@ -175,7 +177,7 @@ export async function buildMatrixDocxBlob(
         colSpan: 2,
         shading: "F8FAFC",
       }),
-      ...QUESTION_TYPES.flatMap((qType) =>
+      ...activeTypes.flatMap((qType) =>
         COGNITIVE_LEVELS.map((level) => {
           const sum = config.topics.reduce(
             (acc, row) => acc + (row.counts[qType][level] || 0),
@@ -203,7 +205,7 @@ export async function buildMatrixDocxBlob(
         colSpan: 2,
         shading: "F8FAFC",
       }),
-      ...QUESTION_TYPES.map((qType) =>
+      ...activeTypes.map((qType) =>
         makeCell(
           `${formatScoreVi(summary.byType[qType].points)} (${summary.byType[qType].percent}%)`,
           { bold: true, colSpan: 3, shading: "F8FAFC" }
@@ -253,7 +255,7 @@ export async function buildMatrixDocxBlob(
 
   const specRows = config.topics.map((row, idx) => {
     const details: string[] = [];
-    for (const qType of QUESTION_TYPES) {
+    for (const qType of activeTypes) {
       const parts = COGNITIVE_LEVELS.map((level) => {
         const count = row.counts[qType][level] || 0;
         return count > 0 ? `${count} ${levelLabels[level].short}` : null;

@@ -12,6 +12,7 @@ import {
   createPresetMatrix,
   createTopicRow,
   formatScoreVi,
+  getActiveQuestionTypes,
   getCognitiveLabels,
   type CognitiveLevel,
   type ExamMatrixConfig,
@@ -84,10 +85,32 @@ export function MatrixBuilder({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const summary = useMemo(() => calculateMatrixSummary(matrix), [matrix]);
+  const activeTypes = useMemo(() => getActiveQuestionTypes(matrix), [matrix]);
   const levelLabels = useMemo(
     () => getCognitiveLabels(matrix.standard),
     [matrix.standard]
   );
+
+  function handleToggleQuestionType(qType: QuestionType, enabled: boolean) {
+    setErrorMsg(null);
+    const current = getActiveQuestionTypes(matrix);
+    if (!enabled && current.length <= 1) {
+      setErrorMsg("Đề thi cần giữ lại ít nhất 1 dạng câu hỏi.");
+      return;
+    }
+
+    const nextSet = new Set(current);
+    if (enabled) {
+      nextSet.add(qType);
+    } else {
+      nextSet.delete(qType);
+    }
+
+    setMatrix((prev) => ({
+      ...prev,
+      enabledTypes: QUESTION_TYPES.filter((item) => nextSet.has(item)),
+    }));
+  }
 
   function handleSwitchStandard(nextStandard: StandardType) {
     if (nextStandard === matrix.standard) return;
@@ -476,28 +499,49 @@ export function MatrixBuilder({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-medium text-slate-500">Điểm / câu:</span>
-            {QUESTION_TYPES.map((qType) => (
-              <label
-                key={qType}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1"
-              >
-                <span className="font-medium text-slate-700">
-                  {QUESTION_TYPE_LABELS[qType].short}:
-                </span>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0"
-                  max="10"
-                  value={matrix.pointsPerQuestion[qType]}
-                  onChange={(e) =>
-                    handlePointPerQuestionChange(qType, e.target.value)
-                  }
-                  className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-slate-900"
-                />
-              </label>
-            ))}
+            <span className="font-semibold text-slate-600">
+              Chọn dạng câu &amp; Điểm/câu:
+            </span>
+            {QUESTION_TYPES.map((qType) => {
+              const isChecked = activeTypes.includes(qType);
+              return (
+                <div
+                  key={qType}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 transition ${
+                    isChecked
+                      ? "border-indigo-200 bg-indigo-50/60"
+                      : "border-slate-200 bg-slate-50 opacity-65"
+                  }`}
+                >
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={(e) =>
+                        handleToggleQuestionType(qType, e.target.checked)
+                      }
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <span>{QUESTION_TYPE_LABELS[qType].short}</span>
+                  </label>
+
+                  {isChecked && (
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0"
+                      max="10"
+                      aria-label={`Điểm mỗi câu ${QUESTION_TYPE_LABELS[qType].short}`}
+                      value={matrix.pointsPerQuestion[qType]}
+                      onChange={(e) =>
+                        handlePointPerQuestionChange(qType, e.target.value)
+                      }
+                      className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-slate-900"
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -624,7 +668,15 @@ export function MatrixBuilder({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1140px] border-collapse text-xs">
+            <table
+              className={`w-full border-collapse text-xs ${
+                activeTypes.length >= 4
+                  ? "min-w-[1140px]"
+                  : activeTypes.length === 3
+                    ? "min-w-[920px]"
+                    : "min-w-[680px]"
+              }`}
+            >
               <thead>
                 <tr className="bg-slate-100 text-slate-700">
                   <th
@@ -639,7 +691,7 @@ export function MatrixBuilder({
                   >
                     Chủ đề / Nội dung kiến thức
                   </th>
-                  {QUESTION_TYPES.map((qType) => (
+                  {activeTypes.map((qType) => (
                     <th
                       key={qType}
                       colSpan={3}
@@ -671,7 +723,7 @@ export function MatrixBuilder({
                   </th>
                 </tr>
                 <tr className="bg-slate-50 text-[11px] text-slate-600">
-                  {QUESTION_TYPES.flatMap((qType) =>
+                  {activeTypes.flatMap((qType) =>
                     COGNITIVE_LEVELS.map((level) => (
                       <th
                         key={`${qType}-${level}`}
@@ -711,7 +763,7 @@ export function MatrixBuilder({
                           className="w-full rounded-lg border border-transparent px-2 py-1 text-xs font-medium text-slate-900 outline-none focus:border-indigo-300 focus:bg-white"
                         />
                       </td>
-                      {QUESTION_TYPES.flatMap((qType) =>
+                      {activeTypes.flatMap((qType) =>
                         COGNITIVE_LEVELS.map((level) => {
                           const val = row.counts[qType][level];
                           return (
@@ -772,7 +824,7 @@ export function MatrixBuilder({
                   >
                     Tổng số câu
                   </td>
-                  {QUESTION_TYPES.flatMap((qType) =>
+                  {activeTypes.flatMap((qType) =>
                     COGNITIVE_LEVELS.map((level) => {
                       const colSum = matrix.topics.reduce(
                         (acc, row) => acc + (row.counts[qType][level] || 0),
@@ -801,7 +853,7 @@ export function MatrixBuilder({
                   >
                     Tổng điểm &amp; Tỷ lệ từng phần
                   </td>
-                  {QUESTION_TYPES.map((qType) => (
+                  {activeTypes.map((qType) => (
                     <td
                       key={`pts-${qType}`}
                       colSpan={3}
@@ -864,7 +916,7 @@ export function MatrixBuilder({
               </thead>
               <tbody>
                 {matrix.topics.map((row, idx) => {
-                  const breakdown = QUESTION_TYPES.map((qType) => {
+                  const breakdown = activeTypes.map((qType) => {
                     const lvlParts = COGNITIVE_LEVELS.map((lvl) => {
                       const c = row.counts[qType][lvl] || 0;
                       return c > 0 ? `${c} ${levelLabels[lvl].short}` : null;

@@ -75,8 +75,18 @@ export interface MatrixTopicRow {
 
 export interface ExamMatrixConfig {
   standard: StandardType;
+  enabledTypes?: QuestionType[];
   pointsPerQuestion: Record<QuestionType, number>;
   topics: MatrixTopicRow[];
+}
+
+export function getActiveQuestionTypes(config: ExamMatrixConfig): QuestionType[] {
+  if (!config.enabledTypes || config.enabledTypes.length === 0) {
+    return [...QUESTION_TYPES];
+  }
+  const activeSet = new Set(config.enabledTypes);
+  const ordered = QUESTION_TYPES.filter((qType) => activeSet.has(qType));
+  return ordered.length > 0 ? ordered : [...QUESTION_TYPES];
 }
 
 export interface MatrixSummary {
@@ -127,6 +137,7 @@ export function createPresetMatrix(standard: StandardType): ExamMatrixConfig {
     // Tiểu học (TT27): 6 ABCD (0.5đ = 3đ) + 4 Điền khuyết (0.5đ = 2đ) + 5 Tự luận (1.0đ = 5đ) = 10,00đ
     return {
       standard: "tt27",
+      enabledTypes: ["multiple_choice", "short_answer", "essay"],
       pointsPerQuestion: {
         multiple_choice: 0.5,
         true_false_4: 1.0,
@@ -167,6 +178,7 @@ export function createPresetMatrix(standard: StandardType): ExamMatrixConfig {
   // Phân bổ mức độ: NB 4.0đ (40%), TH 3.0đ (30%), VD 3.0đ (30%)
   return {
     standard: "cv7991",
+    enabledTypes: ["multiple_choice", "true_false_4", "short_answer", "essay"],
     pointsPerQuestion: {
       multiple_choice: 0.25,
       true_false_4: 1.0,
@@ -235,11 +247,13 @@ export function calculateMatrixSummary(
   let totalQuestions = 0;
   let totalPoints = 0;
 
+  const activeTypes = getActiveQuestionTypes(config);
+
   for (const row of config.topics) {
     let topicCount = 0;
     let topicPoints = 0;
 
-    for (const qType of QUESTION_TYPES) {
+    for (const qType of activeTypes) {
       const unitPoint = Number(config.pointsPerQuestion[qType]) || 0;
       for (const level of COGNITIVE_LEVELS) {
         const count = Math.max(0, Math.floor(row.counts[qType][level] || 0));
@@ -341,10 +355,30 @@ export function normalizeLoadedMatrix(
       })
     : preset.topics;
 
+  const validTopics = topics.length > 0 ? topics : preset.topics;
+
+  let enabledTypes: QuestionType[];
+  if (Array.isArray(obj.enabledTypes) && obj.enabledTypes.length > 0) {
+    const rawSet = new Set(obj.enabledTypes);
+    enabledTypes = QUESTION_TYPES.filter((qType) => rawSet.has(qType));
+    if (enabledTypes.length === 0) enabledTypes = [...preset.enabledTypes!];
+  } else {
+    const defaultSet = new Set(preset.enabledTypes ?? QUESTION_TYPES);
+    for (const row of validTopics) {
+      for (const qType of QUESTION_TYPES) {
+        if (COGNITIVE_LEVELS.some((lvl) => (row.counts[qType][lvl] || 0) > 0)) {
+          defaultSet.add(qType);
+        }
+      }
+    }
+    enabledTypes = QUESTION_TYPES.filter((qType) => defaultSet.has(qType));
+  }
+
   return {
     standard,
+    enabledTypes,
     pointsPerQuestion,
-    topics: topics.length > 0 ? topics : preset.topics,
+    topics: validTopics,
   };
 }
 

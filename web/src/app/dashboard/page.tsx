@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppHeader } from "@/components/layout/AppHeader";
@@ -107,7 +108,8 @@ async function DashboardContent() {
       done: totalClasses > 0,
       title: "2. Tạo lớp học & dán danh sách học sinh",
       desc: "Copy cột họ tên từ Excel dán vào 5 giây, chia Tổ để quay số gọi tên.",
-      badge: totalClasses > 0 ? `${totalClasses} lớp` : "Bước 1.2",
+      badge: totalClasses > 0 ? `${totalClasses} lớp` : "Mở trang Lớp học →",
+      href: "/classes",
     },
     {
       done: totalExams > 0,
@@ -255,15 +257,28 @@ async function DashboardContent() {
                         </p>
                       </div>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        step.done
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-slate-200/80 text-slate-600"
-                      }`}
-                    >
-                      {step.badge}
-                    </span>
+                    {step.href ? (
+                      <Link
+                        href={step.href}
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium transition ${
+                          step.done
+                            ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                            : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                        }`}
+                      >
+                        {step.badge}
+                      </Link>
+                    ) : (
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          step.done
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-slate-200/80 text-slate-600"
+                        }`}
+                      >
+                        {step.badge}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -277,34 +292,44 @@ async function DashboardContent() {
                     <Users className="h-4 w-4 text-indigo-600" />
                     Lớp học gần đây
                   </h2>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                    <Lock className="h-3 w-3" />
-                    Bước 1.2
-                  </span>
+                  <Link
+                    href="/classes"
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+                  >
+                    Quản lý lớp →
+                  </Link>
                 </div>
 
                 {recentClasses && recentClasses.length > 0 ? (
                   <ul className="space-y-2">
                     {(recentClasses as RecentClass[]).map((cls) => (
-                      <li
-                        key={cls.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm"
-                      >
-                        <span className="font-medium text-slate-800">
-                          {cls.name}
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          {cls.grade || cls.school_year || ""}
-                        </span>
+                      <li key={cls.id}>
+                        <Link
+                          href={`/classes?classId=${cls.id}`}
+                          className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm transition hover:border-indigo-200 hover:bg-indigo-50/40"
+                        >
+                          <span className="font-medium text-slate-800">
+                            {cls.name}
+                          </span>
+                          <span className="text-xs text-slate-500">
+                            {cls.grade || cls.school_year || ""}
+                          </span>
+                        </Link>
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
                     <p className="text-xs text-slate-500">
-                      Chưa có lớp nào. Ở Bước 1.2 bạn sẽ tạo lớp &amp; dán danh
-                      sách học sinh từ Excel tại đây.
+                      Chưa có lớp nào. Tạo lớp và dán danh sách từ Excel chỉ mất
+                      5 giây.
                     </p>
+                    <Link
+                      href="/classes"
+                      className="mt-2.5 inline-flex items-center rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                    >
+                      + Tạo lớp học đầu tiên
+                    </Link>
                   </div>
                 )}
               </div>

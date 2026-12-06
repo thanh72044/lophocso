@@ -55,13 +55,17 @@ export function AppHeader({
               <LayoutDashboard className="h-4 w-4" />
               Tổng quan
             </Link>
-            <span
-              title="Sẽ mở ở Bước 1.2"
-              className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-1.5 text-slate-400"
+            <Link
+              href="/classes"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activePath === "/classes"
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
             >
               <Users className="h-4 w-4" />
               Lớp học
-            </span>
+            </Link>
             <span
               title="Sẽ mở ở Bước 1.3"
               className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg px-3 py-1.5 text-slate-400"
@@ -108,6 +112,32 @@ export function AppHeader({
           </form>
         </div>
       </div>
+
+      {/* Thanh điều hướng nhanh trên màn hình nhỏ */}
+      <nav className="flex items-center gap-1 border-t border-slate-100 px-4 py-2 text-xs font-medium sm:hidden">
+        <Link
+          href="/dashboard"
+          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
+            activePath === "/dashboard"
+              ? "bg-indigo-50 text-indigo-700"
+              : "text-slate-600"
+          }`}
+        >
+          <LayoutDashboard className="h-3.5 w-3.5" />
+          Tổng quan
+        </Link>
+        <Link
+          href="/classes"
+          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
+            activePath === "/classes"
+              ? "bg-indigo-50 text-indigo-700"
+              : "text-slate-600"
+          }`}
+        >
+          <Users className="h-3.5 w-3.5" />
+          Lớp học
+        </Link>
+      </nav>
     </header>
   );
 }

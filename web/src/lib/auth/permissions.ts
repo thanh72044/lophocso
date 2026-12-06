@@ -7,6 +7,13 @@ export interface ProfileAccess {
   ai_credits?: number | null;
 }
 
+export interface PlanLimits {
+  maxClasses: number | null; // null = không giới hạn
+  maxStudentsPerClass: number | null;
+  maxExamVariants: number;
+  maxLivePlayers: number;
+}
+
 /**
  * Tài khoản admin hoặc gói Pro đang hoạt động có toàn quyền tính năng
  * (không bị giới hạn 1 lớp, 20 HS, 15 HS vào game, 2 mã đề có watermark).
@@ -19,3 +26,31 @@ export function hasProAccess(profile: ProfileAccess | null | undefined): boolean
   return isAdminUser(profile) || profile?.plan === "pro";
 }
 
+export function getPlanLimits(
+  profile: ProfileAccess | null | undefined
+): PlanLimits {
+  if (isAdminUser(profile)) {
+    return {
+      maxClasses: null,
+      maxStudentsPerClass: null,
+      maxExamVariants: 12,
+      maxLivePlayers: 60,
+    };
+  }
+
+  if (profile?.plan === "pro") {
+    return {
+      maxClasses: null,
+      maxStudentsPerClass: 60,
+      maxExamVariants: 12,
+      maxLivePlayers: 60,
+    };
+  }
+
+  return {
+    maxClasses: 1,
+    maxStudentsPerClass: 20,
+    maxExamVariants: 2,
+    maxLivePlayers: 15,
+  };
+}

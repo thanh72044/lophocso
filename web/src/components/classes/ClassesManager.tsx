@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   TEAM_OPTIONS,
@@ -57,6 +57,41 @@ interface ClassesManagerProps {
   isAdmin: boolean;
 }
 
+const TEAM_PREF_EVENT = "lophocso-team-pref-change";
+
+function subscribeTeamPref(callback: () => void) {
+  window.addEventListener(TEAM_PREF_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(TEAM_PREF_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getStoredUseTeams(classId: string | null): boolean | null {
+  if (!classId) return null;
+  try {
+    const raw = window.localStorage.getItem(`lophocso_use_teams_${classId}`);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredUseTeams(classId: string, enabled: boolean) {
+  try {
+    window.localStorage.setItem(
+      `lophocso_use_teams_${classId}`,
+      String(enabled)
+    );
+    window.dispatchEvent(new Event(TEAM_PREF_EVENT));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
+}
+
 export function ClassesManager({
   userId,
   initialClasses,
@@ -78,7 +113,21 @@ export function ClassesManager({
   const [newClassName, setNewClassName] = useState("");
   const [newClassGrade, setNewClassGrade] = useState("");
   const [newSchoolYear, setNewSchoolYear] = useState("2025-2026");
+  const [newClassUseTeams, setNewClassUseTeams] = useState(true);
   const [creatingClass, setCreatingClass] = useState(false);
+
+  // Tùy chọn lớp đang chọn có dùng chia Tổ hay không (đồng bộ qua localStorage + suy luận từ DB)
+  const storedUseTeams = useSyncExternalStore(
+    subscribeTeamPref,
+    () => getStoredUseTeams(selectedClassId),
+    () => null
+  );
+  const useTeams =
+    storedUseTeams !== null
+      ? storedUseTeams
+      : students.length > 0
+        ? students.some((st) => Boolean(st.team_name))
+        : true;
 
   // Sửa thông tin lớp
   const [editingClassId, setEditingClassId] = useState<string | null>(null);
@@ -133,12 +182,20 @@ export function ClassesManager({
     const q = searchQuery.trim().toLowerCase();
     return students.filter((st) => {
       const matchesTeam =
-        teamFilter === "ALL" || (st.team_name ?? "Tổ 1") === teamFilter;
+        !useTeams ||
+        teamFilter === "ALL" ||
+        (st.team_name ?? "") === teamFilter;
       const matchesQuery =
         !q || st.full_name.toLowerCase().includes(q);
       return matchesTeam && matchesQuery;
     });
-  }, [students, searchQuery, teamFilter]);
+  }, [students, searchQuery, teamFilter, useTeams]);
+
+  function handleToggleUseTeams(enabled: boolean) {
+    if (!selectedClassId) return;
+    setTeamFilter("ALL");
+    saveStoredUseTeams(selectedClassId, enabled);
+  }
 
   function clearFlash() {
     setErrorMsg(null);
@@ -213,6 +270,7 @@ export function ClassesManager({
         ...(data as Omit<ClassRecord, "student_count">),
         student_count: 0,
       };
+      saveStoredUseTeams(created.id, newClassUseTeams);
       setClasses((prev) => [created, ...prev]);
       setSelectedClassId(created.id);
       setStudents([]);
@@ -352,11 +410,13 @@ export function ClassesManager({
         user_id: userId,
         order_no: maxOrder + idx + 1,
         full_name: row.fullName,
-        team_name: resolveTeamForIndex(
-          students.length + idx,
-          importTeamMode,
-          row.teamName
-        ),
+        team_name: useTeams
+          ? resolveTeamForIndex(
+              students.length + idx,
+              importTeamMode,
+              row.teamName
+            )
+          : null,
       }));
 
       const { data, error } = await supabase
@@ -417,7 +477,7 @@ export function ClassesManager({
           user_id: userId,
           order_no: maxOrder + 1,
           full_name: trimmed,
-          team_name: singleTeam,
+          team_name: useTeams ? singleTeam : null,
         })
         .select(
           "id, class_id, order_no, full_name, team_name, parent_share_code, total_stars"
@@ -637,6 +697,17 @@ export function ClassesManager({
                 </div>
               </div>
 
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  disabled={!canCreateClass || creatingClass}
+                  checked={newClassUseTeams}
+                  onChange={(e) => setNewClassUseTeams(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>Áp dụng chia Tổ (Tổ 1 – Tổ 4) cho lớp này</span>
+              </label>
+
               {!canCreateClass && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                   Gói Miễn phí tạo tối đa 1 lớp (20 học sinh). Hãy xóa lớp cũ
@@ -837,6 +908,16 @@ export function ClassesManager({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100">
+                      <input
+                        type="checkbox"
+                        checked={useTeams}
+                        onChange={(e) => handleToggleUseTeams(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>Áp dụng chia Tổ</span>
+                    </label>
+
                     <button
                       type="button"
                       onClick={() => setShowImportBox((prev) => !prev)}
@@ -848,7 +929,7 @@ export function ClassesManager({
                         : "Import nhanh từ Excel"}
                     </button>
 
-                    {students.length > 0 && (
+                    {useTeams && students.length > 0 && (
                       <button
                         type="button"
                         disabled={rebalancingTeams}
@@ -905,24 +986,26 @@ export function ClassesManager({
                           </span>
                         )}
 
-                      <select
-                        value={importTeamMode}
-                        onChange={(e) =>
-                          setImportTeamMode(
-                            e.target.value as "auto_balance" | TeamName
-                          )
-                        }
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
-                      >
-                        <option value="auto_balance">
-                          Tự chia đều vào Tổ 1 – Tổ 4
-                        </option>
-                        {TEAM_OPTIONS.map((team) => (
-                          <option key={team} value={team}>
-                            Gán tất cả vào {team}
+                      {useTeams && (
+                        <select
+                          value={importTeamMode}
+                          onChange={(e) =>
+                            setImportTeamMode(
+                              e.target.value as "auto_balance" | TeamName
+                            )
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                        >
+                          <option value="auto_balance">
+                            Tự chia đều vào Tổ 1 – Tổ 4
                           </option>
-                        ))}
-                      </select>
+                          {TEAM_OPTIONS.map((team) => (
+                            <option key={team} value={team}>
+                              Gán tất cả vào {team}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <button
@@ -958,17 +1041,19 @@ export function ClassesManager({
                     onChange={(e) => setSingleName(e.target.value)}
                     className="min-w-[220px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
-                  <select
-                    value={singleTeam}
-                    onChange={(e) => setSingleTeam(e.target.value as TeamName)}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
-                  >
-                    {TEAM_OPTIONS.map((team) => (
-                      <option key={team} value={team}>
-                        {team}
-                      </option>
-                    ))}
-                  </select>
+                  {useTeams && (
+                    <select
+                      value={singleTeam}
+                      onChange={(e) => setSingleTeam(e.target.value as TeamName)}
+                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+                    >
+                      {TEAM_OPTIONS.map((team) => (
+                        <option key={team} value={team}>
+                          {team}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <button
                     type="submit"
                     disabled={addingSingle}
@@ -996,22 +1081,24 @@ export function ClassesManager({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    {(["ALL", ...TEAM_OPTIONS] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => setTeamFilter(tab)}
-                        className={`rounded-lg px-2.5 py-1.5 font-medium transition ${
-                          teamFilter === tab
-                            ? "bg-indigo-600 text-white"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                        }`}
-                      >
-                        {tab === "ALL" ? `Tất cả (${students.length})` : tab}
-                      </button>
-                    ))}
-                  </div>
+                  {useTeams && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {(["ALL", ...TEAM_OPTIONS] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setTeamFilter(tab)}
+                          className={`rounded-lg px-2.5 py-1.5 font-medium transition ${
+                            teamFilter === tab
+                              ? "bg-indigo-600 text-white"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
+                        >
+                          {tab === "ALL" ? `Tất cả (${students.length})` : tab}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Bảng danh sách */}
@@ -1033,7 +1120,7 @@ export function ClassesManager({
                         <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
                           <th className="py-2.5 pr-3">STT</th>
                           <th className="py-2.5 pr-3">Họ và tên</th>
-                          <th className="py-2.5 pr-3">Tổ</th>
+                          {useTeams && <th className="py-2.5 pr-3">Tổ</th>}
                           <th className="py-2.5 pr-3">Sao thi đua</th>
                           <th className="py-2.5 text-right">Thao tác</th>
                         </tr>
@@ -1086,24 +1173,31 @@ export function ClassesManager({
                                   <span>{st.full_name}</span>
                                 )}
                               </td>
-                              <td className="py-2.5 pr-3">
-                                <select
-                                  value={st.team_name ?? "Tổ 1"}
-                                  onChange={(e) =>
-                                    handleChangeTeam(
-                                      st.id,
-                                      e.target.value as TeamName
-                                    )
-                                  }
-                                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
-                                >
-                                  {TEAM_OPTIONS.map((team) => (
-                                    <option key={team} value={team}>
-                                      {team}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
+                              {useTeams && (
+                                <td className="py-2.5 pr-3">
+                                  <select
+                                    value={st.team_name ?? ""}
+                                    onChange={(e) =>
+                                      handleChangeTeam(
+                                        st.id,
+                                        e.target.value as TeamName
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                                  >
+                                    {!st.team_name && (
+                                      <option value="" disabled>
+                                        Chưa chia
+                                      </option>
+                                    )}
+                                    {TEAM_OPTIONS.map((team) => (
+                                      <option key={team} value={team}>
+                                        {team}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                              )}
                               <td className="py-2.5 pr-3">
                                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
                                   <Star className="h-3 w-3 fill-amber-400 text-amber-500" />

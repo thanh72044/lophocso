@@ -16,6 +16,8 @@
 - [x] Tạo script SQL khởi tạo database & RLS [supabase/schema.sql](supabase/schema.sql).
 - [x] Tạo file mẫu biến môi trường [.env.example](.env.example).
 - [x] Tạo bộ nhớ dự án `AGENTS.md`, `.clinerules` và `PROGRESS.md`.
+- [x] Khởi tạo Git và đẩy mã nguồn lên GitHub Private repo (`https://github.com/thanh72044/lophocso.git`).
+- [x] Khởi tạo Next.js (`web/`) với TypeScript, Tailwind CSS, ESLint, App Router (`src/`) và cài các thư viện (`@supabase/supabase-js`, `@supabase/ssr`, `@google/genai`, `docx`, `exceljs`, `lucide-react`).
 
 ---
 
@@ -23,12 +25,11 @@
 - [ ] Tạo Project mới trên **Supabase** (region Singapore `ap-southeast-1`).
 - [ ] Chạy file `supabase/schema.sql` trong Supabase SQL Editor.
 - [ ] Lấy API Key miễn phí từ **Google AI Studio** (`aistudio.google.com`).
-- [ ] Chạy `npx create-next-app@latest web --typescript --tailwind --eslint --app --src-dir` tại `C:\lophocso` và cài thư viện (`@supabase/supabase-js`, `@supabase/ssr`, `@google/genai`, `docx`, `exceljs`, `lucide-react`).
 - [ ] Tạo file `web/.env.local` từ `.env.example` và kết nối deploy bản khung đầu tiên lên **Vercel** (Root Directory = `web`).
 
 ---
 
 ## 📝 Ghi chú / Vấn đề cần nhớ
-- Chưa khởi tạo thư mục `web/` — cần chạy `create-next-app` vào `web/` để không xung đột với các file tài liệu ở thư mục gốc.
+- Thư mục `web/` đã được khởi tạo bằng Next.js 16.5.0 (`src/` + Tailwind CSS + TypeScript); khi deploy Vercel nhớ set **Root Directory = `web`**.
 - Khi làm phần đề thi CV 7991 cần hỗ trợ đủ 4 dạng: `multiple_choice`, `true_false_4`, `short_answer`, `essay`.
 

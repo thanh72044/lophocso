@@ -30,6 +30,7 @@ export interface MatrixExportMeta {
   subject: string;
   grade: string;
   schoolName?: string;
+  teacherName?: string;
   durationMinutes: number;
   isPro: boolean;
 }
@@ -287,14 +288,89 @@ export async function buildMatrixDocxBlob(
     rows: [specHeader, ...specRows],
   });
 
+  const noBorders = {
+    top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+  };
+
+  function makeSignatureCell(lines: { text: string; bold?: boolean; italics?: boolean; spaceBefore?: number }[]) {
+    return new TableCell({
+      borders: noBorders,
+      width: { size: 33.33, type: WidthType.PERCENTAGE },
+      margins: { top: 80, bottom: 40, left: 60, right: 60 },
+      children: lines.map(
+        (line) =>
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: {
+              before: line.spaceBefore ?? 0,
+              after: 40,
+            },
+            children: [
+              new TextRun({
+                text: line.text,
+                font: FONT_NAME,
+                size: 22,
+                bold: line.bold ?? false,
+                italics: line.italics ?? false,
+              }),
+            ],
+          })
+      ),
+    });
+  }
+
+  const signatureTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
+    },
+    rows: [
+      new TableRow({
+        children: [
+          makeSignatureCell([
+            { text: " ", spaceBefore: 0 },
+            { text: "DUYỆT CỦA BAN GIÁM HIỆU", bold: true },
+            { text: "(Ký, ghi rõ họ tên)", italics: true },
+            { text: " ", spaceBefore: 600 },
+          ]),
+          makeSignatureCell([
+            { text: " ", spaceBefore: 0 },
+            { text: "TỔ TRƯỞNG CHUYÊN MÔN", bold: true },
+            { text: "(Ký, ghi rõ họ tên)", italics: true },
+            { text: " ", spaceBefore: 600 },
+          ]),
+          makeSignatureCell([
+            { text: "Ngày ..... tháng ..... năm 20.....", italics: true },
+            { text: "NGƯỜI RA ĐỀ", bold: true },
+            { text: "(Ký, ghi rõ họ tên)", italics: true },
+            {
+              text: meta.teacherName?.trim() || " ",
+              bold: true,
+              spaceBefore: 600,
+            },
+          ]),
+        ],
+      }),
+    ],
+  });
+
   const doc = new Document({
     sections: [
       {
         properties: {
           page: {
             size: {
-              width: convertMillimetersToTwip(297),
-              height: convertMillimetersToTwip(210),
+              // Lưu ý: thư viện docx tự đảo width/height khi orientation = LANDSCAPE
+              width: convertMillimetersToTwip(210),
+              height: convertMillimetersToTwip(297),
               orientation: PageOrientation.LANDSCAPE,
             },
             margin: {
@@ -400,6 +476,11 @@ export async function buildMatrixDocxBlob(
             ],
           }),
           specTable,
+          new Paragraph({
+            spacing: { before: 240, after: 80 },
+            children: [],
+          }),
+          signatureTable,
         ],
       },
     ],

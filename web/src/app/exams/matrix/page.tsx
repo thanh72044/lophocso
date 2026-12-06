@@ -104,6 +104,7 @@ async function MatrixPageContent({
         <MatrixBuilder
           userId={user.id}
           schoolName={profile.school_name ?? ""}
+          teacherName={profile.full_name ?? ""}
           isPro={hasProAccess(profile)}
           initialExam={initialExam}
         />

@@ -52,6 +52,7 @@ export interface InitialExamPayload {
 interface MatrixBuilderProps {
   userId: string;
   schoolName: string;
+  teacherName: string;
   isPro: boolean;
   initialExam: InitialExamPayload | null;
 }
@@ -59,6 +60,7 @@ interface MatrixBuilderProps {
 export function MatrixBuilder({
   userId,
   schoolName,
+  teacherName,
   isPro,
   initialExam,
 }: MatrixBuilderProps) {
@@ -276,6 +278,7 @@ export function MatrixBuilder({
         subject: subject.trim(),
         grade: grade.trim(),
         schoolName,
+        teacherName,
         durationMinutes: Math.max(5, Math.floor(Number(durationMinutes) || 45)),
         isPro,
       });

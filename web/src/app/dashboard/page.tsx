@@ -10,6 +10,12 @@ import {
   Sparkles,
   FileDown,
   Lock,
+  CheckCircle2,
+  Circle,
+  BookOpen,
+  Gamepad2,
+  Award,
+  Crown,
 } from "lucide-react";
 
 interface ProfileRow {
@@ -23,6 +29,21 @@ interface ProfileRow {
   export_credits: number;
 }
 
+interface RecentClass {
+  id: string;
+  name: string;
+  grade: string | null;
+  school_year: string | null;
+}
+
+interface RecentExam {
+  id: string;
+  title: string;
+  subject: string | null;
+  grade: string | null;
+  standard_type: string;
+}
+
 async function DashboardContent() {
   const supabase = await createClient();
   const {
@@ -33,12 +54,23 @@ async function DashboardContent() {
     redirect("/login");
   }
 
-  const [{ data: profileData }, { count: classesCount }, { count: examsCount }] =
-    await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-      supabase.from("classes").select("id", { count: "exact", head: true }),
-      supabase.from("exams").select("id", { count: "exact", head: true }),
-    ]);
+  const [
+    { data: profileData },
+    { data: recentClasses, count: classesCount },
+    { data: recentExams, count: examsCount },
+  ] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase
+      .from("classes")
+      .select("id, name, grade, school_year", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .limit(4),
+    supabase
+      .from("exams")
+      .select("id, title, subject, grade, standard_type", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .limit(4),
+  ]);
 
   const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
@@ -60,6 +92,31 @@ async function DashboardContent() {
   const isAdmin = isAdminUser(profile);
   const isPro = hasProAccess(profile);
 
+  const totalClasses = classesCount ?? 0;
+  const totalExams = examsCount ?? 0;
+  const hasSchool = schoolName.trim().length > 0;
+
+  const onboardingSteps = [
+    {
+      done: hasSchool,
+      title: "1. Cập nhật Tên giáo viên & Tên trường",
+      desc: "Tự động điền sẵn vào khung tiêu đề khi xuất đề kiểm tra Word (.docx).",
+      badge: hasSchool ? "Đã xong" : "Làm ngay bên phải",
+    },
+    {
+      done: totalClasses > 0,
+      title: "2. Tạo lớp học & dán danh sách học sinh",
+      desc: "Copy cột họ tên từ Excel dán vào 5 giây, chia Tổ để quay số gọi tên.",
+      badge: totalClasses > 0 ? `${totalClasses} lớp` : "Bước 1.2",
+    },
+    {
+      done: totalExams > 0,
+      title: "3. Dựng Ma trận 7991/TT27 & trộn đề Word",
+      desc: "Cân tròn 10 điểm tự động, nhờ AI sinh câu hỏi và xuất nhiều mã đề.",
+      badge: totalExams > 0 ? `${totalExams} đề` : "Bước 1.3 – 1.5",
+    },
+  ];
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <AppHeader
@@ -71,124 +128,369 @@ async function DashboardContent() {
         activePath="/dashboard"
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8">
-        {/* Banner chào mừng */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Xin chào, {fullName.trim() || email}
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              {schoolName.trim()
-                ? `Đơn vị: ${schoolName}`
-                : "Hãy cập nhật tên trường bên dưới để tự động điền lên tiêu đề đề thi Word."}
-            </p>
-          </div>
-        </section>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          {/* CỘT TRÁI (2/3): Tổng quan, thống kê, lộ trình & danh sách gần đây */}
+          <div className="space-y-6 lg:col-span-2">
+            {/* Banner chào mừng */}
+            <section className="rounded-2xl border border-slate-200 bg-gradient-to-r from-indigo-600 to-indigo-500 p-6 text-white shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium tracking-wide text-indigo-100 uppercase">
+                    Bảng điều khiển giáo viên
+                  </p>
+                  <h1 className="mt-1 text-2xl font-bold">
+                    Xin chào, {fullName.trim() || email}
+                  </h1>
+                  <p className="mt-1 text-sm text-indigo-100">
+                    {hasSchool
+                      ? `Đơn vị công tác: ${schoolName}`
+                      : "Cập nhật tên trường ở cột bên phải để tự động điền lên tiêu đề đề thi Word."}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/15 px-4 py-2.5 text-right backdrop-blur-xs">
+                  <p className="text-xs text-indigo-100">Tài khoản hiện tại</p>
+                  <p className="text-sm font-bold">
+                    {isAdmin
+                      ? "Admin • Full Access"
+                      : isPro
+                        ? "Gói Pro"
+                        : "Gói Miễn phí"}
+                  </p>
+                </div>
+              </div>
+            </section>
 
-        {/* Thống kê nhanh */}
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">
-                Lớp học đang quản lý
-              </span>
-              <Users className="h-5 w-5 text-indigo-600" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900">
-              {classesCount ?? 0}
-              {!isPro && (
-                <span className="ml-1 text-sm font-normal text-slate-400">
-                  / 1 lớp (Free)
+            {/* 4 ô thống kê */}
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-500">
+                    Lớp học
+                  </span>
+                  <Users className="h-4 w-4 text-indigo-600" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {totalClasses}
+                  {!isPro && (
+                    <span className="ml-1 text-xs font-normal text-slate-400">
+                      / 1 (Free)
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-500">
+                    Đề thi &amp; Ma trận
+                  </span>
+                  <FileSpreadsheet className="h-4 w-4 text-indigo-600" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {totalExams}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-500">
+                    Lượt AI còn lại
+                  </span>
+                  <Sparkles className="h-4 w-4 text-indigo-600" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-indigo-700">
+                  {isAdmin ? "Không giới hạn" : `${profile.ai_credits} lượt`}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-500">
+                    Trộn mã đề
+                  </span>
+                  <FileDown className="h-4 w-4 text-indigo-600" />
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {isPro ? "4–12 mã sạch" : "2 mã (Free)"}
+                </p>
+              </div>
+            </section>
+
+            {/* Lộ trình bắt đầu nhanh */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-base font-bold text-slate-900">
+                  Bắt đầu nhanh trong 3 bước
+                </h2>
+                <span className="text-xs text-slate-500">
+                  {
+                    onboardingSteps.filter((step) => step.done).length
+                  }{" "}
+                  / 3 hoàn thành
                 </span>
-              )}
-            </p>
+              </div>
+              <div className="space-y-3">
+                {onboardingSteps.map((step) => (
+                  <div
+                    key={step.title}
+                    className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 ${
+                      step.done
+                        ? "border-emerald-200 bg-emerald-50/50"
+                        : "border-slate-200 bg-slate-50/60"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      {step.done ? (
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                      ) : (
+                        <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" />
+                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">
+                          {step.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          {step.desc}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        step.done
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-slate-200/80 text-slate-600"
+                      }`}
+                    >
+                      {step.badge}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Lớp học & Đề thi gần đây */}
+            <section className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <Users className="h-4 w-4 text-indigo-600" />
+                    Lớp học gần đây
+                  </h2>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    <Lock className="h-3 w-3" />
+                    Bước 1.2
+                  </span>
+                </div>
+
+                {recentClasses && recentClasses.length > 0 ? (
+                  <ul className="space-y-2">
+                    {(recentClasses as RecentClass[]).map((cls) => (
+                      <li
+                        key={cls.id}
+                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm"
+                      >
+                        <span className="font-medium text-slate-800">
+                          {cls.name}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {cls.grade || cls.school_year || ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
+                    <p className="text-xs text-slate-500">
+                      Chưa có lớp nào. Ở Bước 1.2 bạn sẽ tạo lớp &amp; dán danh
+                      sách học sinh từ Excel tại đây.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <FileSpreadsheet className="h-4 w-4 text-indigo-600" />
+                    Đề thi &amp; Ma trận gần đây
+                  </h2>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    <Lock className="h-3 w-3" />
+                    Bước 1.3 – 1.5
+                  </span>
+                </div>
+
+                {recentExams && recentExams.length > 0 ? (
+                  <ul className="space-y-2">
+                    {(recentExams as RecentExam[]).map((exam) => (
+                      <li
+                        key={exam.id}
+                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm"
+                      >
+                        <span className="truncate font-medium text-slate-800">
+                          {exam.title}
+                        </span>
+                        <span className="ml-2 shrink-0 rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                          {exam.standard_type.toUpperCase()}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
+                    <p className="text-xs text-slate-500">
+                      Chưa có đề thi nào. Các đề soạn theo chuẩn CV 7991 / TT27
+                      sẽ hiển thị để xuất Word 1 chạm.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Các phân hệ tương tác sắp tới */}
+            <section className="grid gap-4 sm:grid-cols-2">
+              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                  <Gamepad2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Game Live QR &amp; Vòng quay Tivi
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Giai đoạn 2: Dùng ngay bộ câu hỏi đã tạo để thi đấu trên lớp
+                    hoặc giao bài tập online tự chấm.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <Award className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Bảng sao Thi đua &amp; Phiếu Zalo
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Giai đoạn 3: Chấm sao phát biểu 1 chạm và xuất phiếu nhận
+                    xét cá nhân hóa gửi phụ huynh.
+                  </p>
+                </div>
+              </div>
+            </section>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">
-                Đề thi &amp; Ma trận
-              </span>
-              <FileSpreadsheet className="h-5 w-5 text-indigo-600" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900">
-              {examsCount ?? 0}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">
-                Lượt AI còn lại
-              </span>
-              <Sparkles className="h-5 w-5 text-indigo-600" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-indigo-700">
-              {isAdmin ? "Không giới hạn" : `${profile.ai_credits} lượt`}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">
-                Giới hạn trộn đề
-              </span>
-              <FileDown className="h-5 w-5 text-indigo-600" />
-            </div>
-            <p className="mt-2 text-2xl font-bold text-slate-900">
-              {isPro ? "4–12 mã sạch" : "2 mã (Free)"}
-            </p>
-          </div>
-        </section>
-
-        {/* Lộ trình các module MVP */}
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
-                1. Quản lý Lớp học &amp; Học sinh
+          {/* CỘT PHẢI (1/3): Hồ sơ giáo viên, Tra cứu CV 7991 & Quyền lợi gói */}
+          <div className="space-y-6 lg:col-span-1">
+            {/* Thông tin giáo viên */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <h2 className="mb-3.5 text-base font-bold text-slate-900">
+                Thông tin Giáo viên &amp; Đơn vị
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                <Lock className="h-3 w-3" />
-                Bước 1.2
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">
-              Tạo lớp, chia Tổ 1–4 và dán nhanh danh sách học sinh từ Excel trong
-              5 giây (gói Free tối đa 1 lớp / 20 học sinh).
-            </p>
-          </div>
+              <ProfileForm
+                userId={profile.id}
+                initialFullName={fullName}
+                initialSchoolName={schoolName}
+                email={email}
+              />
+            </section>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
-                2. Soạn Ma trận, Sinh câu hỏi &amp; Xuất Word
+            {/* Bảng tra cứu nhanh Chuẩn đề CV 7991 & TT27 */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
+                <BookOpen className="h-4 w-4 text-indigo-600" />
+                Tra cứu nhanh Chuẩn đề CV 7991
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                <Lock className="h-3 w-3" />
-                Bước 1.3 – 1.5
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-slate-600">
-              Dựng ma trận CV 7991 / TT27 tròn 10 điểm, nhờ AI sinh/đổi số câu
-              hỏi và trộn đề xuất file `.docx` kèm bảng đáp án.
-            </p>
-          </div>
-        </section>
 
-        {/* Cập nhật hồ sơ giáo viên */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="mb-4 text-base font-bold text-slate-900">
-            Thông tin Giáo viên &amp; Đơn vị
-          </h2>
-          <ProfileForm
-            userId={profile.id}
-            initialFullName={fullName}
-            initialSchoolName={schoolName}
-            email={email}
-          />
-        </section>
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                  <span className="font-medium text-slate-700">
+                    I.1 Trắc nghiệm A/B/C/D
+                  </span>
+                  <span className="font-semibold text-indigo-700">~3,0đ</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                  <span className="font-medium text-slate-700">
+                    I.2 Đúng / Sai (4 ý a,b,c,d)
+                  </span>
+                  <span className="font-semibold text-indigo-700">~2,0đ</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                  <span className="font-medium text-slate-700">
+                    I.3 Trả lời ngắn
+                  </span>
+                  <span className="font-semibold text-indigo-700">~2,0đ</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                  <span className="font-medium text-slate-700">II. Tự luận</span>
+                  <span className="font-semibold text-indigo-700">~3,0đ</span>
+                </div>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-indigo-950">
+                <p className="font-semibold">
+                  Thang điểm lũy tiến câu Đúng/Sai 4 ý:
+                </p>
+                <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-indigo-800">
+                  <span>• Đúng 1 ý: 0,10đ</span>
+                  <span>• Đúng 2 ý: 0,25đ</span>
+                  <span>• Đúng 3 ý: 0,50đ</span>
+                  <span>• Đúng 4 ý: 1,00đ</span>
+                </div>
+              </div>
+            </section>
+
+            {/* Thông tin gói cước */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Crown className="h-4 w-4 text-amber-500" />
+                  Quyền lợi gói đang dùng
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    isAdmin
+                      ? "bg-emerald-100 text-emerald-800"
+                      : isPro
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {isAdmin ? "Admin" : isPro ? "Pro" : "Miễn phí"}
+                </span>
+              </div>
+
+              <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
+                <li>
+                  • Số lớp học:{" "}
+                  <strong className="text-slate-900">
+                    {isPro ? "Không giới hạn (60 HS/lớp)" : "Tối đa 1 lớp / 20 HS"}
+                  </strong>
+                </li>
+                <li>
+                  • Trộn đề Word:{" "}
+                  <strong className="text-slate-900">
+                    {isPro ? "4–12 mã đề sạch" : "Tối đa 2 mã (có watermark)"}
+                  </strong>
+                </li>
+                <li>
+                  • Phòng Game Live:{" "}
+                  <strong className="text-slate-900">
+                    {isPro ? "Tối đa 60 học sinh" : "Tối đa 15 học sinh"}
+                  </strong>
+                </li>
+                <li>
+                  • Lượt AI còn lại:{" "}
+                  <strong className="text-indigo-700">
+                    {isAdmin ? "Không giới hạn" : `${profile.ai_credits} lượt`}
+                  </strong>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
       </main>
     </div>
   );
@@ -207,4 +509,3 @@ export default function DashboardPage() {
     </Suspense>
   );
 }
-

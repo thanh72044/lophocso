@@ -3,7 +3,7 @@
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
 **Cập nhật lần cuối:** 2026-12-06  
-**Giai đoạn hiện tại:** Giai đoạn 0 — Chuẩn bị tài khoản & khởi tạo bộ khung dự án
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.2: Quản lý Lớp học & Học sinh (`/classes`)
 
 ---
 
@@ -18,14 +18,16 @@
 - [x] Tạo bộ nhớ dự án `AGENTS.md`, `.clinerules` và `PROGRESS.md`.
 - [x] Khởi tạo Git và đẩy mã nguồn lên GitHub Private repo (`https://github.com/thanh72044/lophocso.git`).
 - [x] Khởi tạo Next.js (`web/`) với TypeScript, Tailwind CSS, ESLint, App Router (`src/`) và cài các thư viện (`@supabase/supabase-js`, `@supabase/ssr`, `@google/genai`, `docx`, `exceljs`, `lucide-react`).
+- [x] **Hoàn tất Giai đoạn 0:** Tạo Project Supabase (Singapore), chạy `supabase/schema.sql`, lấy Gemini API Key, cấu hình `web/.env.local`, cấu hình Redirect URL và deploy bản khung thành công lên Vercel (`Root Directory = web`).
+- [x] **Bước 1.1 (MVP):** Xác thực & Hồ sơ Giáo viên (`/login`, `/dashboard`, `/auth/callback`, `/auth/signout`, `src/proxy.ts` bảo vệ route, thanh trạng thái gói cước & lượt AI, cập nhật thông tin giáo viên/trường).
 
 ---
 
-## ⏳ Việc cần làm tiếp theo (Giai đoạn 0)
-- [ ] Tạo Project mới trên **Supabase** (region Singapore `ap-southeast-1`).
-- [ ] Chạy file `supabase/schema.sql` trong Supabase SQL Editor.
-- [ ] Lấy API Key miễn phí từ **Google AI Studio** (`aistudio.google.com`).
-- [ ] Tạo file `web/.env.local` từ `.env.example` và kết nối deploy bản khung đầu tiên lên **Vercel** (Root Directory = `web`).
+## ⏳ Việc cần làm tiếp theo (Giai đoạn 1 — MVP)
+- [ ] **Bước 1.2:** Quản lý Lớp học & Học sinh (`/classes` + Import nhanh từ Excel).
+- [ ] **Bước 1.3:** Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams/matrix` — 100% code thuần, 0đ AI).
+- [ ] **Bước 1.4:** Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`, đổi số câu tương tự).
+- [ ] **Bước 1.5:** Máy Trộn Đề & Xuất File Word chuẩn (`/api/exams/[id]/export`).
 
 ---
 

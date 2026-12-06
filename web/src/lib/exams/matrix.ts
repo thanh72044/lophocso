@@ -26,17 +26,17 @@ export const QUESTION_TYPE_LABELS: Record<
   { short: string; full: string; partLabel: string }
 > = {
   multiple_choice: {
-    short: "ABCD",
+    short: "Trắc nghiệm (A/B/C/D)",
     full: "Nhiều lựa chọn (A/B/C/D)",
     partLabel: "Phần I.1",
   },
   true_false_4: {
-    short: "Đ/S 4 ý",
+    short: "Đúng / Sai (4 ý)",
     full: "Đúng / Sai (4 ý a,b,c,d)",
     partLabel: "Phần I.2",
   },
   short_answer: {
-    short: "TL ngắn",
+    short: "Trả lời ngắn",
     full: "Trả lời ngắn / Điền khuyết",
     partLabel: "Phần I.3",
   },
@@ -52,15 +52,15 @@ export function getCognitiveLabels(
 ): Record<CognitiveLevel, { short: string; full: string }> {
   if (standard === "tt27") {
     return {
-      nhan_biet: { short: "Mức 1", full: "Mức 1 (Nhận biết)" },
-      thong_hieu: { short: "Mức 2", full: "Mức 2 (Kết nối / Thông hiểu)" },
-      van_dung: { short: "Mức 3", full: "Mức 3 (Vận dụng)" },
+      nhan_biet: { short: "Mức 1 (Biết)", full: "Mức 1 (Nhận biết)" },
+      thong_hieu: { short: "Mức 2 (Hiểu)", full: "Mức 2 (Kết nối / Thông hiểu)" },
+      van_dung: { short: "Mức 3 (Vận dụng)", full: "Mức 3 (Vận dụng)" },
     };
   }
   return {
-    nhan_biet: { short: "NB", full: "Nhận biết" },
-    thong_hieu: { short: "TH", full: "Thông hiểu" },
-    van_dung: { short: "VD", full: "Vận dụng" },
+    nhan_biet: { short: "Nhận biết", full: "Nhận biết" },
+    thong_hieu: { short: "Thông hiểu", full: "Thông hiểu" },
+    van_dung: { short: "Vận dụng", full: "Vận dụng" },
   };
 }
 

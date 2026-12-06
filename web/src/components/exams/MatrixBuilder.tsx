@@ -583,9 +583,15 @@ export function MatrixBuilder({
       {activeTab === "matrix" ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-900">
-              Nhập số câu hỏi theo từng Chủ đề &amp; Mức độ nhận thức
-            </h2>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Nhập số câu hỏi theo từng Chủ đề &amp; Mức độ nhận thức
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Nhập <strong>SỐ CÂU HỎI</strong> (1, 2, 3...) vào từng ô bên
+                dưới — hệ thống tự nhân với điểm/câu để cộng tròn 10,00 điểm.
+              </p>
+            </div>
             <button
               type="button"
               onClick={handleAddTopic}
@@ -596,8 +602,29 @@ export function MatrixBuilder({
             </button>
           </div>
 
+          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+            <span>
+              <strong className="text-slate-800">
+                {levelLabels.nhan_biet.short}:
+              </strong>{" "}
+              Câu hỏi dễ, nhớ kiến thức cơ bản
+            </span>
+            <span>
+              <strong className="text-slate-800">
+                {levelLabels.thong_hieu.short}:
+              </strong>{" "}
+              Mức trung bình, hiểu và giải thích được
+            </span>
+            <span>
+              <strong className="text-slate-800">
+                {levelLabels.van_dung.short}:
+              </strong>{" "}
+              Câu nâng cao, tổng hợp hoặc gắn thực tế
+            </span>
+          </div>
+
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse text-xs">
+            <table className="w-full min-w-[1140px] border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-100 text-slate-700">
                   <th
@@ -649,7 +676,7 @@ export function MatrixBuilder({
                       <th
                         key={`${qType}-${level}`}
                         title={levelLabels[level].full}
-                        className="w-12 border border-slate-300 px-1 py-1 text-center font-semibold"
+                        className="w-16 border border-slate-300 px-1 py-1.5 text-center leading-tight font-semibold"
                       >
                         {levelLabels[level].short}
                       </th>

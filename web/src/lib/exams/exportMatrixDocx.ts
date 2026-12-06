@@ -105,6 +105,7 @@ export async function buildMatrixDocxBlob(
   // Hàng tiêu đề 1 của Bảng Ma trận
   const headerRow1 = new TableRow({
     tableHeader: true,
+    cantSplit: true,
     children: [
       makeCell("TT", { bold: true, rowSpan: 2, shading: "E2E8F0", widthPct: 4 }),
       makeCell("Chủ đề / Nội dung kiến thức", {
@@ -137,12 +138,13 @@ export async function buildMatrixDocxBlob(
   // Hàng tiêu đề 2 (NB / TH / VD cho mỗi dạng)
   const headerRow2 = new TableRow({
     tableHeader: true,
+    cantSplit: true,
     children: activeTypes.flatMap(() =>
       COGNITIVE_LEVELS.map((level) =>
         makeCell(levelLabels[level].short, {
           bold: true,
           shading: "F1F5F9",
-          sizeHalfPt: 18,
+          sizeHalfPt: 17,
         })
       )
     ),
@@ -152,6 +154,7 @@ export async function buildMatrixDocxBlob(
   const topicRows = config.topics.map((row, idx) => {
     const totals = summary.topicTotals[row.id] ?? { count: 0, points: 0 };
     return new TableRow({
+      cantSplit: true,
       children: [
         makeCell(String(idx + 1)),
         makeCell(row.topic || `Chủ đề ${idx + 1}`, {
@@ -172,6 +175,7 @@ export async function buildMatrixDocxBlob(
 
   // Hàng tổng số câu
   const totalQuestionsRow = new TableRow({
+    cantSplit: true,
     children: [
       makeCell("Tổng số câu", {
         bold: true,
@@ -200,6 +204,7 @@ export async function buildMatrixDocxBlob(
 
   // Hàng tổng điểm từng phần
   const totalPointsRow = new TableRow({
+    cantSplit: true,
     children: [
       makeCell("Tổng số điểm", {
         bold: true,
@@ -234,6 +239,7 @@ export async function buildMatrixDocxBlob(
   // Bảng Bản Đặc tả
   const specHeader = new TableRow({
     tableHeader: true,
+    cantSplit: true,
     children: [
       makeCell("TT", { bold: true, shading: "E2E8F0", widthPct: 5 }),
       makeCell("Chủ đề / Nội dung", {
@@ -267,6 +273,7 @@ export async function buildMatrixDocxBlob(
     }
 
     return new TableRow({
+      cantSplit: true,
       children: [
         makeCell(String(idx + 1)),
         makeCell(row.topic || `Chủ đề ${idx + 1}`, {
@@ -295,24 +302,33 @@ export async function buildMatrixDocxBlob(
     right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
   };
 
-  function makeSignatureCell(lines: { text: string; bold?: boolean; italics?: boolean; spaceBefore?: number }[]) {
+  function makeSignatureCell(
+    lines: {
+      text: string;
+      bold?: boolean;
+      italics?: boolean;
+      spaceBefore?: number;
+    }[]
+  ) {
     return new TableCell({
       borders: noBorders,
       width: { size: 33.33, type: WidthType.PERCENTAGE },
-      margins: { top: 80, bottom: 40, left: 60, right: 60 },
+      margins: { top: 60, bottom: 20, left: 40, right: 40 },
       children: lines.map(
-        (line) =>
+        (line, idx) =>
           new Paragraph({
             alignment: AlignmentType.CENTER,
+            keepLines: true,
+            keepNext: idx < lines.length - 1,
             spacing: {
               before: line.spaceBefore ?? 0,
-              after: 40,
+              after: 30,
             },
             children: [
               new TextRun({
                 text: line.text,
                 font: FONT_NAME,
-                size: 22,
+                size: 21,
                 bold: line.bold ?? false,
                 italics: line.italics ?? false,
               }),
@@ -334,18 +350,19 @@ export async function buildMatrixDocxBlob(
     },
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           makeSignatureCell([
             { text: " ", spaceBefore: 0 },
             { text: "DUYỆT CỦA BAN GIÁM HIỆU", bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
-            { text: " ", spaceBefore: 600 },
+            { text: " ", spaceBefore: 480 },
           ]),
           makeSignatureCell([
             { text: " ", spaceBefore: 0 },
             { text: "TỔ TRƯỞNG CHUYÊN MÔN", bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
-            { text: " ", spaceBefore: 600 },
+            { text: " ", spaceBefore: 480 },
           ]),
           makeSignatureCell([
             { text: "Ngày ..... tháng ..... năm 20.....", italics: true },
@@ -354,7 +371,7 @@ export async function buildMatrixDocxBlob(
             {
               text: meta.teacherName?.trim() || " ",
               bold: true,
-              spaceBefore: 600,
+              spaceBefore: 480,
             },
           ]),
         ],
@@ -368,15 +385,15 @@ export async function buildMatrixDocxBlob(
         properties: {
           page: {
             size: {
-              // Lưu ý: thư viện docx tự đảo width/height khi orientation = LANDSCAPE
+              // Khổ giấy A4 dọc mặc định chuẩn trường học VN
               width: convertMillimetersToTwip(210),
               height: convertMillimetersToTwip(297),
-              orientation: PageOrientation.LANDSCAPE,
+              orientation: PageOrientation.PORTRAIT,
             },
             margin: {
               top: convertMillimetersToTwip(15),
               bottom: convertMillimetersToTwip(15),
-              left: convertMillimetersToTwip(15),
+              left: convertMillimetersToTwip(18),
               right: convertMillimetersToTwip(15),
             },
           },
@@ -439,6 +456,7 @@ export async function buildMatrixDocxBlob(
             ],
           }),
           new Paragraph({
+            keepNext: true,
             spacing: { after: 100 },
             children: [
               new TextRun({
@@ -465,7 +483,8 @@ export async function buildMatrixDocxBlob(
             ],
           }),
           new Paragraph({
-            spacing: { before: 160, after: 100 },
+            keepNext: true,
+            spacing: { before: 140, after: 100 },
             children: [
               new TextRun({
                 text: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA",
@@ -477,7 +496,8 @@ export async function buildMatrixDocxBlob(
           }),
           specTable,
           new Paragraph({
-            spacing: { before: 240, after: 80 },
+            keepNext: true,
+            spacing: { before: 160, after: 40 },
             children: [],
           }),
           signatureTable,

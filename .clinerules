@@ -6,3 +6,4 @@
 4. Ưu tiên dùng code thuần cho Ma trận 7991/TT27, trộn đề và xuất Word (`.docx`); chỉ gọi Gemini API tại Server Route (`/api/ai/...`) và luôn kiểm tra quota/credits của người dùng trong `profiles`.
 5. Không bao giờ hardcode API Key (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `SEPAY_WEBHOOK_SECRET`).
 6. Sau mỗi phần hoàn thành, nhớ cập nhật lại `PROGRESS.md`.
+7. Khi commit Git, luôn viết commit message bằng tiếng Việt có dấu, rõ ràng nội dung đã làm.

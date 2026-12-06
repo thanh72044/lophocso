@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ProfileForm } from "@/components/dashboard/ProfileForm";
+import { hasProAccess, isAdminUser } from "@/lib/auth/permissions";
 import {
   Users,
   FileSpreadsheet,
@@ -17,6 +18,7 @@ interface ProfileRow {
   full_name: string | null;
   email: string | null;
   school_name: string | null;
+  role?: "teacher" | "admin";
   plan: "free" | "pro";
   ai_credits: number;
   export_credits: number;
@@ -34,11 +36,7 @@ async function DashboardContent() {
 
   const [{ data: profileData }, { count: classesCount }, { count: examsCount }] =
     await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, email, school_name, plan, ai_credits, export_credits")
-        .eq("id", user.id)
-        .maybeSingle(),
+      supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
       supabase.from("classes").select("id", { count: "exact", head: true }),
       supabase.from("exams").select("id", { count: "exact", head: true }),
     ]);
@@ -51,6 +49,7 @@ async function DashboardContent() {
       "",
     email: user.email ?? "",
     school_name: "",
+    role: "teacher",
     plan: "free",
     ai_credits: 5,
     export_credits: 3,
@@ -59,13 +58,15 @@ async function DashboardContent() {
   const fullName = profile.full_name ?? "";
   const schoolName = profile.school_name ?? "";
   const email = profile.email ?? user.email ?? "";
-  const isPro = profile.plan === "pro";
+  const isAdmin = isAdminUser(profile);
+  const isPro = hasProAccess(profile);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <AppHeader
         fullName={fullName}
         email={email}
+        role={profile.role ?? "teacher"}
         plan={profile.plan}
         aiCredits={profile.ai_credits}
         activePath="/dashboard"
@@ -134,7 +135,7 @@ async function DashboardContent() {
               <Sparkles className="h-5 w-5 text-indigo-600" />
             </div>
             <p className="mt-2 text-2xl font-bold text-indigo-700">
-              {profile.ai_credits} lượt
+              {isAdmin ? "Không giới hạn" : `${profile.ai_credits} lượt`}
             </p>
           </div>
 

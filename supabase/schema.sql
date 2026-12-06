@@ -14,6 +14,7 @@ create table if not exists public.profiles (
   full_name text,
   email text,
   school_name text,
+  role text not null default 'teacher' check (role in ('teacher', 'admin')),
   plan text not null default 'free' check (plan in ('free', 'pro')),
   plan_expires_at timestamptz,
   ai_credits int not null default 5,          -- Mặc định tặng 5 lượt AI miễn phí
@@ -269,9 +270,9 @@ declare
   v_updated_id uuid;
 begin
   update public.profiles
-  set ai_credits = ai_credits - 1,
+  set ai_credits = case when role = 'admin' then ai_credits else ai_credits - 1 end,
       updated_at = now()
-  where id = p_user_id and ai_credits > 0
+  where id = p_user_id and (role = 'admin' or ai_credits > 0)
   returning id into v_updated_id;
 
   if v_updated_id is null then

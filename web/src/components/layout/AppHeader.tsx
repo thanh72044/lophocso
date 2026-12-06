@@ -12,6 +12,7 @@ import {
 interface AppHeaderProps {
   fullName: string;
   email: string;
+  role?: "teacher" | "admin";
   plan: "free" | "pro";
   aiCredits: number;
   activePath?: "/dashboard" | "/classes" | "/exams";
@@ -20,11 +21,13 @@ interface AppHeaderProps {
 export function AppHeader({
   fullName,
   email,
+  role = "teacher",
   plan,
   aiCredits,
   activePath = "/dashboard",
 }: AppHeaderProps) {
   const displayName = fullName.trim() || email || "Giáo viên";
+  const isAdmin = role === "admin";
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -73,18 +76,20 @@ export function AppHeader({
         <div className="flex flex-wrap items-center gap-2.5">
           <div
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-              plan === "pro"
-                ? "bg-amber-100 text-amber-800"
-                : "bg-slate-100 text-slate-700"
+              isAdmin
+                ? "bg-emerald-100 text-emerald-800"
+                : plan === "pro"
+                  ? "bg-amber-100 text-amber-800"
+                  : "bg-slate-100 text-slate-700"
             }`}
           >
             <Crown className="h-3.5 w-3.5" />
-            {plan === "pro" ? "Gói Pro" : "Gói Miễn phí"}
+            {isAdmin ? "Admin • Full Access" : plan === "pro" ? "Gói Pro" : "Gói Miễn phí"}
           </div>
 
           <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>{aiCredits} lượt AI</span>
+            <span>{isAdmin ? "Không giới hạn AI" : `${aiCredits} lượt AI`}</span>
           </div>
 
           <span className="hidden text-sm font-medium text-slate-700 md:inline">

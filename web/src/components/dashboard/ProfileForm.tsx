@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { CheckCircle2, Loader2, Save } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, Save } from "lucide-react";
 
 interface ProfileFormProps {
   userId: string;
@@ -99,7 +100,16 @@ export function ProfileForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <p className="text-xs text-slate-500">Email tài khoản: {email}</p>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          <span>Email tài khoản: {email}</span>
+          <Link
+            href="/reset-password"
+            className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Đổi mật khẩu
+          </Link>
+        </div>
 
         <div className="flex items-center gap-3">
           {saved && (

@@ -7,6 +7,7 @@ const PROTECTED_PREFIXES = [
   "/exams",
   "/reports",
   "/pricing",
+  "/reset-password",
 ];
 
 export async function updateSession(request: NextRequest) {

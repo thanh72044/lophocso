@@ -10,9 +10,10 @@ export type CognitiveLevel = "nhan_biet" | "thong_hieu" | "van_dung";
 
 export type DetailedQuestionType = "true_false_4" | "essay";
 export type TrueFalseScoring = "unconfirmed" | "per_statement" | "progressive";
-export type AssessmentPeriod = "midterm_1" | "endterm_1" | "midterm_2" | "endterm_2" | "other";
+export type AssessmentPeriod = "" | "midterm_1" | "endterm_1" | "midterm_2" | "endterm_2" | "other";
 
 export const ASSESSMENT_PERIOD_LABELS: Record<AssessmentPeriod, string> = {
+  "": "Chưa chọn",
   midterm_1: "Giữa học kỳ I",
   endterm_1: "Cuối học kỳ I",
   midterm_2: "Giữa học kỳ II",
@@ -501,7 +502,7 @@ export function normalizeLoadedMatrix(raw: unknown, fallbackStandard: StandardTy
   const targets = record(obj.targetLevelPercents);
   const config: ExamMatrixConfig = {
     schemaVersion: 2, standard, enabledTypes, pointsPerQuestion, topics,
-    assessmentPeriod: Object.hasOwn(ASSESSMENT_PERIOD_LABELS, text(obj.assessmentPeriod)) ? obj.assessmentPeriod as AssessmentPeriod : "other",
+    assessmentPeriod: Object.hasOwn(ASSESSMENT_PERIOD_LABELS, text(obj.assessmentPeriod)) ? text(obj.assessmentPeriod) as AssessmentPeriod : "",
     guidanceReference: text(obj.guidanceReference),
     trueFalseScoring: obj.trueFalseScoring === "per_statement" || obj.trueFalseScoring === "progressive" ? obj.trueFalseScoring : "unconfirmed",
     targetLevelPercents: obj.targetLevelPercents && typeof obj.targetLevelPercents === "object"

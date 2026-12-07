@@ -37,7 +37,7 @@ Tài liệu này dùng làm chuẩn kỹ thuật chung cho module **Ma trận đ
 
 Lưu trong `exams.matrix_json`, không cần thay bảng database:
 - `schemaVersion: 2`; `standard`, `enabledTypes`, `pointsPerQuestion` (điểm câu nhiều lựa chọn/trả lời ngắn; điểm gợi ý khi thêm câu tự luận/Đúng-Sai).
-- `assessmentPeriod`: `midterm_1 | endterm_1 | midterm_2 | endterm_2 | other`.
+- `assessmentPeriod`: `"" | midterm_1 | endterm_1 | midterm_2 | endterm_2 | other`; chuỗi rỗng là chưa chọn, tách biệt với `other` (Khác / Ôn tập). Dữ liệu cũ có lựa chọn vẫn giữ nguyên.
 - `guidanceReference`: căn cứ/hướng dẫn giáo viên đang áp dụng.
 - `trueFalseScoring`: `unconfirmed | per_statement | progressive`.
 - `targetLevelPercents`: `null` nếu không kiểm tra tỷ lệ; nếu cấu hình thì tổng ba mức bằng 100 và phải khớp số điểm đã phân bổ.
@@ -56,7 +56,8 @@ Lưu trong `exams.matrix_json`, không cần thay bảng database:
 - Lưu/xuất **đã kiểm tra cấu hình** cần: đủ 10 điểm; môn, khối hợp chế độ; thời điểm, căn cứ; thời lượng nguyên trong giới hạn kỹ thuật 5–180 phút; tên chủ đề, đơn vị nội dung; yêu cầu cần đạt tại mọi mức có câu/ý; biểu điểm hợp lệ; đúng 4 ý cho Đúng/Sai; chính sách chấm đã xác nhận; tỷ lệ mục tiêu khớp nếu có.
 - Giới hạn thời lượng trên không thay quy định thời gian theo môn. Chưa kiểm tra nội dung câu hỏi, đáp án, sự phù hợp chuyên môn hay toàn bộ quy định pháp lý ở Bước 1.3.
 - Word xuất cả đặc tả theo mức và phân bổ điểm câu/ý dự kiến. Hướng dẫn chấm/rubric nội dung và đối soát với câu hỏi thực tế sẽ làm ở Bước 1.4–1.5.
-- Cảnh báo thiếu/sai có tên chủ đề, vị trí và hướng dẫn cụ thể; bấm cảnh báo sẽ mở tab/phần thu gọn tương ứng, cuộn và focus đúng ô. Ô lỗi có viền đỏ, thông báo bên dưới, tooltip và `aria-invalid`/`aria-describedby`; sửa hợp lệ thì tự hết cảnh báo. Lưu ý chuyên môn chung tách riêng, không tính là mục thiếu.
+- Giao diện nhập liệu không hiện câu cảnh báo đỏ, nền/viền đỏ hay thanh nhắc cố định. Danh sách **Kiểm tra cấu hình** mặc định thu gọn; khi mở, mỗi mục vẫn có chủ đề, vị trí, hướng dẫn và nút đến đúng tab/phần chi tiết, cuộn và focus đúng ô. Giữ tooltip và `aria-invalid`/`aria-describedby` với mô tả ẩn bằng `sr-only` cho trợ năng; sửa hợp lệ thì tự hết lỗi. Lưu ý chuyên môn chung nằm trong mục thu gọn, không tính là mục thiếu.
+- Đề mới không tự điền tên đề, môn, khối hoặc thời điểm; cách chấm chưa xác nhận có giá trị chọn rỗng trên giao diện. Ô chưa nhập/chưa chọn dùng gợi ý màu mờ, giá trị đã nhập/chọn dùng chữ bình thường; gợi ý không được ghi thành dữ liệu. Yêu cầu cần đạt có mô tả mức độ trong placeholder, mô tả cũ chỉ mở xem khi cần. Không xóa hoặc thay lựa chọn trong đề đã lưu.
 - Metadata điều hướng (`issues`, đích giao diện) chỉ được tính từ cấu hình hiện tại, **không lưu vào `matrix_json`**. Word nháp có vị trí và hướng dẫn sửa bằng chữ; file Word không điều khiển form web.
 
 ### 1.5. Thuật ngữ giao diện dành cho giáo viên

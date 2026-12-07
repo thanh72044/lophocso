@@ -74,11 +74,14 @@ test("Bấm cảnh báo hoặc bổ sung đầu tiên truyền đúng đích, h�
   });
   const html = render(MatrixValidationSummary, { validation, onNavigate() {} });
   assert.ok(html.includes("Vị trí:"));
-  assert.ok(html.includes("Lưu ý chung (không phải ô còn thiếu)"));
+  assert.ok(html.includes("Lưu ý tham khảo"));
   assert.ok(html.includes('role="status"'));
+  assert.equal(tree.type, "details");
+  assert.equal(tree.props.open, undefined);
+  assert.ok(!/text-red-|bg-amber-|border-amber-/.test(html));
 });
 
-test("Ô thiếu hiển thị viền theo aria-invalid, tooltip và mô tả liên kết; điền xong tự hết lỗi", () => {
+test("Ô thiếu giữ mô tả trợ năng nhưng không có cảnh báo đỏ hoặc hướng dẫn dài nhìn thấy", () => {
   const config = matrix.createPresetMatrix("cv7991");
   let validation = validateMatrix(config, meta);
   const id = matrixFields.requirement(0, "nhan_biet");
@@ -90,7 +93,9 @@ test("Ô thiếu hiển thị viền theo aria-invalid, tooltip và mô tả li�
   assert.ok(field.props.title.includes("Biết"));
   let html = render(MatrixSpecification, { config, issues: validation.issues, onChange() {} });
   assert.ok(html.includes(`id="${id}-error"`));
-  assert.ok(html.includes("aria-invalid:border-red-400"));
+  assert.ok(!/text-red-|bg-red-|border-red-/.test(html));
+  assert.match(html, new RegExp(`id="${id}-error" class="sr-only"`));
+  assert.ok(field.props.placeholder.includes("Nhận biết"));
   config.topics[0].requirements.nhan_biet = "Yêu cầu cần đạt đã bổ sung";
   validation = validateMatrix(config, meta);
   assert.ok(!validation.issues.some((issue) => issue.target.fieldId === id));
@@ -113,7 +118,7 @@ test("Căn cứ, thời điểm, cách chấm và mục tiêu tỷ lệ đều c
   for (const level of matrix.COGNITIVE_LEVELS) assert.equal(byId(tree, matrixFields.targetPercent(level)).props["aria-invalid"], true);
 });
 
-test("Lỗi điểm/nhãn/tổng ý dẫn tới đúng câu, đúng ý và tô sáng cả các điểm liên quan", () => {
+test("Lỗi điểm/nhãn/tổng ý dẫn tới đúng câu, đúng ý và liên kết cả các điểm liên quan", () => {
   const config = complete();
   const plan = matrix.getQuestionPlans(config.topics[0], "essay", config)[0];
   plan.parts = [

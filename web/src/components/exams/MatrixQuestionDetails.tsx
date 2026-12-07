@@ -34,11 +34,11 @@ export function MatrixQuestionDetails({ config, onChange, issues = [] }: MatrixQ
       <div>
         <h2 className="text-sm font-bold text-slate-900">Chi tiết câu Đúng/Sai và Tự luận</h2>
         <p className="mt-1 text-xs leading-relaxed text-slate-600">Thêm câu và phân bổ điểm tại đây. Với Đúng/Sai, mỗi câu gồm 4 nhận định a, b, c, d; học sinh đánh giá từng nhận định là đúng hoặc sai. Với tự luận, có thể chia câu thành các phần trả lời có điểm riêng.</p>
-        <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs leading-relaxed text-indigo-950">
-          <p className="font-semibold">Chọn mức độ nhận thức để làm gì?</p>
+        <details className="mt-3 text-xs leading-relaxed text-slate-500">
+          <summary className="cursor-pointer font-medium">Chọn mức độ nhận thức để làm gì?</summary>
           <p className="mt-1">Mức độ nhận thức cho biết học sinh cần làm gì: nhận biết kiến thức, giải thích kiến thức hay vận dụng để giải quyết nhiệm vụ. Chọn theo yêu cầu cần đạt trong Bản đặc tả; các nhận định trong cùng một câu có thể có mức khác nhau.</p>
           <p className="mt-1">Đây không phải ô chọn đáp án Đúng/Sai và không chỉ là xếp câu dễ, trung bình hay khó. Phần này mới lập kế hoạch ma trận, chưa nhập nội dung câu hỏi hoặc đáp án.</p>
-        </div>
+        </details>
       </div>
       {config.topics.map((row, rowIndex) => (
         <details key={row.id} className="rounded-xl border border-slate-200 p-3">

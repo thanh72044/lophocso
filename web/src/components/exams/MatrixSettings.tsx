@@ -24,16 +24,13 @@ export function MatrixSettings({ config, onChange, issues = [] }: MatrixSettings
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
       <div>
         <h2 className="text-sm font-bold text-slate-900">Căn cứ và cấu hình kiểm tra</h2>
-        <p className="mt-1 text-xs text-slate-600">
-          Mẫu do LớpHọcSố cung cấp chỉ để tham khảo, không phải cấu trúc bắt buộc cho mọi môn/lớp.
-          Đối chiếu chương trình và hướng dẫn đang áp dụng của Bộ, Sở hoặc trường.
-        </p>
+        <p className="mt-1 text-xs text-slate-500">Mẫu tham khảo, điều chỉnh theo hướng dẫn của đơn vị.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <label className="text-xs font-medium text-slate-700">
           Thời điểm kiểm tra
-          <select {...matrixFieldProps(issues, matrixFields.period)} value={config.assessmentPeriod} onChange={(e) => onChange({ ...config, assessmentPeriod: e.target.value as AssessmentPeriod })} className={inputClass}>
-            {Object.entries(ASSESSMENT_PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          <select {...matrixFieldProps(issues, matrixFields.period)} value={config.assessmentPeriod} data-empty={!config.assessmentPeriod} onChange={(e) => onChange({ ...config, assessmentPeriod: e.target.value as AssessmentPeriod })} className={inputClass}>
+            {Object.entries(ASSESSMENT_PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{value ? label : "Chọn thời điểm kiểm tra"}</option>)}
           </select>
           <MatrixFieldError issues={issues} fieldId={matrixFields.period} />
         </label>
@@ -46,13 +43,14 @@ export function MatrixSettings({ config, onChange, issues = [] }: MatrixSettings
       {config.enabledTypes?.includes("true_false_4") && (
         <div>
           <label className="text-xs font-medium text-slate-700">
-            Cách chấm Đúng/Sai (giáo viên xác nhận theo hướng dẫn áp dụng)
-            <select {...matrixFieldProps(issues, matrixFields.trueFalseScoring)} value={config.trueFalseScoring} onChange={(e) => onChange({ ...config, trueFalseScoring: e.target.value as TrueFalseScoring })} className={inputClass}>
-              {Object.entries(TRUE_FALSE_SCORING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            Cách chấm Đúng/Sai
+            <select {...matrixFieldProps(issues, matrixFields.trueFalseScoring)} value={config.trueFalseScoring === "unconfirmed" ? "" : config.trueFalseScoring} data-empty={config.trueFalseScoring === "unconfirmed"} onChange={(e) => onChange({ ...config, trueFalseScoring: (e.target.value || "unconfirmed") as TrueFalseScoring })} className={inputClass}>
+              <option value="">Chọn cách chấm Đúng/Sai</option>
+              {Object.entries(TRUE_FALSE_SCORING_LABELS).filter(([value]) => value !== "unconfirmed").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
             <MatrixFieldError issues={issues} fieldId={matrixFields.trueFalseScoring} />
           </label>
-          {config.trueFalseScoring !== "per_statement" && <p className="mt-1 text-xs text-amber-800">Nếu dùng lũy tiến, điểm tối đa của câu chia đều cho 4 nhận định chỉ để thống kê ma trận, không phải biểu điểm độc lập cho từng nhận định. Không dùng lũy tiến mặc định cho mọi bài.</p>}
+          {config.trueFalseScoring === "progressive" && <p className="mt-1 text-xs text-slate-500">Áp dụng theo hướng dẫn của đơn vị. Điểm chia đều cho 4 nhận định chỉ để thống kê ma trận, không phải biểu điểm chấm từng nhận định.</p>}
         </div>
       )}
       <div {...matrixFieldProps(issues, matrixFields.targets)} tabIndex={-1} className={`rounded-xl border border-transparent bg-slate-50 p-3 focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>
@@ -70,9 +68,9 @@ export function MatrixSettings({ config, onChange, issues = [] }: MatrixSettings
           </div>
         )}
         <MatrixFieldError issues={issues} fieldId={matrixFields.targets} />
-        <p className="mt-2 text-xs text-slate-500">Không bật nếu chưa có tỷ lệ cụ thể. Tổng mục tiêu phải bằng 100%; TT27 không được tự áp một tỷ lệ chung cho mọi môn/lớp.</p>
+        <p className="mt-2 text-xs text-slate-500">Tùy chọn khi có tỷ lệ cụ thể; tổng ba mức bằng 100%.</p>
       </div>
-      {config.standard === "tt27" && <p className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900">Tiểu học: chọn đúng môn, lớp và thời điểm kiểm tra. Điểm bài kiểm tra theo thang 10, không dùng điểm thập phân; điểm thành phần có thể lẻ. Hệ thống chưa tự làm tròn điểm bài.</p>}
+      {config.standard === "tt27" && <details className="text-xs text-slate-500"><summary className="cursor-pointer">Lưu ý về điểm Tiểu học</summary><p className="mt-2">Điểm bài kiểm tra theo thang 10, không dùng điểm thập phân; điểm thành phần có thể lẻ. Hệ thống chưa tự làm tròn điểm bài. Đối chiếu môn, lớp và thời điểm theo hướng dẫn áp dụng, không áp một tỷ lệ chung cho mọi môn/lớp.</p></details>}
     </section>
   );
 }

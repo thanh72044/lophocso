@@ -56,6 +56,8 @@ Lưu trong `exams.matrix_json`, không cần thay bảng database:
 - Lưu/xuất **đã kiểm tra cấu hình** cần: đủ 10 điểm; môn, khối hợp chế độ; thời điểm, căn cứ; thời lượng nguyên trong giới hạn kỹ thuật 5–180 phút; tên chủ đề, đơn vị nội dung; yêu cầu cần đạt tại mọi mức có câu/ý; biểu điểm hợp lệ; đúng 4 ý cho Đúng/Sai; chính sách chấm đã xác nhận; tỷ lệ mục tiêu khớp nếu có.
 - Giới hạn thời lượng trên không thay quy định thời gian theo môn. Chưa kiểm tra nội dung câu hỏi, đáp án, sự phù hợp chuyên môn hay toàn bộ quy định pháp lý ở Bước 1.3.
 - Word xuất cả đặc tả theo mức và phân bổ điểm câu/ý dự kiến. Hướng dẫn chấm/rubric nội dung và đối soát với câu hỏi thực tế sẽ làm ở Bước 1.4–1.5.
+- Cảnh báo thiếu/sai có tên chủ đề, vị trí và hướng dẫn cụ thể; bấm cảnh báo sẽ mở tab/phần thu gọn tương ứng, cuộn và focus đúng ô. Ô lỗi có viền đỏ, thông báo bên dưới, tooltip và `aria-invalid`/`aria-describedby`; sửa hợp lệ thì tự hết cảnh báo. Lưu ý chuyên môn chung tách riêng, không tính là mục thiếu.
+- Metadata điều hướng (`issues`, đích giao diện) chỉ được tính từ cấu hình hiện tại, **không lưu vào `matrix_json`**. Word nháp có vị trí và hướng dẫn sửa bằng chữ; file Word không điều khiển form web.
 
 ---
 

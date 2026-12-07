@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type SetStateAction } from "react";
+import { useEffect, useMemo, useState, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -21,10 +21,13 @@ import {
   type QuestionType,
   type StandardType,
 } from "@/lib/exams/matrix";
-import { validateMatrix } from "@/lib/exams/matrixValidation";
+import { validateMatrix, type MatrixValidationIssue } from "@/lib/exams/matrixValidation";
+import { focusMatrixField, matrixFields } from "@/lib/exams/matrixFields";
 import { MatrixSettings } from "./MatrixSettings";
 import { MatrixQuestionDetails } from "./MatrixQuestionDetails";
 import { MatrixSpecification } from "./MatrixSpecification";
+import { MatrixValidationSummary } from "./MatrixValidationSummary";
+import { MatrixFieldError, matrixFieldClassName, matrixFieldProps } from "./MatrixFieldFeedback";
 import { buildMatrixDocxBlob } from "@/lib/exams/exportMatrixDocx";
 import {
   ALL_STANDARD_GRADES,
@@ -101,6 +104,17 @@ export function MatrixBuilder({
   const [exportingDocx, setExportingDocx] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [navigationTarget, setNavigationTarget] = useState<MatrixValidationIssue["target"] | null>(null);
+
+  // Effect chạy sau khi tab đích đã mount; không dùng timeout đoán thời gian render.
+  useEffect(() => {
+    if (navigationTarget) focusMatrixField(navigationTarget.fieldId);
+  }, [navigationTarget]);
+
+  function handleNavigateIssue(issue: MatrixValidationIssue) {
+    if (issue.target.tab) setActiveTab(issue.target.tab);
+    setNavigationTarget({ ...issue.target });
+  }
 
   const summary = useMemo(() => calculateMatrixSummary(matrix), [matrix]);
   const activeTypes = useMemo(() => getActiveQuestionTypes(matrix), [matrix]);
@@ -409,13 +423,14 @@ export function MatrixBuilder({
               Tên kỳ kiểm tra / Đề thi *
             </label>
             <input
-              id="exam-title"
+              {...matrixFieldProps(validation.issues, matrixFields.title)}
               type="text"
               value={title}
               onChange={(e) => { setTitle(e.target.value); markMetadataChanged(); }}
               placeholder="VD: Kiểm tra Giữa kỳ I - Toán 8"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className={`w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 ${matrixFieldClassName}`}
             />
+            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.title} />
           </div>
 
           <div>
@@ -426,10 +441,10 @@ export function MatrixBuilder({
               Môn học
             </label>
             <select
-              id="exam-subject"
+              {...matrixFieldProps(validation.issues, matrixFields.subject)}
               value={subject}
               onChange={(e) => { setSubject(e.target.value); markMetadataChanged(); }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
+              className={`w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`}
             >
               <option value="">-- Chọn môn --</option>
               {subject && !STANDARD_SUBJECTS.includes(subject) && (
@@ -441,6 +456,7 @@ export function MatrixBuilder({
                 </option>
               ))}
             </select>
+            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.subject} />
           </div>
 
           <div>
@@ -451,10 +467,10 @@ export function MatrixBuilder({
               Khối lớp
             </label>
             <select
-              id="exam-grade"
+              {...matrixFieldProps(validation.issues, matrixFields.grade)}
               value={grade}
               onChange={(e) => { setGrade(e.target.value); markMetadataChanged(); }}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
+              className={`w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`}
             >
               <option value="">-- Chọn khối --</option>
               {grade && !ALL_STANDARD_GRADES.includes(grade) && (
@@ -470,6 +486,7 @@ export function MatrixBuilder({
                 </optgroup>
               ))}
             </select>
+            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.grade} />
           </div>
 
           <div>
@@ -480,14 +497,15 @@ export function MatrixBuilder({
               Thời gian (phút)
             </label>
             <input
-              id="exam-duration"
+              {...matrixFieldProps(validation.issues, matrixFields.duration)}
               type="number"
               min={5}
               max={180}
               value={durationMinutes}
               onChange={(e) => { setDurationMinutes(Number(e.target.value)); markMetadataChanged(); }}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
+              className={`w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`}
             />
+            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.duration} />
           </div>
         </div>
 
@@ -529,7 +547,7 @@ export function MatrixBuilder({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div {...matrixFieldProps(validation.issues, matrixFields.questionTypes)} tabIndex={-1} className={`flex flex-wrap items-center gap-2 rounded-xl border border-transparent p-1 text-xs focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>
             <span className="font-semibold text-slate-600">
               Dạng câu &amp; điểm mặc định (câu mới):
             </span>
@@ -557,34 +575,34 @@ export function MatrixBuilder({
                   </label>
 
                   {isChecked && (
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="10"
-                      aria-label={`Điểm mỗi câu ${QUESTION_TYPE_LABELS[qType].short}`}
-                      value={matrix.pointsPerQuestion[qType]}
-                      onChange={(e) =>
-                        handlePointPerQuestionChange(qType, e.target.value)
-                      }
-                      className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-slate-900"
-                    />
+                    <span className="inline-flex max-w-64 flex-col">
+                      <input
+                        {...matrixFieldProps(validation.issues, matrixFields.unitPoints(qType))}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="10"
+                        aria-label={`Điểm mỗi câu ${QUESTION_TYPE_LABELS[qType].short}`}
+                        value={matrix.pointsPerQuestion[qType]}
+                        onChange={(e) =>
+                          handlePointPerQuestionChange(qType, e.target.value)
+                        }
+                        className={`w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-slate-900 ${matrixFieldClassName}`}
+                      />
+                      <MatrixFieldError issues={validation.issues} fieldId={matrixFields.unitPoints(qType)} />
+                    </span>
                   )}
                 </div>
               );
             })}
+            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.questionTypes} />
           </div>
         </div>
       </section>
 
-      <MatrixSettings config={matrix} onChange={setMatrix} />
+      <MatrixSettings config={matrix} onChange={setMatrix} issues={validation.issues} />
 
-      <section className={`rounded-2xl border p-4 text-xs ${validation.canFinalize ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-950"}`} aria-live="polite">
-        <h2 className="text-sm font-bold">{validation.canFinalize ? "Đủ điều kiện kiểm tra cấu hình ma trận" : "Bản nháp — cần bổ sung trước khi hoàn thiện"}</h2>
-        {validation.errors.length > 0 && <ul className="mt-2 list-inside list-disc space-y-1">{validation.errors.map((error) => <li key={error}>{error}</li>)}</ul>}
-        <ul className="mt-3 space-y-1 text-slate-600">{validation.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-        <p className="mt-2 font-medium">Lưu nháp và xuất Word bản nháp vẫn khả dụng. Đủ 10 điểm không đồng nghĩa đề đã được duyệt chuyên môn.</p>
-      </section>
+      <MatrixValidationSummary validation={validation} onNavigate={handleNavigateIssue} />
 
       {/* Thanh tổng kết điểm tròn 10,00 + tỷ lệ % */}
       <section
@@ -665,7 +683,8 @@ export function MatrixBuilder({
 
       {/* TAB 1: BẢNG MA TRẬN */}
       {activeTab === "matrix" ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <section {...matrixFieldProps(validation.issues, matrixFields.table)} tabIndex={-1} className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-xs focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>
+          <MatrixFieldError issues={validation.issues} fieldId={matrixFields.table} />
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
@@ -677,6 +696,7 @@ export function MatrixBuilder({
               </p>
             </div>
             <button
+              id={matrixFields.addTopic}
               type="button"
               onClick={handleAddTopic}
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
@@ -790,6 +810,8 @@ export function MatrixBuilder({
                       </td>
                       <td className="border border-slate-200 p-1.5">
                         <input
+                          {...matrixFieldProps(validation.issues, matrixFields.topicName(idx))}
+                          aria-label={`Tên chủ đề dòng ${idx + 1}`}
                           type="text"
                           value={row.topic}
                           onChange={(e) =>
@@ -800,8 +822,9 @@ export function MatrixBuilder({
                             )
                           }
                           placeholder={`Nhập tên chủ đề ${idx + 1}...`}
-                          className="w-full rounded-lg border border-transparent px-2 py-1 text-xs font-medium text-slate-900 outline-none focus:border-indigo-300 focus:bg-white"
+                          className={`w-full rounded-lg border border-transparent px-2 py-1 text-xs font-medium text-slate-900 outline-none focus:border-indigo-300 focus:bg-white ${matrixFieldClassName}`}
                         />
+                        <MatrixFieldError issues={validation.issues} fieldId={matrixFields.topicName(idx)} />
                       </td>
                       {activeTypes.flatMap((qType) =>
                         COGNITIVE_LEVELS.map((level) => {
@@ -813,12 +836,13 @@ export function MatrixBuilder({
                               className="border border-slate-200 p-1 text-center"
                             >
                               <input
+                                {...matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level))}
                                 type="number"
                                 min={0}
                                 max={50}
                                 readOnly={detailed}
                                 aria-label={`${row.topic} ${QUESTION_TYPE_LABELS[qType].short} ${levelLabels[level].short}`}
-                                title={detailed ? "Sửa tại Chi tiết câu Đúng/Sai và Tự luận bên dưới" : "Nhập số câu"}
+                                title={matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level)).title ?? (detailed ? "Sửa tại Chi tiết câu Đúng/Sai và Tự luận bên dưới" : "Nhập số câu")}
                                 value={val === 0 ? "" : val}
                                 placeholder="0"
                                 onChange={(e) =>
@@ -829,12 +853,13 @@ export function MatrixBuilder({
                                     e.target.value
                                   )
                                 }
-                                className={`w-11 rounded border px-1 py-1 text-center text-xs outline-none focus:border-indigo-500 ${
+                                className={`w-11 rounded border px-1 py-1 text-center text-xs outline-none focus:border-indigo-500 ${matrixFieldClassName} ${
                                   val > 0
                                     ? "border-indigo-200 bg-indigo-50/60 font-bold text-indigo-800"
                                     : "border-slate-200 bg-white text-slate-500"
                                 }`}
                               />
+                              <MatrixFieldError issues={validation.issues} fieldId={matrixFields.count(idx, qType, level)} />
                             </td>
                           );
                         })
@@ -923,9 +948,16 @@ export function MatrixBuilder({
           </div>
         </section>
       ) : (
-        <MatrixSpecification config={matrix} onChange={setMatrix} />
+        <MatrixSpecification config={matrix} onChange={setMatrix} issues={validation.issues} />
       )}
-      <MatrixQuestionDetails config={matrix} onChange={setMatrix} />
+      <MatrixQuestionDetails config={matrix} onChange={setMatrix} issues={validation.issues} />
+      {validation.issues.length > 0 && <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-white/95 p-3 text-xs shadow-lg backdrop-blur">
+        <span className="font-semibold text-amber-900">Còn {validation.issues.length} mục cần bổ sung / sửa</span>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => focusMatrixField("matrix-validation-summary")} className="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700">Xem danh sách</button>
+          <button type="button" onClick={() => handleNavigateIssue(validation.issues[0])} className="rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white">Đến mục còn thiếu</button>
+        </div>
+      </div>}
     </div>
   );
 }

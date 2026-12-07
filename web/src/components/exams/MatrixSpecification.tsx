@@ -6,10 +6,14 @@ import {
   getTopicTypeLevelStats,
   type ExamMatrixConfig,
 } from "@/lib/exams/matrix";
+import { matrixFields } from "@/lib/exams/matrixFields";
+import type { MatrixValidationIssue } from "@/lib/exams/matrixValidation";
+import { MatrixFieldError, matrixFieldClassName, matrixFieldProps } from "./MatrixFieldFeedback";
 
-export function MatrixSpecification({ config, onChange }: {
+export function MatrixSpecification({ config, onChange, issues = [] }: {
   config: ExamMatrixConfig;
   onChange: (config: ExamMatrixConfig) => void;
+  issues?: readonly MatrixValidationIssue[];
 }) {
   const types = getActiveQuestionTypes(config);
   const labels = getCognitiveLabels(config.standard);
@@ -24,7 +28,8 @@ export function MatrixSpecification({ config, onChange }: {
           <h3 className="text-sm font-semibold text-slate-900">{index + 1}. {row.topic || "Chưa đặt tên chủ đề"}</h3>
           <label className="block text-xs font-medium text-slate-700">
             Đơn vị kiến thức / Nội dung đánh giá
-            <input value={row.content} onChange={(e) => onChange({ ...config, topics: config.topics.map((item) => item.id === row.id ? { ...item, content: e.target.value } : item) })} placeholder="VD: Phép nhân đa thức; đọc hiểu văn bản..." className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" />
+            <input {...matrixFieldProps(issues, matrixFields.content(index))} value={row.content} onChange={(e) => onChange({ ...config, topics: config.topics.map((item) => item.id === row.id ? { ...item, content: e.target.value } : item) })} placeholder="VD: Phép nhân đa thức; đọc hiểu văn bản..." className={`mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 ${matrixFieldClassName}`} />
+            <MatrixFieldError issues={issues} fieldId={matrixFields.content(index)} />
           </label>
           {row.requirement && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Mô tả cũ/gợi ý (giữ nguyên để tham khảo, chưa thay yêu cầu theo từng mức): {row.requirement}</p>}
           <div className="grid gap-3 md:grid-cols-3">
@@ -37,7 +42,8 @@ export function MatrixSpecification({ config, onChange }: {
                 <div key={level} className="rounded-xl bg-slate-50 p-3">
                   <label className="block text-xs font-semibold text-slate-800">
                     {labels[level].full}{details.length > 0 ? " *" : " (chưa có câu/ý)"}
-                    <textarea rows={4} value={row.requirements[level]} onChange={(e) => onChange({ ...config, topics: config.topics.map((item) => item.id === row.id ? { ...item, requirements: { ...item.requirements, [level]: e.target.value } } : item) })} placeholder="Yêu cầu cần đạt theo chương trình và nội dung kiểm tra..." className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-normal text-slate-900" />
+                    <textarea {...matrixFieldProps(issues, matrixFields.requirement(index, level))} rows={4} value={row.requirements[level]} onChange={(e) => onChange({ ...config, topics: config.topics.map((item) => item.id === row.id ? { ...item, requirements: { ...item.requirements, [level]: e.target.value } } : item) })} placeholder="Yêu cầu cần đạt theo chương trình và nội dung kiểm tra..." className={`mt-2 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-normal text-slate-900 ${matrixFieldClassName}`} />
+                    <MatrixFieldError issues={issues} fieldId={matrixFields.requirement(index, level)} />
                   </label>
                   <p className="mt-1 text-xs text-slate-600">{details.join("; ") || "Chưa phân bổ"}</p>
                 </div>

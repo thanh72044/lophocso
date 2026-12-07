@@ -500,7 +500,10 @@ export async function buildMatrixDocxBlob(
           }),
           ...(summary.byType.true_false_4.count > 0 ? [new Paragraph({ children: [new TextRun({ text: `Cách chấm Đúng/Sai: ${TRUE_FALSE_SCORING_LABELS[config.trueFalseScoring]}.`, font: FONT_NAME, size: 20 })] })] : []),
           ...validation.warnings.map((warning) => new Paragraph({ children: [new TextRun({ text: warning, font: FONT_NAME, size: 20, italics: true })] })),
-          ...(meta.draft ? validation.errors.map((error) => new Paragraph({ children: [new TextRun({ text: `Cần bổ sung: ${error}`, font: FONT_NAME, size: 20, color: "B45309" })] })) : []),
+          ...(meta.draft ? validation.issues.flatMap((issue) => [
+            new Paragraph({ keepNext: true, children: [new TextRun({ text: `Cần bổ sung: ${issue.message}`, font: FONT_NAME, size: 20, color: "B45309" })] }),
+            new Paragraph({ children: [new TextRun({ text: `Vị trí: ${issue.location}. ${issue.hint}`, font: FONT_NAME, size: 20, color: "B45309" })] }),
+          ]) : []),
           new Paragraph({
             spacing: { before: 120, after: 200 },
             children: [

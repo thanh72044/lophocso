@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -14,11 +14,17 @@ import {
   formatScoreVi,
   getActiveQuestionTypes,
   getCognitiveLabels,
+  getCognitiveDescriptions,
+  getTopicTypeLevelStats,
   type CognitiveLevel,
   type ExamMatrixConfig,
   type QuestionType,
   type StandardType,
 } from "@/lib/exams/matrix";
+import { validateMatrix } from "@/lib/exams/matrixValidation";
+import { MatrixSettings } from "./MatrixSettings";
+import { MatrixQuestionDetails } from "./MatrixQuestionDetails";
+import { MatrixSpecification } from "./MatrixSpecification";
 import { buildMatrixDocxBlob } from "@/lib/exams/exportMatrixDocx";
 import {
   ALL_STANDARD_GRADES,
@@ -76,9 +82,19 @@ export function MatrixBuilder({
   const [durationMinutes, setDurationMinutes] = useState<number>(
     initialExam?.duration_minutes ?? 45
   );
-  const [matrix, setMatrix] = useState<ExamMatrixConfig>(
+  const [matrix, setMatrixState] = useState<ExamMatrixConfig>(
     () => initialExam?.matrix ?? createPresetMatrix("cv7991")
   );
+
+  function setMatrix(update: SetStateAction<ExamMatrixConfig>) {
+    setMatrixState((prev) => ({ ...(typeof update === "function" ? update(prev) : update), reviewStatus: "draft" }));
+    setSuccessMsg(null);
+  }
+
+  function markMetadataChanged() {
+    setMatrixState((prev) => ({ ...prev, reviewStatus: "draft" }));
+    setSuccessMsg(null);
+  }
 
   const [activeTab, setActiveTab] = useState<"matrix" | "spec">("matrix");
   const [saving, setSaving] = useState(false);
@@ -92,6 +108,8 @@ export function MatrixBuilder({
     () => getCognitiveLabels(matrix.standard),
     [matrix.standard]
   );
+  const levelDescriptions = getCognitiveDescriptions(matrix.standard);
+  const validation = validateMatrix(matrix, { title, subject, grade, durationMinutes });
 
   function handleToggleQuestionType(qType: QuestionType, enabled: boolean) {
     setErrorMsg(null);
@@ -117,22 +135,19 @@ export function MatrixBuilder({
   function handleSwitchStandard(nextStandard: StandardType) {
     if (nextStandard === matrix.standard) return;
     const ok = window.confirm(
-      `Chuyển sang mẫu ${nextStandard === "tt27" ? "Tiểu học (Thông tư 27)" : "THCS/THPT (Công văn 7991)"} và nạp khung điểm chuẩn 10,00?`
+      `Chuyển chế độ và thay dữ liệu hiện tại bằng mẫu tham khảo ${nextStandard === "tt27" ? "Tiểu học" : "THCS/THPT"}? Mẫu không phải cấu trúc bắt buộc cho mọi môn/lớp.`
     );
-    if (!ok) {
-      setMatrix((prev) => ({ ...prev, standard: nextStandard }));
-      return;
-    }
+    if (!ok) return;
     setMatrix(createPresetMatrix(nextStandard));
-    setDurationMinutes(nextStandard === "tt27" ? 40 : 45);
-    setSuccessMsg("Đã áp dụng khung mẫu chuẩn 10,00 điểm.");
+    setSuccessMsg("Đã nạp mẫu tham khảo. Kiểm tra lại môn, khối, thời lượng và yêu cầu cần đạt.");
     setErrorMsg(null);
   }
 
   function handleApplyPreset() {
+    if (!window.confirm("Thay toàn bộ ma trận hiện tại bằng mẫu tham khảo?")) return;
     setMatrix(createPresetMatrix(matrix.standard));
     setSuccessMsg(
-      `Đã nạp lại khung mẫu ${matrix.standard === "tt27" ? "Thông tư 27" : "Công văn 7991"} tròn 10,00 điểm.`
+      "Đã nạp mẫu tham khảo 10 điểm. Đây không phải tỷ lệ bắt buộc cho mọi môn/lớp."
     );
     setErrorMsg(null);
   }
@@ -154,6 +169,7 @@ export function MatrixBuilder({
     level: CognitiveLevel,
     raw: string
   ) {
+    if (qType === "true_false_4" || qType === "essay") return;
     const num = Math.max(0, Math.floor(Number(raw) || 0));
     setMatrix((prev) => ({
       ...prev,
@@ -176,7 +192,7 @@ export function MatrixBuilder({
 
   function handleTopicFieldChange(
     topicId: string,
-    field: "topic" | "requirement",
+    field: "topic" | "requirement" | "content",
     value: string
   ) {
     setMatrix((prev) => ({
@@ -188,8 +204,9 @@ export function MatrixBuilder({
   }
 
   function handleAddTopic() {
-    const nextIndex = matrix.topics.length + 1;
-    const newId = `topic-${Date.now()}-${nextIndex}`;
+    let nextIndex = matrix.topics.length + 1;
+    while (matrix.topics.some((row) => row.id === `topic-${nextIndex}`)) nextIndex++;
+    const newId = `topic-${nextIndex}`;
     setMatrix((prev) => ({
       ...prev,
       topics: [
@@ -210,13 +227,17 @@ export function MatrixBuilder({
     }));
   }
 
-  async function handleSaveExam() {
+  async function handleSaveExam(status: "draft" | "reviewed" = "draft") {
     setErrorMsg(null);
     setSuccessMsg(null);
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setErrorMsg("Vui lòng nhập tên đề kiểm tra.");
+      return;
+    }
+    if (status === "reviewed" && !validation.canFinalize) {
+      setErrorMsg("Chưa thể hoàn thiện: " + validation.errors.join(" "));
       return;
     }
 
@@ -228,9 +249,9 @@ export function MatrixBuilder({
         subject: subject.trim() || null,
         grade: grade.trim() || null,
         standard_type: matrix.standard,
-        duration_minutes: Math.max(5, Math.floor(Number(durationMinutes) || 45)),
+        duration_minutes: Number.isFinite(durationMinutes) ? Math.max(5, Math.floor(durationMinutes)) : 45,
         total_points: summary.totalPoints,
-        matrix_json: matrix,
+        matrix_json: { ...matrix, reviewStatus: status },
         updated_at: new Date().toISOString(),
       };
 
@@ -244,7 +265,8 @@ export function MatrixBuilder({
           setErrorMsg("Không lưu được ma trận: " + error.message);
           return;
         }
-        setSuccessMsg("Đã cập nhật Ma trận & Bản Đặc tả lên hệ thống.");
+        setMatrixState((prev) => ({ ...prev, reviewStatus: status }));
+        setSuccessMsg(status === "reviewed" ? "Đã lưu ma trận đã kiểm tra cấu hình. Vẫn cần duyệt chuyên môn." : "Đã lưu bản nháp ma trận.");
         router.refresh();
       } else {
         const { data, error } = await supabase
@@ -260,16 +282,19 @@ export function MatrixBuilder({
 
         const createdId = (data as { id: string }).id;
         setExamId(createdId);
-        setSuccessMsg("Đã lưu Ma trận & Đề thi mới thành công!");
+        setMatrixState((prev) => ({ ...prev, reviewStatus: status }));
+        setSuccessMsg(status === "reviewed" ? "Đã lưu ma trận đã kiểm tra cấu hình." : "Đã lưu bản nháp ma trận mới.");
         router.replace(`/exams/matrix?examId=${createdId}`);
         router.refresh();
       }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Không lưu được ma trận.");
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleExportDocx() {
+  async function handleExportDocx(draft = false) {
     setErrorMsg(null);
     setExportingDocx(true);
     try {
@@ -279,8 +304,9 @@ export function MatrixBuilder({
         grade: grade.trim(),
         schoolName,
         teacherName,
-        durationMinutes: Math.max(5, Math.floor(Number(durationMinutes) || 45)),
+        durationMinutes,
         isPro,
+        draft,
       });
 
       const url = URL.createObjectURL(blob);
@@ -289,12 +315,12 @@ export function MatrixBuilder({
       const safeName = (title.trim() || "Ma_tran_de_thi")
         .replace(/[\\/:*?"<>|]+/g, "_")
         .slice(0, 60);
-      a.download = `Ma_tran_Dac_ta_${safeName}.docx`;
+      a.download = `${draft ? "Ban_nhap_" : ""}Ma_tran_Dac_ta_${safeName}.docx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setSuccessMsg("Đã xuất file Word Ma trận & Bản Đặc tả (.docx).");
+      setSuccessMsg(draft ? "Đã xuất bản nháp Word, có đánh dấu nội dung chưa hoàn thiện." : "Đã xuất Word sau kiểm tra cấu hình. Giáo viên cần duyệt chuyên môn.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Lỗi tạo file Word";
       setErrorMsg("Không xuất được file Word: " + msg);
@@ -312,8 +338,7 @@ export function MatrixBuilder({
             Dựng Ma trận &amp; Bản Đặc tả Đề thi
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Tính toán tự động tròn 10,00 điểm theo Công văn 7991 / Thông tư 27
-            (100% miễn phí, không tốn lượt AI).
+            Lập ma trận, kiểm tra cấu hình và xuất Word bằng code thuần, không tốn lượt AI.
           </p>
         </div>
 
@@ -329,7 +354,7 @@ export function MatrixBuilder({
           <button
             type="button"
             disabled={exportingDocx}
-            onClick={handleExportDocx}
+            onClick={() => handleExportDocx(true)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50"
           >
             {exportingDocx ? (
@@ -337,13 +362,15 @@ export function MatrixBuilder({
             ) : (
               <FileDown className="h-4 w-4" />
             )}
-            Tải Ma trận (.docx)
+            Word bản nháp
           </button>
+
+          <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-50">Xuất Word đã kiểm tra</button>
 
           <button
             type="button"
             disabled={saving}
-            onClick={handleSaveExam}
+            onClick={() => handleSaveExam("draft")}
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
           >
             {saving ? (
@@ -351,8 +378,9 @@ export function MatrixBuilder({
             ) : (
               <Save className="h-4 w-4" />
             )}
-            {examId ? "Cập nhật Ma trận" : "Lưu Ma trận mới"}
+            {examId ? "Cập nhật bản nháp" : "Lưu bản nháp"}
           </button>
+          <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button>
         </div>
       </div>
 
@@ -384,7 +412,7 @@ export function MatrixBuilder({
               id="exam-title"
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => { setTitle(e.target.value); markMetadataChanged(); }}
               placeholder="VD: Kiểm tra Giữa kỳ I - Toán 8"
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
             />
@@ -400,7 +428,7 @@ export function MatrixBuilder({
             <select
               id="exam-subject"
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              onChange={(e) => { setSubject(e.target.value); markMetadataChanged(); }}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
             >
               <option value="">-- Chọn môn --</option>
@@ -425,7 +453,7 @@ export function MatrixBuilder({
             <select
               id="exam-grade"
               value={grade}
-              onChange={(e) => setGrade(e.target.value)}
+              onChange={(e) => { setGrade(e.target.value); markMetadataChanged(); }}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
             >
               <option value="">-- Chọn khối --</option>
@@ -457,7 +485,7 @@ export function MatrixBuilder({
               min={5}
               max={180}
               value={durationMinutes}
-              onChange={(e) => setDurationMinutes(Number(e.target.value) || 45)}
+              onChange={(e) => { setDurationMinutes(Number(e.target.value)); markMetadataChanged(); }}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500"
             />
           </div>
@@ -467,7 +495,7 @@ export function MatrixBuilder({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-600">
-              Mẫu chuẩn:
+              Chế độ:
             </span>
             <button
               type="button"
@@ -497,13 +525,13 @@ export function MatrixBuilder({
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Nạp mẫu chuẩn 10 điểm
+              Nạp mẫu tham khảo 10 điểm
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-semibold text-slate-600">
-              Chọn dạng câu &amp; Điểm/câu:
+              Dạng câu &amp; điểm mặc định (câu mới):
             </span>
             {QUESTION_TYPES.map((qType) => {
               const isChecked = activeTypes.includes(qType);
@@ -531,7 +559,7 @@ export function MatrixBuilder({
                   {isChecked && (
                     <input
                       type="number"
-                      step="0.05"
+                      step="0.01"
                       min="0"
                       max="10"
                       aria-label={`Điểm mỗi câu ${QUESTION_TYPE_LABELS[qType].short}`}
@@ -549,12 +577,21 @@ export function MatrixBuilder({
         </div>
       </section>
 
+      <MatrixSettings config={matrix} onChange={setMatrix} />
+
+      <section className={`rounded-2xl border p-4 text-xs ${validation.canFinalize ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-950"}`} aria-live="polite">
+        <h2 className="text-sm font-bold">{validation.canFinalize ? "Đủ điều kiện kiểm tra cấu hình ma trận" : "Bản nháp — cần bổ sung trước khi hoàn thiện"}</h2>
+        {validation.errors.length > 0 && <ul className="mt-2 list-inside list-disc space-y-1">{validation.errors.map((error) => <li key={error}>{error}</li>)}</ul>}
+        <ul className="mt-3 space-y-1 text-slate-600">{validation.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+        <p className="mt-2 font-medium">Lưu nháp và xuất Word bản nháp vẫn khả dụng. Đủ 10 điểm không đồng nghĩa đề đã được duyệt chuyên môn.</p>
+      </section>
+
       {/* Thanh tổng kết điểm tròn 10,00 + tỷ lệ % */}
       <section
         className={`rounded-2xl border p-4 shadow-xs ${
-          summary.isExactTen
+          validation.canFinalize
             ? "border-emerald-300 bg-emerald-50/70"
-            : "border-red-300 bg-red-50/80"
+            : "border-amber-300 bg-amber-50/80"
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -587,7 +624,7 @@ export function MatrixBuilder({
                 )}
               </div>
               <p className="text-xs text-slate-600">
-                Tổng cộng <strong>{summary.totalQuestions} câu hỏi</strong> •{" "}
+                Tổng cộng <strong>{summary.totalQuestions} câu / {summary.totalItems} lệnh hỏi hoặc ý</strong> •{" "}
                 {COGNITIVE_LEVELS.map(
                   (lvl) =>
                     `${levelLabels[lvl].full}: ${summary.byLevel[lvl].percent}% (${formatScoreVi(summary.byLevel[lvl].points)} điểm)`
@@ -636,7 +673,7 @@ export function MatrixBuilder({
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
                 Nhập <strong>SỐ CÂU HỎI</strong> (1, 2, 3...) vào từng ô bên
-                dưới — hệ thống tự nhân với điểm/câu để cộng tròn 10,00 điểm.
+                dưới cho nhiều lựa chọn và trả lời ngắn. Với Đúng/Sai, tự luận: thêm/sửa ở phần Chi tiết bên dưới; ô mức độ là số lệnh hỏi/ý.
               </p>
             </div>
             <button
@@ -654,19 +691,19 @@ export function MatrixBuilder({
               <strong className="text-slate-800">
                 {levelLabels.nhan_biet.short}:
               </strong>{" "}
-              Câu hỏi dễ, nhớ kiến thức cơ bản
+              {levelDescriptions.nhan_biet}
             </span>
             <span>
               <strong className="text-slate-800">
                 {levelLabels.thong_hieu.short}:
               </strong>{" "}
-              Mức trung bình, hiểu và giải thích được
+              {levelDescriptions.thong_hieu}
             </span>
             <span>
               <strong className="text-slate-800">
                 {levelLabels.van_dung.short}:
               </strong>{" "}
-              Câu nâng cao, tổng hợp hoặc gắn thực tế
+              {levelDescriptions.van_dung}
             </span>
           </div>
 
@@ -702,7 +739,7 @@ export function MatrixBuilder({
                     >
                       <div>{QUESTION_TYPE_LABELS[qType].short}</div>
                       <div className="text-[10px] font-normal text-slate-500">
-                        {formatScoreVi(matrix.pointsPerQuestion[qType])} điểm/câu
+                        {qType === "essay" || qType === "true_false_4" ? "Số ý/lệnh hỏi — điểm riêng từng câu" : `${formatScoreVi(matrix.pointsPerQuestion[qType])} điểm/câu`}
                       </div>
                     </th>
                   ))}
@@ -768,7 +805,8 @@ export function MatrixBuilder({
                       </td>
                       {activeTypes.flatMap((qType) =>
                         COGNITIVE_LEVELS.map((level) => {
-                          const val = row.counts[qType][level];
+                          const detailed = qType === "true_false_4" || qType === "essay";
+                          const val = getTopicTypeLevelStats(row, qType, matrix).levels[level].count;
                           return (
                             <td
                               key={`${row.id}-${qType}-${level}`}
@@ -778,6 +816,9 @@ export function MatrixBuilder({
                                 type="number"
                                 min={0}
                                 max={50}
+                                readOnly={detailed}
+                                aria-label={`${row.topic} ${QUESTION_TYPE_LABELS[qType].short} ${levelLabels[level].short}`}
+                                title={detailed ? "Sửa tại Chi tiết câu Đúng/Sai và Tự luận bên dưới" : "Nhập số câu"}
                                 value={val === 0 ? "" : val}
                                 placeholder="0"
                                 onChange={(e) =>
@@ -825,14 +866,11 @@ export function MatrixBuilder({
                     colSpan={2}
                     className="border border-slate-300 px-3 py-2 text-right"
                   >
-                    Tổng số câu
+                    Tổng lệnh hỏi / ý
                   </td>
                   {activeTypes.flatMap((qType) =>
                     COGNITIVE_LEVELS.map((level) => {
-                      const colSum = matrix.topics.reduce(
-                        (acc, row) => acc + (row.counts[qType][level] || 0),
-                        0
-                      );
+                      const colSum = summary.byTypeAndLevel[qType][level].count;
                       return (
                         <td
                           key={`sum-${qType}-${level}`}
@@ -867,7 +905,7 @@ export function MatrixBuilder({
                     </td>
                   ))}
                   <td className="border border-slate-300 px-2 py-2 text-center">
-                    100%
+                    {summary.totalPoints > 0 ? "100%" : "0%"}
                   </td>
                   <td
                     className={`border border-slate-300 px-2 py-2 text-center font-bold ${
@@ -885,91 +923,9 @@ export function MatrixBuilder({
           </div>
         </section>
       ) : (
-        /* TAB 2: BẢN ĐẶC TẢ TỰ ĐỘNG */
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                Bản Đặc tả Đề kiểm tra (tự động tổng hợp từ Ma trận)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Điền thêm &ldquo;Yêu cầu cần đạt&rdquo; cho từng chủ đề nếu bạn
-                muốn xuất kèm trong file Word nộp Tổ chuyên môn.
-              </p>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-100 text-slate-700">
-                  <th className="w-10 border border-slate-300 px-2 py-2 text-center">
-                    TT
-                  </th>
-                  <th className="w-60 border border-slate-300 px-3 py-2 text-left">
-                    Chủ đề / Nội dung
-                  </th>
-                  <th className="border border-slate-300 px-3 py-2 text-left">
-                    Yêu cầu cần đạt / Mô tả kiến thức
-                  </th>
-                  <th className="w-72 border border-slate-300 px-3 py-2 text-left">
-                    Số lượng câu hỏi theo mức độ
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {matrix.topics.map((row, idx) => {
-                  const breakdown = activeTypes.map((qType) => {
-                    const lvlParts = COGNITIVE_LEVELS.map((lvl) => {
-                      const c = row.counts[qType][lvl] || 0;
-                      return c > 0 ? `${c} ${levelLabels[lvl].short}` : null;
-                    }).filter(Boolean);
-                    if (lvlParts.length === 0) return null;
-                    return `${QUESTION_TYPE_LABELS[qType].short}: ${lvlParts.join(", ")}`;
-                  }).filter(Boolean);
-
-                  return (
-                    <tr key={row.id} className="align-top">
-                      <td className="border border-slate-200 px-2 py-2.5 text-center font-medium text-slate-500">
-                        {idx + 1}
-                      </td>
-                      <td className="border border-slate-200 px-3 py-2.5 font-semibold text-slate-900">
-                        {row.topic || `Chủ đề ${idx + 1}`}
-                      </td>
-                      <td className="border border-slate-200 p-2">
-                        <textarea
-                          rows={2}
-                          value={row.requirement}
-                          onChange={(e) =>
-                            handleTopicFieldChange(
-                              row.id,
-                              "requirement",
-                              e.target.value
-                            )
-                          }
-                          placeholder="Nhập yêu cầu cần đạt theo chương trình GDPT 2018..."
-                          className="w-full rounded-lg border border-slate-200 p-2 text-xs text-slate-800 outline-none focus:border-indigo-400"
-                        />
-                      </td>
-                      <td className="border border-slate-200 px-3 py-2.5 text-slate-700">
-                        {breakdown.length > 0 ? (
-                          <ul className="space-y-1">
-                            {breakdown.map((line) => (
-                              <li key={line}>• {line}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <span className="text-slate-400">Chưa có câu hỏi</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <MatrixSpecification config={matrix} onChange={setMatrix} />
       )}
+      <MatrixQuestionDetails config={matrix} onChange={setMatrix} />
     </div>
   );
 }

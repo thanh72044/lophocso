@@ -55,10 +55,11 @@ C:\lophocso\
    - Áp dụng giới hạn Free: tối đa 1 lớp, 20 học sinh/lớp.
 
 3. **Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams/matrix` — 100% code thuần, 0đ AI):**
-   - Chọn mẫu: **THCS/THPT (Công văn 7991)** hoặc **Tiểu học (Thông tư 27)**.
-   - Thêm các Chủ đề / Bài học.
-   - Nhập số câu cho 4 dạng thức (*Nhiều lựa chọn A/B/C/D, Đúng/Sai 4 ý, Trả lời ngắn, Tự luận*) theo 3 mức (*Nhận biết, Thông hiểu, Vận dụng*).
-   - Tự động tính tổng điểm từng phần, tỷ lệ % từng mức độ, báo đỏ nếu tổng chưa tròn `10,0` điểm.
+    - Chọn chế độ THCS/THPT hoặc Tiểu học; **mẫu do sản phẩm cung cấp chỉ để tham khảo**, không áp một cấu trúc bắt buộc cho mọi môn/lớp. Ghi căn cứ, môn, khối, thời điểm, cách chấm áp dụng.
+    - Mỗi dòng: Chủ đề → Đơn vị nội dung → Yêu cầu cần đạt từng mức. THCS/THPT dùng Biết–Hiểu–Vận dụng; Tiểu học dùng Mức 1–2–3 với mô tả riêng TT27.
+    - Hỗ trợ bật/tắt 4 dạng thức; điểm riêng từng câu/ý tự luận, mức độ từng ý Đúng/Sai. Phân biệt tổng câu với lệnh hỏi/ý. Không mặc định chấm lũy tiến.
+    - Tính tổng 10 điểm và tỷ lệ theo cấu hình; kiểm tra nội dung bắt buộc, biểu điểm và tỷ lệ mục tiêu nếu có. Tách lưu/xuất nháp với đã kiểm tra cấu hình; vẫn cần giáo viên duyệt chuyên môn.
+    - Mẫu THCS/THPT mới khớp mục tiêu tham khảo 40–30–30; mẫu TT27 không ép tỷ lệ cố định. Dữ liệu cũ giữ nguyên điểm, bổ sung thông tin còn thiếu trước khi hoàn thiện.
 
 4. **Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`):**
    - Tự thêm hoặc sửa câu hỏi theo 4 dạng thức chuẩn (hỗ trợ hiển thị công thức Toán KaTeX).

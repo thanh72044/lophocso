@@ -1,21 +1,61 @@
-# Đặc tả Kỹ thuật Đề Thi Chuẩn Mới (CV 7991 & TT 27)
+# Đặc tả Kỹ thuật Ma trận, Đề kiểm tra (CV 7991 & TT27)
 
 Tài liệu này dùng làm chuẩn kỹ thuật chung cho module **Ma trận đề – Sinh câu hỏi AI – Trộn đề – Xuất Word – Chấm bài Online**.
 
 ---
 
-## 1. Cấu trúc Đề thi chuẩn Công văn 7991 (THCS / THPT — Thang 10,0 điểm)
+## 1. Phạm vi, căn cứ và mẫu tham khảo
 
-Đề thi chuẩn gồm **2 Phần lớn**, chia thành **4 dạng thức câu hỏi** (`question_type` trong DB):
+- **Tiểu học:** Thông tư 27/2020/TT-BGDĐT về đánh giá học sinh tiểu học; mức độ câu hỏi và điểm bài kiểm tra định kỳ cần đối chiếu Điều 7.
+- **THCS/THPT:** Thông tư 22/2021/TT-BGDĐT về đánh giá học sinh và Công văn 7991/BGDĐT-GDTrH ngày 17/12/2024 về kiểm tra, đánh giá. Khi áp dụng phải đọc đúng phạm vi nội dung/phụ lục và hướng dẫn hiện hành của địa phương, đơn vị.
+- **Không coi tài liệu kỹ thuật này là văn bản pháp quy.** Chưa lưu bản gốc đã kiểm chứng trong repo; không tuyên bố mọi đề của mọi môn, mọi cấp phải theo một cấu trúc duy nhất hoặc đều phải có đủ 4 dạng câu hỏi.
+- Font, bố cục Word, mẫu phân bổ điểm và phép phân bổ ma trận trong phần mềm là lựa chọn kỹ thuật sản phẩm, trừ khi có căn cứ áp dụng cụ thể.
+- Giáo viên chọn môn, khối, thời điểm kiểm tra, ghi căn cứ và rà soát chuyên môn. Các trường này là điều kiện kiểm tra cấu hình của sản phẩm, không phải khẳng định về một biểu mẫu bắt buộc trong văn bản.
+
+### 1.1. Bốn dạng câu hỏi phần mềm hỗ trợ
 
 | Phần | Dạng thức (`question_type`) | Tỷ lệ gợi ý | Quy tắc chấm & trộn |
 |---|---|---|---|
 | **Phần I.1** | `multiple_choice` (Nhiều lựa chọn A, B, C, D) | ~3,0 điểm (thường 12 câu × 0,25đ) | Trộn thứ tự câu + trộn thứ tự 4 đáp án A, B, C, D. |
-| **Phần I.2** | `true_false_4` (Đúng / Sai — mỗi câu gồm 4 ý a, b, c, d) | ~2,0 điểm (thường 2 câu × 1,0đ) | Trộn thứ tự câu + tùy chọn đảo thứ tự 4 ý a, b, c, d. **Tính điểm lũy tiến:** đúng 1 ý = `0,1đ`; 2 ý = `0,25đ`; 3 ý = `0,5đ`; 4 ý = `1,0đ`; 0 ý = `0đ`. |
+| **Phần I.2** | `true_false_4` (Đúng / Sai — mỗi câu gồm 4 ý a, b, c, d) | Ví dụ 2,0 điểm (2 câu × 1,0đ) | Mỗi ý có mức độ riêng. Giáo viên chọn cộng điểm từng ý theo biểu điểm hoặc lũy tiến khi có hướng dẫn phù hợp; mặc định **chưa xác nhận cách chấm**. Chỉ đảo ý nếu độc lập và cập nhật đồng thời đáp án/mức độ/liên kết yêu cầu cần đạt. |
 | **Phần I.3** | `short_answer` (Trả lời ngắn) | ~2,0 điểm (thường 4 câu × 0,5đ) | Học sinh tự điền đáp án ngắn/con số. Trộn thứ tự câu. Khi chấm online nên `.trim().toLowerCase()` và chuẩn hóa dấu `.` / `,` thập phân. |
 | **Phần II** | `essay` (Tự luận) | ~3,0 điểm | Trộn thứ tự câu (nếu có nhiều câu) hoặc giữ nguyên. Chấm theo rubric hướng dẫn. |
 
-*Lưu ý Tiểu học (Thông tư 27):* Thang điểm 10, đánh giá theo 3 mức (*Mức 1: Nhận biết, Mức 2: Kết nối/Thông hiểu, Mức 3: Vận dụng*), chủ yếu kết hợp `multiple_choice`, điền khuyết (`short_answer`) và `essay`.
+**Bảng trên là ví dụ phân bổ 3–2–2–3 của sản phẩm, không phải cấu trúc bắt buộc cho mọi môn/lớp.** Nhãn Phần I.1/I.2/I.3/II chỉ là cách đặt tên ví dụ, có thể thay khi xây bộ xuất đề.
+
+### 1.2. Mức độ và mẫu theo cấp học
+
+- THCS/THPT dùng nhãn **Biết – Hiểu – Vận dụng**. Mẫu mới của sản phẩm có 12 câu nhiều lựa chọn, 2 câu Đúng/Sai, 4 câu trả lời ngắn, 3 câu tự luận, đủ 10 điểm; tỷ lệ điểm **40–30–30** là mục tiêu của riêng mẫu này, không tự ép lên đề cũ hay mọi bài kiểm tra.
+- Tiểu học dùng đúng ba nhãn **Mức 1 – Mức 2 – Mức 3**, không đồng nhất máy móc với ba nhãn THCS/THPT:
+  1. Nhận biết, nhắc lại, mô tả nội dung đã học; áp dụng trực tiếp trong tình huống quen thuộc.
+  2. Kết nối, sắp xếp nội dung đã học để giải quyết vấn đề có nội dung tương tự.
+  3. Vận dụng để giải quyết vấn đề mới hoặc đưa ra phản hồi hợp lý trong học tập, cuộc sống.
+- TT27: bài kiểm tra chấm theo thang 10, không dùng điểm thập phân; **điểm thành phần có thể lẻ**. Không tự suy ra quy tắc làm tròn điểm bài. Phần chấm online phải chốt hướng dẫn trước khi thực hiện.
+- Mẫu Tiểu học không có tỷ lệ mục tiêu mặc định, không tự bật Đúng/Sai. Giáo viên cấu hình theo môn, lớp và thời điểm. Chưa có thư viện mẫu chuyên môn đã kiểm chứng theo từng môn/lớp.
+
+### 1.3. Dữ liệu Ma trận / Bản đặc tả phiên bản 2
+
+Lưu trong `exams.matrix_json`, không cần thay bảng database:
+- `schemaVersion: 2`; `standard`, `enabledTypes`, `pointsPerQuestion` (điểm câu nhiều lựa chọn/trả lời ngắn; điểm gợi ý khi thêm câu tự luận/Đúng-Sai).
+- `assessmentPeriod`: `midterm_1 | endterm_1 | midterm_2 | endterm_2 | other`.
+- `guidanceReference`: căn cứ/hướng dẫn giáo viên đang áp dụng.
+- `trueFalseScoring`: `unconfirmed | per_statement | progressive`.
+- `targetLevelPercents`: `null` nếu không kiểm tra tỷ lệ; nếu cấu hình thì tổng ba mức bằng 100 và phải khớp số điểm đã phân bổ.
+- `reviewStatus`: `draft | reviewed` — chỉ là trạng thái kiểm tra cấu hình, **không phải chứng nhận đúng chuẩn**; khi tải lại yêu cầu rà soát, khi sửa dữ liệu trở về nháp.
+- Mỗi dòng `topics` là **một đơn vị nội dung**: `id`, `topic` (chủ đề), `content` (đơn vị kiến thức), `requirements` theo ba mức, `counts` cho số câu, `questionPlans` cho câu tự luận/Đúng-Sai. Có thể lặp tên chủ đề trên nhiều dòng.
+- Một câu/ý liên kết yêu cầu cần đạt bằng **id dòng nội dung + mức độ**. Nội dung cụ thể và yêu cầu từng mức do giáo viên nhập; không sao chép mô tả chung vào mọi mức.
+- `questionPlans.true_false_4 | essay`: danh sách câu có `id`, `level`, `points`, `parts`; mỗi ý có `id`, `label`, `level`, `points`. Tổng điểm ý phải bằng điểm câu khi chấm cộng điểm từng ý/tự luận. Câu tự luận có thể không chia ý.
+- `counts` của tự luận/Đúng-Sai được đồng bộ theo câu để tương thích dữ liệu cũ; **thống kê mức độ dùng `parts`**, không dùng mức chung của câu khi đã chia ý.
+- **Số câu độc lập khác số lệnh hỏi/ý.** Ví dụ 2 câu Đúng/Sai gồm 8 ý, không được cộng thành 8 câu. Bảng ma trận hiển thị số lệnh hỏi/ý theo mức và tổng câu riêng.
+- Nếu chấm Đúng/Sai lũy tiến, chia đều điểm tối đa của câu cho 4 ý **chỉ là quy ước thống kê ma trận**, không phải điểm chấm độc lập. Cảnh báo này luôn xuất kèm Word; giáo viên đối chiếu cách lập ma trận tại đơn vị.
+- Đọc JSON cũ phải giữ nguyên điểm/số câu/mô tả, không ép mẫu 40–30–30 lên đề cũ. `requirement` cũ giữ để tham khảo; thiếu `content`/yêu cầu theo mức/cách chấm sẽ được báo, không tự điền.
+
+### 1.4. Lưu nháp và xuất Word
+
+- Luôn cho lưu nháp (cần tên) và xuất Word nháp dù chưa đủ 10 điểm/thiếu thông tin; file ghi rõ **BẢN NHÁP** và danh sách cần bổ sung, kể cả tài khoản Pro.
+- Lưu/xuất **đã kiểm tra cấu hình** cần: đủ 10 điểm; môn, khối hợp chế độ; thời điểm, căn cứ; thời lượng nguyên trong giới hạn kỹ thuật 5–180 phút; tên chủ đề, đơn vị nội dung; yêu cầu cần đạt tại mọi mức có câu/ý; biểu điểm hợp lệ; đúng 4 ý cho Đúng/Sai; chính sách chấm đã xác nhận; tỷ lệ mục tiêu khớp nếu có.
+- Giới hạn thời lượng trên không thay quy định thời gian theo môn. Chưa kiểm tra nội dung câu hỏi, đáp án, sự phù hợp chuyên môn hay toàn bộ quy định pháp lý ở Bước 1.3.
+- Word xuất cả đặc tả theo mức và phân bổ điểm câu/ý dự kiến. Hướng dẫn chấm/rubric nội dung và đối soát với câu hỏi thực tế sẽ làm ở Bước 1.4–1.5.
 
 ---
 
@@ -30,12 +70,21 @@ export interface MultipleChoiceAnswer {
 
 // 2. true_false_4
 export interface TrueFalse4Answer {
+  scoringPolicy: 'per_statement' | 'progressive'; // Không mặc định; kế thừa cấu hình giáo viên xác nhận.
   statements: [
-    { text: string; isTrue: boolean },
-    { text: string; isTrue: boolean },
-    { text: string; isTrue: boolean },
-    { text: string; isTrue: boolean }
+    TrueFalseStatement,
+    TrueFalseStatement,
+    TrueFalseStatement,
+    TrueFalseStatement
   ];
+}
+export interface TrueFalseStatement {
+  id: string;
+  text: string;
+  isTrue: boolean;
+  topicRowId: string; // Liên kết đơn vị nội dung trong matrix_json.
+  cognitiveLevel: 'nhan_biet' | 'thong_hieu' | 'van_dung';
+  points?: number; // Bắt buộc khi chấm cộng điểm từng ý; không dùng như điểm độc lập khi lũy tiến.
 }
 
 // 3. short_answer
@@ -47,40 +96,35 @@ export interface ShortAnswerData {
 // 4. essay
 export interface EssayAnswer {
   rubric: string;            // Hướng dẫn chấm & biểu điểm chi tiết
+  parts?: {
+    id: string;
+    label: string;
+    topicRowId: string;
+    cognitiveLevel: 'nhan_biet' | 'thong_hieu' | 'van_dung';
+    points: number;
+    rubric: string;
+  }[];
 }
 ```
 
 ---
 
-## 3. Quy tắc Chấm Điểm Lũy Tiến cho `true_false_4` (Code thuần)
+## 3. Chấm `true_false_4` có chính sách tường minh (Code thuần)
 
-```ts
-export function scoreTrueFalse4(
-  studentChoices: boolean[],
-  correctFlags: boolean[],
-  maxPoints = 1.0
-): number {
-  let correctCount = 0;
-  for (let i = 0; i < 4; i++) {
-    if (studentChoices[i] === correctFlags[i]) correctCount++;
-  }
-  const ratioMap: Record<number, number> = {
-    0: 0,
-    1: 0.1,
-    2: 0.25,
-    3: 0.5,
-    4: 1.0,
-  };
-  return Number(((ratioMap[correctCount] ?? 0) * maxPoints).toFixed(2));
-}
-```
+Triển khai đã kiểm thử tại `C:\lophocso\web\src\lib\exams\scoring.ts`:
+- Đầu vào có đúng 4 lựa chọn (`boolean | null`), 4 đáp án boolean, chính sách chấm và điểm tối đa; `null` là bỏ trống, không đổi thành `false`.
+- `unconfirmed`: từ chối chấm. Không suy ra chính sách từ tên CV7991 hay TT27.
+- `per_statement`: cộng điểm từng ý đúng; tổng điểm 4 ý phải bằng điểm tối đa của câu.
+- `progressive`: tỷ lệ theo số ý đúng `0 / 0,1 / 0,25 / 0,5 / 1`, nhân với điểm tối đa. Chỉ áp dụng khi giáo viên xác nhận theo hướng dẫn phù hợp, không coi là quy tắc mặc định cho mọi bài kiểm tra định kỳ.
+- Khi trộn, các thông tin id, đáp án, mức độ, điểm và liên kết yêu cầu cần đạt phải đi cùng câu/ý.
+- Hàm hiện chưa nối vào bài thi online (Giai đoạn 2). Chấm điểm tổng bài TT27 phải có quy tắc đã duyệt trước khi triển khai, không dùng tự làm tròn tùy ý.
 
 ---
 
-## 4. Quy chuẩn Xuất File Word (`.docx`) cho Trường học VN
+## 4. Quy cách Xuất File Word (`.docx`) của sản phẩm
 Khi dùng thư viện `docx` tạo đề thi / ma trận / bảng đáp án:
 - **Khổ giấy:** A4, lề chuẩn (Trên/Dưới 2cm, Trái 2.5–3cm, Phải 1.5–2cm).
-- **Font chữ:** `Times New Roman` toàn bộ tài liệu; cỡ chữ `13pt` (hoặc `12pt` cho bảng ma trận nhiều cột).
+- **Font chữ:** `Times New Roman` toàn bộ tài liệu; mục tiêu cỡ `13pt` cho đề, `12pt` cho bảng. Bản ma trận nhiều cột hiện dùng 10pt, nhãn mức 8,5pt để vừa A4 dọc; cần duyệt bản in thực tế với mẫu của đơn vị.
 - **Phần Header đề thi (Bảng 2 cột không viền):**
   - Cột trái: `SỞ GD&ĐT ... / TRƯỜNG ...` (in hoa) + `ĐỀ KIỂM TRA ...`
   - Cột phải: `Môn: ... — Lớp: ...` + `Thời gian làm bài: ... phút` + `Mã đề: 101` (đóng khung nổi bật).

@@ -436,7 +436,7 @@ async function DashboardContent() {
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
                 <BookOpen className="h-4 w-4 text-indigo-600" />
-                Tra cứu nhanh Chuẩn đề CV 7991
+                Ví dụ cấu trúc đề THCS / THPT
               </h2>
 
               <div className="space-y-2 text-xs">
@@ -474,7 +474,7 @@ async function DashboardContent() {
 
               <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-indigo-950">
                 <p className="font-semibold">
-                  Thang điểm lũy tiến câu Đúng/Sai 4 ý:
+                  Ví dụ chấm lũy tiến khi câu tối đa 1 điểm:
                 </p>
                 <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-indigo-800">
                   <span>• Đúng 1 ý: 0,10 điểm</span>
@@ -482,7 +482,9 @@ async function DashboardContent() {
                   <span>• Đúng 3 ý: 0,50 điểm</span>
                   <span>• Đúng 4 ý: 1,00 điểm</span>
                 </div>
+                <p className="mt-2 text-[11px]">Chỉ dùng khi hướng dẫn áp dụng cho phép và giáo viên đã chọn cách chấm này; không mặc định cho mọi bài kiểm tra.</p>
               </div>
+              <p className="mt-3 text-xs text-slate-600">Các mức 3–2–2–3 ở trên là mẫu tham khảo của sản phẩm, không phải cấu trúc bắt buộc cho mọi môn/lớp. Tiểu học dùng ba mức của TT27 và cấu hình riêng theo môn, lớp, thời điểm.</p>
             </section>
 
             {/* Thông tin gói cước */}

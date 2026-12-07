@@ -8,6 +8,24 @@ export type QuestionType =
 
 export type CognitiveLevel = "nhan_biet" | "thong_hieu" | "van_dung";
 
+export type DetailedQuestionType = "true_false_4" | "essay";
+export type TrueFalseScoring = "unconfirmed" | "per_statement" | "progressive";
+export type AssessmentPeriod = "midterm_1" | "endterm_1" | "midterm_2" | "endterm_2" | "other";
+
+export const ASSESSMENT_PERIOD_LABELS: Record<AssessmentPeriod, string> = {
+  midterm_1: "Giữa học kỳ I",
+  endterm_1: "Cuối học kỳ I",
+  midterm_2: "Giữa học kỳ II",
+  endterm_2: "Cuối năm học",
+  other: "Khác / Ôn tập",
+};
+
+export const TRUE_FALSE_SCORING_LABELS: Record<TrueFalseScoring, string> = {
+  unconfirmed: "Chưa chọn cách chấm Đúng/Sai",
+  per_statement: "Cộng điểm từng ý đúng theo biểu điểm",
+  progressive: "Lũy tiến theo số ý đúng (0 / 10 / 25 / 50 / 100%)",
+};
+
 export const QUESTION_TYPES: readonly QuestionType[] = [
   "multiple_choice",
   "true_false_4",
@@ -52,51 +70,90 @@ export function getCognitiveLabels(
 ): Record<CognitiveLevel, { short: string; full: string }> {
   if (standard === "tt27") {
     return {
-      nhan_biet: { short: "Mức 1 (Biết)", full: "Mức 1 (Nhận biết)" },
-      thong_hieu: { short: "Mức 2 (Hiểu)", full: "Mức 2 (Kết nối / Thông hiểu)" },
-      van_dung: { short: "Mức 3 (Vận dụng)", full: "Mức 3 (Vận dụng)" },
+      nhan_biet: { short: "Mức 1", full: "Mức 1" },
+      thong_hieu: { short: "Mức 2", full: "Mức 2" },
+      van_dung: { short: "Mức 3", full: "Mức 3" },
     };
   }
   return {
-    nhan_biet: { short: "Nhận biết", full: "Nhận biết" },
-    thong_hieu: { short: "Thông hiểu", full: "Thông hiểu" },
+    nhan_biet: { short: "Biết", full: "Biết" },
+    thong_hieu: { short: "Hiểu", full: "Hiểu" },
     van_dung: { short: "Vận dụng", full: "Vận dụng" },
   };
 }
 
 export type LevelCounts = Record<CognitiveLevel, number>;
 
+export function getCognitiveDescriptions(standard: StandardType): Record<CognitiveLevel, string> {
+  return standard === "tt27"
+    ? {
+        nhan_biet: "Nhận biết, nhắc lại, mô tả nội dung đã học; áp dụng trực tiếp trong tình huống quen thuộc.",
+        thong_hieu: "Kết nối, sắp xếp nội dung đã học để giải quyết vấn đề có nội dung tương tự.",
+        van_dung: "Vận dụng nội dung đã học để giải quyết vấn đề mới hoặc đưa ra phản hồi hợp lý trong học tập, cuộc sống.",
+      }
+    : {
+        nhan_biet: "Nhận biết, nêu hoặc mô tả kiến thức theo yêu cầu cần đạt.",
+        thong_hieu: "Giải thích, so sánh, phân tích hoặc kết nối kiến thức theo yêu cầu cần đạt.",
+        van_dung: "Sử dụng kiến thức, kỹ năng để giải quyết nhiệm vụ hoặc tình huống theo yêu cầu cần đạt.",
+      };
+}
+
+export interface MatrixQuestionPart {
+  id: string;
+  label: string;
+  level: CognitiveLevel;
+  points: number;
+}
+
+export interface MatrixQuestionPlan {
+  id: string;
+  level: CognitiveLevel;
+  points: number;
+  parts: MatrixQuestionPart[];
+}
+
 export interface MatrixTopicRow {
   id: string;
   topic: string;
-  requirement: string; // Yêu cầu cần đạt (dùng cho Bản Đặc tả)
+  requirement: string; // Giữ mô tả của dữ liệu cũ; không tự gán cho mọi mức độ.
+  content: string;
+  requirements: Record<CognitiveLevel, string>;
   counts: Record<QuestionType, LevelCounts>;
+  questionPlans?: Partial<Record<DetailedQuestionType, MatrixQuestionPlan[]>>;
 }
 
 export interface ExamMatrixConfig {
+  schemaVersion: 2;
   standard: StandardType;
   enabledTypes?: QuestionType[];
   pointsPerQuestion: Record<QuestionType, number>;
   topics: MatrixTopicRow[];
+  assessmentPeriod: AssessmentPeriod;
+  guidanceReference: string;
+  trueFalseScoring: TrueFalseScoring;
+  targetLevelPercents: LevelCounts | null;
+  reviewStatus: "draft" | "reviewed";
 }
 
 export function getActiveQuestionTypes(config: ExamMatrixConfig): QuestionType[] {
-  if (!config.enabledTypes || config.enabledTypes.length === 0) {
+  if (!config.enabledTypes) {
     return [...QUESTION_TYPES];
   }
   const activeSet = new Set(config.enabledTypes);
   const ordered = QUESTION_TYPES.filter((qType) => activeSet.has(qType));
-  return ordered.length > 0 ? ordered : [...QUESTION_TYPES];
+  return ordered;
 }
 
 export interface MatrixSummary {
   totalQuestions: number;
+  totalItems: number;
   totalPoints: number;
   deltaFromTen: number;
   isExactTen: boolean;
-  byType: Record<QuestionType, { count: number; points: number; percent: number }>;
+  byType: Record<QuestionType, { count: number; itemCount: number; points: number; percent: number }>;
   byLevel: Record<CognitiveLevel, { count: number; points: number; percent: number }>;
   topicTotals: Record<string, { count: number; points: number }>;
+  byTypeAndLevel: Record<QuestionType, Record<CognitiveLevel, { count: number; points: number }>>;
 }
 
 export function round2(value: number): number {
@@ -125,17 +182,19 @@ export function createTopicRow(
     id,
     topic,
     requirement,
+    content: "",
+    requirements: { nhan_biet: "", thong_hieu: "", van_dung: "" },
     counts: createEmptyCounts(),
   };
 }
 
 /**
- * Tạo bộ Ma trận mẫu tròn đúng 10,00 điểm theo chuẩn CV 7991 hoặc Thông tư 27.
+ * Mẫu tham khảo của sản phẩm, không phải cấu trúc bắt buộc cho mọi môn/lớp.
  */
 export function createPresetMatrix(standard: StandardType): ExamMatrixConfig {
   if (standard === "tt27") {
     // Tiểu học (TT27): 6 ABCD (0.5đ = 3đ) + 4 Điền khuyết (0.5đ = 2đ) + 5 Tự luận (1.0đ = 5đ) = 10,00đ
-    return {
+    return normalizeLoadedMatrix({
       standard: "tt27",
       enabledTypes: ["multiple_choice", "short_answer", "essay"],
       pointsPerQuestion: {
@@ -170,13 +229,13 @@ export function createPresetMatrix(standard: StandardType): ExamMatrixConfig {
           },
         },
       ],
-    };
+    });
   }
 
-  // CV 7991 (THCS/THPT):
+  // Mẫu tham khảo THCS/THPT, không dùng làm khẳng định về quy định bắt buộc.
   // 12 ABCD (0.25 = 3.0đ) + 2 Đ/S 4 ý (1.0 = 2.0đ) + 4 TL ngắn (0.5 = 2.0đ) + 3 Tự luận (1.0 = 3.0đ) = 10,00đ
   // Phân bổ mức độ: NB 4.0đ (40%), TH 3.0đ (30%), VD 3.0đ (30%)
-  return {
+  return normalizeLoadedMatrix({
     standard: "cv7991",
     enabledTypes: ["multiple_choice", "true_false_4", "short_answer", "essay"],
     pointsPerQuestion: {
@@ -207,7 +266,7 @@ export function createPresetMatrix(standard: StandardType): ExamMatrixConfig {
           multiple_choice: { nhan_biet: 2, thong_hieu: 2, van_dung: 0 },
           true_false_4: { nhan_biet: 0, thong_hieu: 1, van_dung: 0 },
           short_answer: { nhan_biet: 0, thong_hieu: 1, van_dung: 0 },
-          essay: { nhan_biet: 0, thong_hieu: 1, van_dung: 0 },
+          essay: { nhan_biet: 0, thong_hieu: 0, van_dung: 1 },
         },
       },
       {
@@ -223,162 +282,210 @@ export function createPresetMatrix(standard: StandardType): ExamMatrixConfig {
         },
       },
     ],
+    targetLevelPercents: { nhan_biet: 40, thong_hieu: 30, van_dung: 30 },
+  });
+}
+
+export function createQuestionPlan(
+  id: string,
+  type: DetailedQuestionType,
+  level: CognitiveLevel,
+  points: number
+): MatrixQuestionPlan {
+  const cents = Math.round(points * 100);
+  return {
+    id, level, points,
+    parts: type === "true_false_4"
+      ? ["a", "b", "c", "d"].map((label, index) => ({
+          id: `${id}-${label}`, label, level,
+          points: (Math.floor(cents / 4) + (index < cents % 4 ? 1 : 0)) / 100,
+        }))
+      : [],
   };
 }
 
-export function calculateMatrixSummary(
+export function getQuestionPlans(
+  row: MatrixTopicRow,
+  type: DetailedQuestionType,
   config: ExamMatrixConfig
-): MatrixSummary {
-  const byType: MatrixSummary["byType"] = {
-    multiple_choice: { count: 0, points: 0, percent: 0 },
-    true_false_4: { count: 0, points: 0, percent: 0 },
-    short_answer: { count: 0, points: 0, percent: 0 },
-    essay: { count: 0, points: 0, percent: 0 },
+): MatrixQuestionPlan[] {
+  const plans = row.questionPlans?.[type];
+  if (plans) return plans;
+  return COGNITIVE_LEVELS.flatMap((level) =>
+    Array.from({ length: row.counts[type][level] }, (_, index) =>
+      createQuestionPlan(`${row.id}-${type}-${level}-${index + 1}`, type, level, config.pointsPerQuestion[type])
+    )
+  );
+}
+
+export function setQuestionPlans(
+  row: MatrixTopicRow,
+  type: DetailedQuestionType,
+  plans: MatrixQuestionPlan[]
+): MatrixTopicRow {
+  const counts: LevelCounts = { nhan_biet: 0, thong_hieu: 0, van_dung: 0 };
+  for (const plan of plans) counts[plan.level]++;
+  return {
+    ...row,
+    counts: { ...row.counts, [type]: counts },
+    questionPlans: { ...row.questionPlans, [type]: plans },
   };
+}
 
-  const byLevel: MatrixSummary["byLevel"] = {
-    nhan_biet: { count: 0, points: 0, percent: 0 },
-    thong_hieu: { count: 0, points: 0, percent: 0 },
-    van_dung: { count: 0, points: 0, percent: 0 },
+/** Đếm câu độc lập; các ô mức độ đếm lệnh hỏi/ý khi câu có nhiều ý. */
+export function getTopicTypeLevelStats(row: MatrixTopicRow, type: QuestionType, config: ExamMatrixConfig) {
+  const levels: Record<CognitiveLevel, { count: number; points: number }> = {
+    nhan_biet: { count: 0, points: 0 },
+    thong_hieu: { count: 0, points: 0 },
+    van_dung: { count: 0, points: 0 },
   };
+  let count = 0;
+  let points = 0;
+  if (type === "true_false_4" || type === "essay") {
+    for (const plan of getQuestionPlans(row, type, config)) {
+      count++;
+      points += plan.points;
+      if (plan.parts.length === 0) {
+        levels[plan.level].count++;
+        levels[plan.level].points += plan.points;
+      } else {
+        for (const part of plan.parts) {
+          levels[part.level].count++;
+          // Lũy tiến không có điểm độc lập từng ý. Chia đều chỉ là quy ước phân bổ ma trận.
+          levels[part.level].points += type === "true_false_4" && config.trueFalseScoring !== "per_statement"
+            ? plan.points / plan.parts.length
+            : part.points;
+        }
+      }
+    }
+  } else {
+    for (const level of COGNITIVE_LEVELS) {
+      const n = row.counts[type][level];
+      const p = n * config.pointsPerQuestion[type];
+      levels[level] = { count: n, points: p };
+      count += n;
+      points += p;
+    }
+  }
+  return { count, points, levels };
+}
 
-  const topicTotals: Record<string, { count: number; points: number }> = {};
-
+export function calculateMatrixSummary(config: ExamMatrixConfig): MatrixSummary {
+  const byType = Object.fromEntries(QUESTION_TYPES.map((type) => [type, { count: 0, itemCount: 0, points: 0, percent: 0 }])) as MatrixSummary["byType"];
+  const byLevel = Object.fromEntries(COGNITIVE_LEVELS.map((level) => [level, { count: 0, points: 0, percent: 0 }])) as MatrixSummary["byLevel"];
+  const byTypeAndLevel = Object.fromEntries(QUESTION_TYPES.map((type) => [type,
+    Object.fromEntries(COGNITIVE_LEVELS.map((level) => [level, { count: 0, points: 0 }]))
+  ])) as MatrixSummary["byTypeAndLevel"];
+  const topicTotals: MatrixSummary["topicTotals"] = {};
   let totalQuestions = 0;
+  let totalItems = 0;
   let totalPoints = 0;
-
-  const activeTypes = getActiveQuestionTypes(config);
 
   for (const row of config.topics) {
     let topicCount = 0;
     let topicPoints = 0;
-
-    for (const qType of activeTypes) {
-      const unitPoint = Number(config.pointsPerQuestion[qType]) || 0;
+    for (const type of getActiveQuestionTypes(config)) {
+      const stats = getTopicTypeLevelStats(row, type, config);
+      topicCount += stats.count;
+      topicPoints += stats.points;
+      byType[type].count += stats.count;
+      byType[type].points += stats.points;
       for (const level of COGNITIVE_LEVELS) {
-        const count = Math.max(0, Math.floor(row.counts[qType][level] || 0));
-        if (count === 0) continue;
-
-        const pts = count * unitPoint;
-        totalQuestions += count;
-        totalPoints += pts;
-
-        topicCount += count;
-        topicPoints += pts;
-
-        byType[qType].count += count;
-        byType[qType].points += pts;
-
-        byLevel[level].count += count;
-        byLevel[level].points += pts;
+        const cell = stats.levels[level];
+        totalItems += cell.count;
+        byType[type].itemCount += cell.count;
+        byLevel[level].count += cell.count;
+        byLevel[level].points += cell.points;
+        byTypeAndLevel[type][level].count += cell.count;
+        byTypeAndLevel[type][level].points += cell.points;
       }
     }
-
-    topicTotals[row.id] = {
-      count: topicCount,
-      points: round2(topicPoints),
-    };
+    totalQuestions += topicCount;
+    totalPoints += topicPoints;
+    topicTotals[row.id] = { count: topicCount, points: round2(topicPoints) };
   }
-
   totalPoints = round2(totalPoints);
-  const deltaFromTen = round2(totalPoints - 10);
-  const isExactTen = Math.round(totalPoints * 100) === 1000;
-
-  for (const qType of QUESTION_TYPES) {
-    byType[qType].points = round2(byType[qType].points);
-    byType[qType].percent =
-      totalPoints > 0 ? Math.round((byType[qType].points / totalPoints) * 100) : 0;
+  for (const item of [...Object.values(byType), ...Object.values(byLevel)]) {
+    item.percent = totalPoints > 0 ? round2(item.points / totalPoints * 100) : 0;
+    item.points = round2(item.points);
   }
-
-  for (const level of COGNITIVE_LEVELS) {
-    byLevel[level].points = round2(byLevel[level].points);
-    byLevel[level].percent =
-      totalPoints > 0 ? Math.round((byLevel[level].points / totalPoints) * 100) : 0;
-  }
-
   return {
-    totalQuestions,
-    totalPoints,
-    deltaFromTen,
-    isExactTen,
-    byType,
-    byLevel,
-    topicTotals,
+    totalQuestions, totalItems, totalPoints,
+    deltaFromTen: round2(totalPoints - 10),
+    isExactTen: Math.round(totalPoints * 100) === 1000,
+    byType, byLevel, byTypeAndLevel, topicTotals,
   };
 }
 
-export function normalizeLoadedMatrix(
-  raw: unknown,
-  fallbackStandard: StandardType = "cv7991"
-): ExamMatrixConfig {
-  if (!raw || typeof raw !== "object") {
-    return createPresetMatrix(fallbackStandard);
-  }
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
 
-  const obj = raw as Partial<ExamMatrixConfig>;
-  const standard: StandardType =
-    obj.standard === "tt27" || obj.standard === "cv7991"
-      ? obj.standard
-      : fallbackStandard;
+function text(value: unknown): string { return typeof value === "string" ? value : ""; }
+function nonnegative(value: unknown, fallback = 0): number {
+  if (value === undefined || value === null) return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+function cognitiveLevel(value: unknown): CognitiveLevel {
+  return COGNITIVE_LEVELS.includes(value as CognitiveLevel) ? value as CognitiveLevel : "nhan_biet";
+}
 
-  const preset = createPresetMatrix(standard);
-  const pointsPerQuestion: Record<QuestionType, number> = {
-    multiple_choice:
-      Number(obj.pointsPerQuestion?.multiple_choice) ||
-      preset.pointsPerQuestion.multiple_choice,
-    true_false_4:
-      Number(obj.pointsPerQuestion?.true_false_4) ||
-      preset.pointsPerQuestion.true_false_4,
-    short_answer:
-      Number(obj.pointsPerQuestion?.short_answer) ||
-      preset.pointsPerQuestion.short_answer,
-    essay:
-      Number(obj.pointsPerQuestion?.essay) || preset.pointsPerQuestion.essay,
-  };
-
-  const topics: MatrixTopicRow[] = Array.isArray(obj.topics)
-    ? obj.topics.map((item, idx) => {
-        const empty = createEmptyCounts();
-        for (const qType of QUESTION_TYPES) {
-          for (const level of COGNITIVE_LEVELS) {
-            const val = Number(item?.counts?.[qType]?.[level] ?? 0);
-            empty[qType][level] = Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
-          }
-        }
-        return {
-          id: typeof item?.id === "string" && item.id ? item.id : `topic-${idx + 1}`,
-          topic: typeof item?.topic === "string" ? item.topic : "",
-          requirement:
-            typeof item?.requirement === "string" ? item.requirement : "",
-          counts: empty,
-        };
-      })
-    : preset.topics;
-
-  const validTopics = topics.length > 0 ? topics : preset.topics;
-
-  let enabledTypes: QuestionType[];
-  if (Array.isArray(obj.enabledTypes) && obj.enabledTypes.length > 0) {
-    const rawSet = new Set(obj.enabledTypes);
-    enabledTypes = QUESTION_TYPES.filter((qType) => rawSet.has(qType));
-    if (enabledTypes.length === 0) enabledTypes = [...preset.enabledTypes!];
-  } else {
-    const defaultSet = new Set(preset.enabledTypes ?? QUESTION_TYPES);
-    for (const row of validTopics) {
-      for (const qType of QUESTION_TYPES) {
-        if (COGNITIVE_LEVELS.some((lvl) => (row.counts[qType][lvl] || 0) > 0)) {
-          defaultSet.add(qType);
-        }
-      }
+/** Đọc cả JSON cũ lẫn mới; không thay điểm 0 bằng điểm mẫu hoặc tự điền yêu cầu cần đạt. */
+export function normalizeLoadedMatrix(raw: unknown, fallbackStandard: StandardType = "cv7991"): ExamMatrixConfig {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return createPresetMatrix(fallbackStandard);
+  const obj = record(raw);
+  const standard = obj.standard === "tt27" || obj.standard === "cv7991" ? obj.standard : fallbackStandard;
+  const rawPoints = record(obj.pointsPerQuestion);
+  const defaults = { multiple_choice: standard === "tt27" ? 0.5 : 0.25, true_false_4: 1, short_answer: 0.5, essay: 1 };
+  const pointsPerQuestion = Object.fromEntries(QUESTION_TYPES.map((type) => [type, nonnegative(rawPoints[type], defaults[type])])) as Record<QuestionType, number>;
+  const topics = (Array.isArray(obj.topics) ? obj.topics : []).map((value, index) => {
+    const item = record(value);
+    let row = createTopicRow(text(item.id) || `topic-${index + 1}`, text(item.topic), text(item.requirement));
+    row.content = text(item.content);
+    const requirements = record(item.requirements);
+    const counts = record(item.counts);
+    for (const level of COGNITIVE_LEVELS) row.requirements[level] = text(requirements[level]);
+    for (const type of QUESTION_TYPES) {
+      for (const level of COGNITIVE_LEVELS) row.counts[type][level] = Math.floor(nonnegative(record(counts[type])[level]));
     }
-    enabledTypes = QUESTION_TYPES.filter((qType) => defaultSet.has(qType));
-  }
-
-  return {
-    standard,
-    enabledTypes,
-    pointsPerQuestion,
-    topics: validTopics,
+    const rawPlans = record(item.questionPlans);
+    for (const type of ["true_false_4", "essay"] as const) {
+      if (!Array.isArray(rawPlans[type])) continue;
+      const plans = rawPlans[type].map((value, planIndex) => {
+        const plan = record(value);
+        const id = text(plan.id) || `${row.id}-${type}-${planIndex + 1}`;
+        return {
+          id, level: cognitiveLevel(plan.level), points: nonnegative(plan.points),
+          parts: (Array.isArray(plan.parts) ? plan.parts : []).map((value, partIndex) => {
+            const part = record(value);
+            return { id: text(part.id) || `${id}-${partIndex + 1}`, label: text(part.label), level: cognitiveLevel(part.level), points: nonnegative(part.points) };
+          }),
+        };
+      });
+      row = setQuestionPlans(row, type, plans);
+    }
+    return row;
+  });
+  const defaultTypes = standard === "tt27" ? ["multiple_choice", "short_answer", "essay"] : [...QUESTION_TYPES];
+  const rawEnabledTypes = obj.enabledTypes;
+  const enabledTypes = Array.isArray(rawEnabledTypes)
+    ? QUESTION_TYPES.filter((type) => rawEnabledTypes.includes(type))
+    : QUESTION_TYPES.filter((type) => defaultTypes.includes(type) || topics.some((row) => COGNITIVE_LEVELS.some((level) => row.counts[type][level] > 0)));
+  const targets = record(obj.targetLevelPercents);
+  const config: ExamMatrixConfig = {
+    schemaVersion: 2, standard, enabledTypes, pointsPerQuestion, topics,
+    assessmentPeriod: Object.hasOwn(ASSESSMENT_PERIOD_LABELS, text(obj.assessmentPeriod)) ? obj.assessmentPeriod as AssessmentPeriod : "other",
+    guidanceReference: text(obj.guidanceReference),
+    trueFalseScoring: obj.trueFalseScoring === "per_statement" || obj.trueFalseScoring === "progressive" ? obj.trueFalseScoring : "unconfirmed",
+    targetLevelPercents: obj.targetLevelPercents && typeof obj.targetLevelPercents === "object"
+      ? { nhan_biet: nonnegative(targets.nhan_biet), thong_hieu: nonnegative(targets.thong_hieu), van_dung: nonnegative(targets.van_dung) } : null,
+    reviewStatus: "draft", // Luôn yêu cầu rà soát lại sau khi tải/migrate dữ liệu.
   };
+  config.topics = topics.map((row) => {
+    for (const type of ["true_false_4", "essay"] as const) row = setQuestionPlans(row, type, getQuestionPlans(row, type, config));
+    return row;
+  });
+  return config;
 }
 

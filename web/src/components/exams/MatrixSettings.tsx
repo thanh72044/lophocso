@@ -52,7 +52,7 @@ export function MatrixSettings({ config, onChange, issues = [] }: MatrixSettings
             </select>
             <MatrixFieldError issues={issues} fieldId={matrixFields.trueFalseScoring} />
           </label>
-          {config.trueFalseScoring !== "per_statement" && <p className="mt-1 text-xs text-amber-800">Nếu dùng lũy tiến, điểm tối đa của câu chia đều cho 4 ý chỉ để thống kê ma trận, không phải biểu điểm chấm từng ý. Không dùng lũy tiến mặc định cho mọi bài.</p>}
+          {config.trueFalseScoring !== "per_statement" && <p className="mt-1 text-xs text-amber-800">Nếu dùng lũy tiến, điểm tối đa của câu chia đều cho 4 nhận định chỉ để thống kê ma trận, không phải biểu điểm độc lập cho từng nhận định. Không dùng lũy tiến mặc định cho mọi bài.</p>}
         </div>
       )}
       <div {...matrixFieldProps(issues, matrixFields.targets)} tabIndex={-1} className={`rounded-xl border border-transparent bg-slate-50 p-3 focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>

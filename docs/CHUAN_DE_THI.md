@@ -17,7 +17,7 @@ Tài liệu này dùng làm chuẩn kỹ thuật chung cho module **Ma trận đ
 | Phần | Dạng thức (`question_type`) | Tỷ lệ gợi ý | Quy tắc chấm & trộn |
 |---|---|---|---|
 | **Phần I.1** | `multiple_choice` (Nhiều lựa chọn A, B, C, D) | ~3,0 điểm (thường 12 câu × 0,25đ) | Trộn thứ tự câu + trộn thứ tự 4 đáp án A, B, C, D. |
-| **Phần I.2** | `true_false_4` (Đúng / Sai — mỗi câu gồm 4 ý a, b, c, d) | Ví dụ 2,0 điểm (2 câu × 1,0đ) | Mỗi ý có mức độ riêng. Giáo viên chọn cộng điểm từng ý theo biểu điểm hoặc lũy tiến khi có hướng dẫn phù hợp; mặc định **chưa xác nhận cách chấm**. Chỉ đảo ý nếu độc lập và cập nhật đồng thời đáp án/mức độ/liên kết yêu cầu cần đạt. |
+| **Phần I.2** | `true_false_4` (Đúng / Sai — mỗi câu gồm 4 nhận định a, b, c, d) | Ví dụ 2,0 điểm (2 câu × 1,0đ) | Mỗi nhận định có mức độ riêng. Giáo viên chọn cộng điểm từng nhận định được đánh giá đúng theo đáp án hoặc lũy tiến khi có hướng dẫn phù hợp; mặc định **chưa xác nhận cách chấm**. Chỉ đảo nhận định nếu độc lập và cập nhật đồng thời đáp án/mức độ/liên kết yêu cầu cần đạt. |
 | **Phần I.3** | `short_answer` (Trả lời ngắn) | ~2,0 điểm (thường 4 câu × 0,5đ) | Học sinh tự điền đáp án ngắn/con số. Trộn thứ tự câu. Khi chấm online nên `.trim().toLowerCase()` và chuẩn hóa dấu `.` / `,` thập phân. |
 | **Phần II** | `essay` (Tự luận) | ~3,0 điểm | Trộn thứ tự câu (nếu có nhiều câu) hoặc giữ nguyên. Chấm theo rubric hướng dẫn. |
 
@@ -43,11 +43,11 @@ Lưu trong `exams.matrix_json`, không cần thay bảng database:
 - `targetLevelPercents`: `null` nếu không kiểm tra tỷ lệ; nếu cấu hình thì tổng ba mức bằng 100 và phải khớp số điểm đã phân bổ.
 - `reviewStatus`: `draft | reviewed` — chỉ là trạng thái kiểm tra cấu hình, **không phải chứng nhận đúng chuẩn**; khi tải lại yêu cầu rà soát, khi sửa dữ liệu trở về nháp.
 - Mỗi dòng `topics` là **một đơn vị nội dung**: `id`, `topic` (chủ đề), `content` (đơn vị kiến thức), `requirements` theo ba mức, `counts` cho số câu, `questionPlans` cho câu tự luận/Đúng-Sai. Có thể lặp tên chủ đề trên nhiều dòng.
-- Một câu/ý liên kết yêu cầu cần đạt bằng **id dòng nội dung + mức độ**. Nội dung cụ thể và yêu cầu từng mức do giáo viên nhập; không sao chép mô tả chung vào mọi mức.
-- `questionPlans.true_false_4 | essay`: danh sách câu có `id`, `level`, `points`, `parts`; mỗi ý có `id`, `label`, `level`, `points`. Tổng điểm ý phải bằng điểm câu khi chấm cộng điểm từng ý/tự luận. Câu tự luận có thể không chia ý.
-- `counts` của tự luận/Đúng-Sai được đồng bộ theo câu để tương thích dữ liệu cũ; **thống kê mức độ dùng `parts`**, không dùng mức chung của câu khi đã chia ý.
-- **Số câu độc lập khác số lệnh hỏi/ý.** Ví dụ 2 câu Đúng/Sai gồm 8 ý, không được cộng thành 8 câu. Bảng ma trận hiển thị số lệnh hỏi/ý theo mức và tổng câu riêng.
-- Nếu chấm Đúng/Sai lũy tiến, chia đều điểm tối đa của câu cho 4 ý **chỉ là quy ước thống kê ma trận**, không phải điểm chấm độc lập. Cảnh báo này luôn xuất kèm Word; giáo viên đối chiếu cách lập ma trận tại đơn vị.
+- Một câu/nhận định/phần trả lời liên kết yêu cầu cần đạt bằng **id dòng nội dung + mức độ**. Nội dung cụ thể và yêu cầu từng mức do giáo viên nhập; không sao chép mô tả chung vào mọi mức.
+- `questionPlans.true_false_4 | essay`: danh sách câu có `id`, `level`, `points`, `parts`; mỗi phần tử `parts` (nhận định Đúng/Sai hoặc phần trả lời tự luận) có `id`, `label`, `level`, `points`. Tổng điểm thành phần phải bằng điểm câu khi chấm cộng điểm từng nhận định/tự luận. Câu tự luận có thể không chia phần nhỏ.
+- `counts` của tự luận/Đúng-Sai được đồng bộ theo câu để tương thích dữ liệu cũ; **thống kê mức độ dùng `parts`**, không dùng mức chung của câu khi đã chia phần nhỏ.
+- **Số câu độc lập khác số đơn vị đánh giá** (cách gọi trên giao diện, trước đây là lệnh hỏi/ý). Đơn vị đánh giá là câu không chia nhỏ, nhận định Đúng/Sai hoặc phần trả lời tự luận. Ví dụ 2 câu Đúng/Sai gồm 8 nhận định, không được cộng thành 8 câu. Bảng ma trận hiển thị số nhận định/phần trả lời theo mức và tổng câu riêng.
+- Nếu chấm Đúng/Sai lũy tiến, chia đều điểm tối đa của câu cho 4 nhận định **chỉ là quy ước thống kê ma trận**, không phải điểm chấm độc lập. Cảnh báo này luôn xuất kèm Word; giáo viên đối chiếu cách lập ma trận tại đơn vị.
 - Đọc JSON cũ phải giữ nguyên điểm/số câu/mô tả, không ép mẫu 40–30–30 lên đề cũ. `requirement` cũ giữ để tham khảo; thiếu `content`/yêu cầu theo mức/cách chấm sẽ được báo, không tự điền.
 
 ### 1.4. Lưu nháp và xuất Word
@@ -58,6 +58,15 @@ Lưu trong `exams.matrix_json`, không cần thay bảng database:
 - Word xuất cả đặc tả theo mức và phân bổ điểm câu/ý dự kiến. Hướng dẫn chấm/rubric nội dung và đối soát với câu hỏi thực tế sẽ làm ở Bước 1.4–1.5.
 - Cảnh báo thiếu/sai có tên chủ đề, vị trí và hướng dẫn cụ thể; bấm cảnh báo sẽ mở tab/phần thu gọn tương ứng, cuộn và focus đúng ô. Ô lỗi có viền đỏ, thông báo bên dưới, tooltip và `aria-invalid`/`aria-describedby`; sửa hợp lệ thì tự hết cảnh báo. Lưu ý chuyên môn chung tách riêng, không tính là mục thiếu.
 - Metadata điều hướng (`issues`, đích giao diện) chỉ được tính từ cấu hình hiện tại, **không lưu vào `matrix_json`**. Word nháp có vị trí và hướng dẫn sửa bằng chữ; file Word không điều khiển form web.
+
+### 1.5. Thuật ngữ giao diện dành cho giáo viên
+
+- Đúng/Sai: **Nhận định a, b, c, d**; không dùng một nhãn chung “Ý a” hoặc chỉ dùng “Mệnh đề” dễ thiên về môn Toán. Học sinh đánh giá mỗi nhận định là đúng hoặc sai; một nhận định có đáp án Sai vẫn được tính điểm khi học sinh chọn Sai đúng theo đáp án.
+- Tự luận: **Phần trả lời**, **Ký hiệu phần trả lời**, **Điểm phần trả lời**; tương ứng các yêu cầu nhỏ và biểu điểm trong câu, không phải phần nhập đáp án của học sinh.
+- Menu luôn có nhãn **Mức độ nhận thức**, mô tả mức đang chọn ngay bên dưới và tooltip. THCS/THPT hiển thị `Biết (Nhận biết) / Hiểu (Thông hiểu) / Vận dụng` để dễ hiểu; nhãn ngắn trong bảng/Word vẫn giữ `Biết / Hiểu / Vận dụng`.
+- Tiểu học giữ `Mức 1 / Mức 2 / Mức 3`, bổ sung mô tả riêng TT27; không thay ba mức này bằng ba nhãn THCS/THPT.
+- Mức độ mô tả hoạt động nhận thức/yêu cầu cần đạt, **không phải đáp án Đúng/Sai** và không đồng nhất với độ khó dễ/trung bình/khó. Mỗi nhận định/phần trả lời có thể mang mức khác nhau.
+- Đây là cải tiến cách diễn đạt sản phẩm, không phải khẳng định quy định văn bản bắt buộc dùng riêng từ “nhận định”. Không đổi khóa `nhan_biet / thong_hieu / van_dung`, `question_type`, `parts`, `points` hay cách tính điểm; không cần migration SQL.
 
 ---
 

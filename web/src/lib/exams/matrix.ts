@@ -22,8 +22,8 @@ export const ASSESSMENT_PERIOD_LABELS: Record<AssessmentPeriod, string> = {
 
 export const TRUE_FALSE_SCORING_LABELS: Record<TrueFalseScoring, string> = {
   unconfirmed: "Chưa chọn cách chấm Đúng/Sai",
-  per_statement: "Cộng điểm từng ý đúng theo biểu điểm",
-  progressive: "Lũy tiến theo số ý đúng (0 / 10 / 25 / 50 / 100%)",
+  per_statement: "Cộng điểm từng nhận định được đánh giá đúng theo đáp án",
+  progressive: "Lũy tiến theo số nhận định được đánh giá đúng (0 / 10 / 25 / 50 / 100%)",
 };
 
 export const QUESTION_TYPES: readonly QuestionType[] = [
@@ -49,8 +49,8 @@ export const QUESTION_TYPE_LABELS: Record<
     partLabel: "Phần I.1",
   },
   true_false_4: {
-    short: "Đúng / Sai (4 ý)",
-    full: "Đúng / Sai (4 ý a,b,c,d)",
+    short: "Đúng / Sai (4 nhận định)",
+    full: "Trắc nghiệm Đúng / Sai (4 nhận định a, b, c, d)",
     partLabel: "Phần I.2",
   },
   short_answer: {
@@ -80,6 +80,32 @@ export function getCognitiveLabels(
     thong_hieu: { short: "Hiểu", full: "Hiểu" },
     van_dung: { short: "Vận dụng", full: "Vận dụng" },
   };
+}
+
+/** Nhãn diễn giải khi nhập liệu; nhãn ngắn trong bảng vẫn giữ Biết–Hiểu–Vận dụng / Mức 1–2–3. */
+export function getCognitiveSelectLabels(standard: StandardType): Record<CognitiveLevel, string> {
+  return standard === "tt27"
+    ? {
+        nhan_biet: "Mức 1 — Nhận biết",
+        thong_hieu: "Mức 2 — Kết nối",
+        van_dung: "Mức 3 — Vận dụng",
+      }
+    : {
+        nhan_biet: "Biết (Nhận biết)",
+        thong_hieu: "Hiểu (Thông hiểu)",
+        van_dung: "Vận dụng",
+      };
+}
+
+/** Chỉ là từ ngữ hiển thị, không thay đổi parts/level hoặc cách tính điểm trong JSON. */
+export function getQuestionPartLabel(type: DetailedQuestionType): string {
+  return type === "true_false_4" ? "Nhận định" : "Phần trả lời";
+}
+
+export function getQuestionItemLabel(type: QuestionType): string {
+  if (type === "true_false_4") return "nhận định";
+  if (type === "essay") return "câu/phần trả lời";
+  return "câu";
 }
 
 export type LevelCounts = Record<CognitiveLevel, number>;

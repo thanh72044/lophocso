@@ -91,7 +91,7 @@ test("Tự luận có điểm riêng theo câu và từng ý, tổng ý không k
   assert.equal(matrix.getTopicTypeLevelStats(row, "essay", config).points, 1.5);
   assert.equal(matrix.calculateMatrixSummary(config).totalPoints, 10.5);
   plans[0].parts[1].points = 0.75;
-  assert.ok(validateMatrix(config, meta).errors.some((message) => message.includes("tổng điểm các ý")));
+  assert.ok(validateMatrix(config, meta).errors.some((message) => message.includes("tổng điểm các phần trả lời")));
 });
 
 test("Đọc JSON cũ giữ nguyên 10 điểm và mô tả, không tự đổi 40–40–20 thành mẫu mới", () => {
@@ -141,7 +141,7 @@ test("Kiểm tra tỷ lệ mục tiêu, thời lượng, điểm 0, thiếu 4 ý
   const row = config.topics.find((r) => matrix.getQuestionPlans(r, "true_false_4", config).length);
   matrix.getQuestionPlans(row, "true_false_4", config)[0].parts.pop();
   const result = validateMatrix(config, { ...meta, grade: "Lớp 3", durationMinutes: 0 });
-  for (const expected of ["100%", "điểm mỗi câu", "đúng 4 ý", "Khối lớp", "Thời gian"]) assert.ok(result.errors.some((message) => message.includes(expected)), expected);
+  for (const expected of ["100%", "điểm mỗi câu", "đúng 4 nhận định", "Khối lớp", "Thời gian"]) assert.ok(result.errors.some((message) => message.includes(expected)), expected);
 });
 
 test("Chấm Đúng/Sai lũy tiến đủ 0–4 ý đúng và chuẩn hóa điểm tối đa", () => {
@@ -170,7 +170,7 @@ test("Word chặn bản đã kiểm tra nếu thiếu thông tin; bản nháp gh
   const xml = await zip.file("word/document.xml").async("string");
   assert.ok(xml.includes("BẢN NHÁP"));
   assert.ok(xml.includes("Cần bổ sung:"));
-  assert.ok(xml.includes("27 lệnh hỏi"));
+  assert.ok(xml.includes("27 đơn vị đánh giá"));
   const footers = await Promise.all(Object.values(zip.files).filter((f) => /^word\/footer\d+\.xml$/.test(f.name)).map((f) => f.async("string")));
   assert.ok(footers.some((xml) => xml.includes("Bản dùng thử")));
 });
@@ -181,7 +181,7 @@ test("Word hoàn thiện xuất đủ yêu cầu từng mức, chi tiết câu/�
   const blob = await buildMatrixDocxBlob(config, { ...meta, teacherName: "Giáo viên kiểm thử", isPro: true });
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const xml = await zip.file("word/document.xml").async("string");
-  for (const text of ["ĐÃ KIỂM TRA CẤU HÌNH", "CẦN DUYỆT CHUYÊN MÔN", "Yêu cầu mức Biết", "Yêu cầu mức Hiểu", "Yêu cầu mức Vận dụng", "III. PHÂN BỔ", "Ý a:", "NGƯỜI RA ĐỀ", "Giáo viên kiểm thử"]) assert.ok(xml.includes(text), text);
+  for (const text of ["ĐÃ KIỂM TRA CẤU HÌNH", "CẦN DUYỆT CHUYÊN MÔN", "Yêu cầu mức Biết", "Yêu cầu mức Hiểu", "Yêu cầu mức Vận dụng", "III. PHÂN BỔ", "Nhận định a:", "NGƯỜI RA ĐỀ", "Giáo viên kiểm thử"]) assert.ok(xml.includes(text), text);
   const allXml = await Promise.all(Object.values(zip.files).filter((f) => f.name.endsWith(".xml")).map((f) => f.async("string")));
   assert.ok(allXml.every((xml) => !xml.includes("Bản dùng thử")));
 });
@@ -218,8 +218,8 @@ test("Sửa mức độ từng ý qua component cập nhật lại ma trận, th
   let config = complete();
   const onChange = (next) => { config = next; };
   const firstTree = MatrixQuestionDetails({ config, onChange });
-  const select = findElements(firstTree, (e) => e.type === "select" && e.props["aria-label"] === "Mức độ câu 1 ý a")[0];
-  select.props.onChange({ target: { value: "van_dung" } });
+  const select = findElements(firstTree, (e) => e.props.id === "matrix-row-0-true_false_4-0-part-0-level")[0];
+  select.props.onChange("van_dung");
   const row = config.topics.find((row) => matrix.getQuestionPlans(row, "true_false_4", config).length > 0);
   assert.equal(matrix.getQuestionPlans(row, "true_false_4", config)[0].parts[0].level, "van_dung");
   const initialCount = matrix.getQuestionPlans(config.topics[0], "true_false_4", config).length;
@@ -228,7 +228,7 @@ test("Sửa mức độ từng ý qua component cập nhật lại ma trận, th
   assert.equal(matrix.getQuestionPlans(config.topics[0], "true_false_4", config).length, initialCount + 1);
   assert.equal(matrix.calculateMatrixSummary(config).totalPoints, 11);
   tree = MatrixQuestionDetails({ config, onChange });
-  findElements(tree, (e) => e.type === "button" && e.props["aria-label"] === `Xóa Đúng / Sai (4 ý) câu ${initialCount + 1}`)[0].props.onClick();
+  findElements(tree, (e) => e.type === "button" && e.props["aria-label"] === `Xóa ${matrix.QUESTION_TYPE_LABELS.true_false_4.short} câu ${initialCount + 1}`)[0].props.onClick();
   assert.equal(matrix.getQuestionPlans(config.topics[0], "true_false_4", config).length, initialCount);
   assert.equal(matrix.getQuestionPlans(config.topics[0], "true_false_4", config)[0].parts[0].level, "van_dung");
   assert.equal(matrix.calculateMatrixSummary(config).totalPoints, 10);

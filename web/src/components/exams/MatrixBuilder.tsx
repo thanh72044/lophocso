@@ -15,6 +15,8 @@ import {
   getActiveQuestionTypes,
   getCognitiveLabels,
   getCognitiveDescriptions,
+  getCognitiveSelectLabels,
+  getQuestionItemLabel,
   getTopicTypeLevelStats,
   type CognitiveLevel,
   type ExamMatrixConfig,
@@ -642,12 +644,13 @@ export function MatrixBuilder({
                 )}
               </div>
               <p className="text-xs text-slate-600">
-                Tổng cộng <strong>{summary.totalQuestions} câu / {summary.totalItems} lệnh hỏi hoặc ý</strong> •{" "}
+                Tổng cộng <strong>{summary.totalQuestions} câu / {summary.totalItems} đơn vị đánh giá</strong> •{" "}
                 {COGNITIVE_LEVELS.map(
                   (lvl) =>
                     `${levelLabels[lvl].full}: ${summary.byLevel[lvl].percent}% (${formatScoreVi(summary.byLevel[lvl].points)} điểm)`
                 ).join(" • ")}
               </p>
+              <p className="mt-1 text-xs text-slate-600">Đơn vị đánh giá là câu không chia nhỏ, nhận định Đúng/Sai hoặc phần trả lời tự luận.</p>
             </div>
           </div>
 
@@ -692,7 +695,7 @@ export function MatrixBuilder({
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
                 Nhập <strong>SỐ CÂU HỎI</strong> (1, 2, 3...) vào từng ô bên
-                dưới cho nhiều lựa chọn và trả lời ngắn. Với Đúng/Sai, tự luận: thêm/sửa ở phần Chi tiết bên dưới; ô mức độ là số lệnh hỏi/ý.
+                dưới cho nhiều lựa chọn và trả lời ngắn. Với Đúng/Sai, tự luận: thêm/sửa ở phần Chi tiết bên dưới; ô mức độ đếm nhận định hoặc phần trả lời, không phải số câu độc lập.
               </p>
             </div>
             <button
@@ -759,7 +762,7 @@ export function MatrixBuilder({
                     >
                       <div>{QUESTION_TYPE_LABELS[qType].short}</div>
                       <div className="text-[10px] font-normal text-slate-500">
-                        {qType === "essay" || qType === "true_false_4" ? "Số ý/lệnh hỏi — điểm riêng từng câu" : `${formatScoreVi(matrix.pointsPerQuestion[qType])} điểm/câu`}
+                        {qType === "essay" || qType === "true_false_4" ? `Số ${getQuestionItemLabel(qType)} — điểm riêng từng câu` : `${formatScoreVi(matrix.pointsPerQuestion[qType])} điểm/câu`}
                       </div>
                     </th>
                   ))}
@@ -787,7 +790,7 @@ export function MatrixBuilder({
                     COGNITIVE_LEVELS.map((level) => (
                       <th
                         key={`${qType}-${level}`}
-                        title={levelLabels[level].full}
+                        title={`${getCognitiveSelectLabels(matrix.standard)[level]}: ${levelDescriptions[level]}`}
                         className="w-16 border border-slate-300 px-1 py-1.5 text-center leading-tight font-semibold"
                       >
                         {levelLabels[level].short}
@@ -891,7 +894,7 @@ export function MatrixBuilder({
                     colSpan={2}
                     className="border border-slate-300 px-3 py-2 text-right"
                   >
-                    Tổng lệnh hỏi / ý
+                    Tổng đơn vị đánh giá
                   </td>
                   {activeTypes.flatMap((qType) =>
                     COGNITIVE_LEVELS.map((level) => {

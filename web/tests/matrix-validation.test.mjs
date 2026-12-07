@@ -146,7 +146,7 @@ test("Câu Đúng/Sai thiếu ý, tên trống và JSON có mã trùng vẫn có
   const validation = validateMatrix(config, meta);
   assert.ok(validation.issues.some((issue) => issue.target.fieldId === matrixFields.topicName(0) && issue.target.tab === "matrix"));
   assert.ok(validation.issues.some((issue) => issue.target.fieldId === matrixFields.topicName(1)));
-  const issue = validation.issues.find((issue) => issue.message.includes("đúng 4 ý"));
+  const issue = validation.issues.find((issue) => issue.message.includes("đúng 4 nhận định"));
   assert.equal(issue.target.fieldId, matrixFields.question(0, "true_false_4", 0));
   const tree = MatrixQuestionDetails({ config, issues: validation.issues, onChange() {} });
   assert.ok(byId(tree, issue.target.fieldId));

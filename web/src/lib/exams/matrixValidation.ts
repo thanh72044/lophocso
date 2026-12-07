@@ -3,6 +3,7 @@ import {
   calculateMatrixSummary,
   getActiveQuestionTypes,
   getCognitiveLabels,
+  getQuestionPartLabel,
   getQuestionPlans,
   getTopicTypeLevelStats,
   round2,
@@ -45,10 +46,10 @@ export function validateMatrix(config: ExamMatrixConfig, meta: MatrixValidationM
   if (!Number.isInteger(meta.durationMinutes) || meta.durationMinutes < 5 || meta.durationMinutes > 180) add("invalid", "Thời gian phải là số nguyên từ 5 đến 180 phút; giáo viên đối chiếu thời lượng theo môn.", "Thông tin đề thi → Thời gian (phút)", "Nhập số phút phù hợp với hướng dẫn đang áp dụng.", matrixFields.duration);
   if (!types.length) add("required", "Chưa bật dạng câu hỏi nào.", "Thông tin đề thi → Dạng câu & điểm mặc định", "Tích bật ít nhất một dạng câu hỏi.", matrixFields.questionTypes);
   if (!config.topics.length || summary.totalQuestions === 0) add("empty", "Ma trận cần có nội dung và ít nhất một câu hỏi.", "Bảng Ma trận → Chủ đề / Số câu", "Thêm nội dung, nhập số câu; với Đúng/Sai hoặc tự luận, thêm câu tại phần Chi tiết.", config.topics.length ? matrixFields.table : matrixFields.addTopic, "matrix");
-  if (!summary.isExactTen) add("total", "Tổng điểm chưa bằng 10,00.", "Bảng Ma trận → Số câu và điểm phân bổ", `Hiện có ${summary.totalPoints.toFixed(2).replace(".", ",")} điểm. Điều chỉnh số câu hoặc điểm câu/ý, không tự ép thay đổi nội dung.`, matrixFields.table, "matrix");
+  if (!summary.isExactTen) add("total", "Tổng điểm chưa bằng 10,00.", "Bảng Ma trận → Số câu và điểm phân bổ", `Hiện có ${summary.totalPoints.toFixed(2).replace(".", ",")} điểm. Điều chỉnh số câu hoặc điểm câu/điểm thành phần, không tự ép thay đổi nội dung.`, matrixFields.table, "matrix");
   if (config.assessmentPeriod === "other") add("required", "Chưa chọn thời điểm kiểm tra định kỳ; bài ôn tập có thể lưu/xuất nháp.", "Căn cứ và cấu hình → Thời điểm kiểm tra", "Chọn giữa kỳ/cuối kỳ tương ứng nếu đang lập bài kiểm tra định kỳ.", matrixFields.period);
   if (!config.guidanceReference.trim()) add("required", "Chưa ghi căn cứ/hướng dẫn áp dụng theo môn, khối và thời điểm kiểm tra.", "Căn cứ và cấu hình → Căn cứ / Hướng dẫn áp dụng", "Ghi số văn bản, ngày hoặc hướng dẫn áp dụng của đơn vị.", matrixFields.guidance);
-  if (summary.byType.true_false_4.count > 0 && config.trueFalseScoring === "unconfirmed") add("required", "Chưa xác nhận cách chấm Đúng/Sai.", "Căn cứ và cấu hình → Cách chấm Đúng/Sai", "Chọn cộng điểm từng ý hoặc lũy tiến theo hướng dẫn đang áp dụng.", matrixFields.trueFalseScoring);
+  if (summary.byType.true_false_4.count > 0 && config.trueFalseScoring === "unconfirmed") add("required", "Chưa xác nhận cách chấm Đúng/Sai.", "Căn cứ và cấu hình → Cách chấm Đúng/Sai", "Chọn cộng điểm từng nhận định hoặc lũy tiến theo hướng dẫn đang áp dụng.", matrixFields.trueFalseScoring);
 
   const rowIds = new Set<string>();
   const planIds = new Set<string>();
@@ -72,25 +73,26 @@ export function validateMatrix(config: ExamMatrixConfig, meta: MatrixValidationM
         if (COGNITIVE_LEVELS.some((level) => row.counts[type][level] > 0) && !validPoints(config.pointsPerQuestion[type])) add("invalid", `${name}, ${typeName}: điểm mỗi câu phải dương, tối đa 10 và có tối đa 2 chữ số thập phân.`, `Thông tin đề thi → Dạng câu & điểm mặc định → ${typeName}`, "Sửa điểm mỗi câu của dạng này; điểm mặc định áp dụng chung cho các dòng.", matrixFields.unitPoints(type));
         continue;
       }
+      const partName = getQuestionPartLabel(type).toLocaleLowerCase("vi-VN");
       for (const [questionIndex, plan] of getQuestionPlans(row, type, config).entries()) {
         const questionName = `${name}, ${type === "essay" ? "tự luận" : "Đúng/Sai"} ${questionIndex + 1}`;
         const questionLocation = `Chi tiết câu → ${name} → ${type === "essay" ? "Tự luận" : "Đúng/Sai"} → Câu ${questionIndex + 1}`;
         if (planIds.has(plan.id)) add("duplicate", `${questionName}: mã câu bị trùng.`, questionLocation, "Ghi lại cấu hình, xóa câu trùng rồi thêm lại câu mới.", matrixFields.question(index, type, questionIndex));
         planIds.add(plan.id);
         if (!validPoints(plan.points)) add("invalid", `${questionName}: điểm câu không hợp lệ.`, `${questionLocation} → Điểm câu`, "Nhập điểm lớn hơn 0, tối đa 10 và tối đa 2 chữ số thập phân.", matrixFields.questionPoints(index, type, questionIndex));
-        if (type === "true_false_4" && plan.parts.length !== 4) add("parts", `${questionName}: phải có đúng 4 ý.`, questionLocation, "Bản nháp có cấu trúc ý không hợp lệ: ghi lại cấu hình, xóa câu này và thêm lại câu Đúng/Sai mới.", matrixFields.question(index, type, questionIndex));
+        if (type === "true_false_4" && plan.parts.length !== 4) add("parts", `${questionName}: phải có đúng 4 nhận định.`, questionLocation, "Bản nháp có cấu trúc nhận định không hợp lệ: ghi lại cấu hình, xóa câu này và thêm lại câu Đúng/Sai mới.", matrixFields.question(index, type, questionIndex));
         const partIds = new Set<string>();
         const partLabels = new Set<string>();
         for (const [partIndex, part] of plan.parts.entries()) {
-          const partLocation = `${questionLocation} → Ý ${part.label.trim() || `thứ ${partIndex + 1}`}`;
-          if (partIds.has(part.id) || !part.label.trim() || partLabels.has(part.label.trim())) add(`label-${partIndex}`, `${questionName}, ý thứ ${partIndex + 1}: mã/nhãn ý bị trùng hoặc nhãn ý trống.`, partLocation, type === "essay" ? "Đặt nhãn ý riêng biệt. Nếu mã dữ liệu bị trùng, xóa và thêm lại ý này." : "Ghi lại cấu hình rồi xóa/thêm lại câu Đúng/Sai nếu cấu trúc ý bị hỏng.", type === "essay" ? matrixFields.partLabel(index, type, questionIndex, partIndex) : matrixFields.question(index, type, questionIndex));
+          const partLocation = `${questionLocation} → ${getQuestionPartLabel(type)} ${part.label.trim() || `thứ ${partIndex + 1}`}`;
+          if (partIds.has(part.id) || !part.label.trim() || partLabels.has(part.label.trim())) add(`label-${partIndex}`, `${questionName}, ${partName} thứ ${partIndex + 1}: mã/ký hiệu bị trùng hoặc ký hiệu trống.`, partLocation, type === "essay" ? "Đặt ký hiệu riêng cho từng phần trả lời. Nếu mã dữ liệu bị trùng, xóa và thêm lại phần trả lời này." : "Ghi lại cấu hình rồi xóa/thêm lại câu Đúng/Sai nếu cấu trúc nhận định bị hỏng.", type === "essay" ? matrixFields.partLabel(index, type, questionIndex, partIndex) : matrixFields.question(index, type, questionIndex));
           partIds.add(part.id);
           partLabels.add(part.label.trim());
-          if ((type === "essay" || config.trueFalseScoring === "per_statement") && !validPoints(part.points)) add("invalid", `${questionName}, ý ${part.label.trim() || partIndex + 1}: điểm từng ý không hợp lệ.`, `${partLocation} → Điểm ý`, "Nhập điểm lớn hơn 0, tối đa 2 chữ số thập phân; kiểm tra tổng các ý khớp điểm câu.", matrixFields.partPoints(index, type, questionIndex, partIndex));
+          if ((type === "essay" || config.trueFalseScoring === "per_statement") && !validPoints(part.points)) add("invalid", `${questionName}, ${partName} ${part.label.trim() || partIndex + 1}: điểm ${partName} không hợp lệ.`, `${partLocation} → Điểm ${partName}`, "Nhập điểm lớn hơn 0, tối đa 2 chữ số thập phân; kiểm tra tổng điểm thành phần khớp điểm câu.", matrixFields.partPoints(index, type, questionIndex, partIndex));
         }
         if (plan.parts.length > 0 && (type === "essay" || config.trueFalseScoring === "per_statement")) {
           const partTotal = plan.parts.reduce((sum, part) => sum + part.points, 0);
-          if (Math.abs(partTotal - plan.points) > 0.000001) add("sum", `${questionName}: tổng điểm các ý không bằng điểm câu.`, `${questionLocation} → Tổng các ý`, `Các ý hiện cộng ${round2(partTotal)} điểm, câu có ${plan.points} điểm. Điều chỉnh điểm câu hoặc điểm từng ý cho khớp.`, matrixFields.partsTotal(index, type, questionIndex), undefined, [matrixFields.questionPoints(index, type, questionIndex), ...plan.parts.map((_, partIndex) => matrixFields.partPoints(index, type, questionIndex, partIndex))]);
+          if (Math.abs(partTotal - plan.points) > 0.000001) add("sum", `${questionName}: tổng điểm các ${partName} không bằng điểm câu.`, `${questionLocation} → Tổng điểm các ${partName}`, `Các ${partName} hiện cộng ${round2(partTotal)} điểm, câu có ${plan.points} điểm. Điều chỉnh điểm câu hoặc điểm thành phần cho khớp.`, matrixFields.partsTotal(index, type, questionIndex), undefined, [matrixFields.questionPoints(index, type, questionIndex), ...plan.parts.map((_, partIndex) => matrixFields.partPoints(index, type, questionIndex, partIndex))]);
         }
       }
     }
@@ -102,11 +104,11 @@ export function validateMatrix(config: ExamMatrixConfig, meta: MatrixValidationM
     } else {
       for (const level of COGNITIVE_LEVELS) {
         const expectedPoints = 10 * targets[level] / 100;
-        if (Math.abs(summary.byLevel[level].points - expectedPoints) > 0.005) add("mismatch", `${labels[level].short}: điểm phân bổ chưa khớp tỷ lệ mục tiêu đã chọn.`, `Căn cứ và cấu hình → Tỷ lệ mục tiêu → ${labels[level].full}`, `Ma trận đang có ${summary.byLevel[level].points} điểm, mục tiêu ${targets[level]}% tương ứng ${round2(expectedPoints)} điểm. Đối chiếu rồi sửa mục tiêu hoặc phân bổ câu/ý.`, matrixFields.targetPercent(level));
+        if (Math.abs(summary.byLevel[level].points - expectedPoints) > 0.005) add("mismatch", `${labels[level].short}: điểm phân bổ chưa khớp tỷ lệ mục tiêu đã chọn.`, `Căn cứ và cấu hình → Tỷ lệ mục tiêu → ${labels[level].full}`, `Ma trận đang có ${summary.byLevel[level].points} điểm, mục tiêu ${targets[level]}% tương ứng ${round2(expectedPoints)} điểm. Đối chiếu rồi sửa mục tiêu hoặc phân bổ câu/nhận định/phần trả lời.`, matrixFields.targetPercent(level));
       }
     }
   }
-  if (summary.byType.true_false_4.count > 0 && config.trueFalseScoring !== "per_statement") warnings.push("Điểm theo mức của câu Đúng/Sai đang chia đều điểm tối đa cho 4 ý để lập ma trận; không phải điểm chấm độc lập khi dùng lũy tiến.");
+  if (summary.byType.true_false_4.count > 0 && config.trueFalseScoring !== "per_statement") warnings.push("Điểm theo mức của câu Đúng/Sai đang chia đều điểm tối đa cho 4 nhận định để lập ma trận; không phải điểm chấm độc lập khi dùng lũy tiến.");
   if (config.standard === "tt27") warnings.push("TT27: điểm bài kiểm tra theo thang 10, không dùng điểm thập phân; điểm thành phần có thể lẻ. Chưa áp dụng tự làm tròn điểm bài.");
   warnings.push("Đây là kiểm tra cấu hình ma trận, chưa kiểm tra câu hỏi, đáp án hay thời lượng theo từng môn. Giáo viên cần rà soát chuyên môn trước khi sử dụng.");
   const uniqueIssues = [...new Map(issues.map((issue) => [issue.id, issue])).values()];

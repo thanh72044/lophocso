@@ -450,7 +450,7 @@ async function DashboardContent() {
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
                   <span className="font-medium text-slate-700">
-                    I.2 Đúng / Sai (4 ý a,b,c,d)
+                    I.2 Đúng / Sai (4 nhận định a,b,c,d)
                   </span>
                   <span className="font-semibold text-indigo-700">
                     ~2,0 điểm
@@ -477,10 +477,10 @@ async function DashboardContent() {
                   Ví dụ chấm lũy tiến khi câu tối đa 1 điểm:
                 </p>
                 <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-indigo-800">
-                  <span>• Đúng 1 ý: 0,10 điểm</span>
-                  <span>• Đúng 2 ý: 0,25 điểm</span>
-                  <span>• Đúng 3 ý: 0,50 điểm</span>
-                  <span>• Đúng 4 ý: 1,00 điểm</span>
+                  <span>• Đánh giá đúng 1 nhận định: 0,10 điểm</span>
+                  <span>• Đánh giá đúng 2 nhận định: 0,25 điểm</span>
+                  <span>• Đánh giá đúng 3 nhận định: 0,50 điểm</span>
+                  <span>• Đánh giá đúng 4 nhận định: 1,00 điểm</span>
                 </div>
                 <p className="mt-2 text-[11px]">Chỉ dùng khi hướng dẫn áp dụng cho phép và giáo viên đã chọn cách chấm này; không mặc định cho mọi bài kiểm tra.</p>
               </div>

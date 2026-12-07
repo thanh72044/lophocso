@@ -22,6 +22,9 @@ import {
   formatScoreVi,
   getActiveQuestionTypes,
   getCognitiveLabels,
+  getCognitiveDescriptions,
+  getQuestionPartLabel,
+  getQuestionItemLabel,
   getQuestionPlans,
   getTopicTypeLevelStats,
   ASSESSMENT_PERIOD_LABELS,
@@ -124,7 +127,7 @@ export async function buildMatrixDocxBlob(
       }),
       ...activeTypes.map((qType) =>
         makeCell(
-          `${QUESTION_TYPE_LABELS[qType].short}\n${qType === "essay" || qType === "true_false_4" ? "(số ý/lệnh hỏi; điểm riêng)" : `(${formatScoreVi(config.pointsPerQuestion[qType])}đ/câu)`}`,
+          `${QUESTION_TYPE_LABELS[qType].short}\n${qType === "essay" || qType === "true_false_4" ? `(${getQuestionItemLabel(qType)}; điểm riêng)` : `(${formatScoreVi(config.pointsPerQuestion[qType])}đ/câu)`}`,
           { bold: true, colSpan: 3, shading: "E2E8F0", widthPct: typeColWidthPct }
         )
       ),
@@ -185,7 +188,7 @@ export async function buildMatrixDocxBlob(
   const totalQuestionsRow = new TableRow({
     cantSplit: true,
     children: [
-      makeCell("Tổng lệnh hỏi / ý", {
+      makeCell("Tổng đơn vị đánh giá", {
         bold: true,
         colSpan: 2,
         shading: "F8FAFC",
@@ -270,7 +273,7 @@ export async function buildMatrixDocxBlob(
   ).map((level) => {
     const details = activeTypes.flatMap((type) => {
       const count = getTopicTypeLevelStats(row, type, config).levels[level].count;
-      return count > 0 ? [`${QUESTION_TYPE_LABELS[type].short}: ${count} ${type === "essay" || type === "true_false_4" ? "lệnh hỏi/ý" : "câu"}`] : [];
+      return count > 0 ? [`${QUESTION_TYPE_LABELS[type].short}: ${count} ${getQuestionItemLabel(type)}`] : [];
     });
     return new TableRow({
       cantSplit: true,
@@ -297,13 +300,13 @@ export async function buildMatrixDocxBlob(
       children: [
         makeCell(`${row.topic}\n${row.content}\n${QUESTION_TYPE_LABELS[type].short} — câu ${index + 1}`, { align: AlignmentType.LEFT }),
         makeCell(`${formatScoreVi(plan.points)} điểm`),
-        makeCell(plan.parts.length > 0 ? plan.parts.map((part) => `Ý ${part.label}: ${levelLabels[part.level].full}${type === "essay" || config.trueFalseScoring === "per_statement" ? ` — ${formatScoreVi(part.points)} điểm` : ""}`).join("\n") : levelLabels[plan.level].full, { align: AlignmentType.LEFT }),
+        makeCell(plan.parts.length > 0 ? plan.parts.map((part) => `${getQuestionPartLabel(type)} ${part.label}: ${levelLabels[part.level].full}${type === "essay" || config.trueFalseScoring === "per_statement" ? ` — ${formatScoreVi(part.points)} điểm` : ""}`).join("\n") : levelLabels[plan.level].full, { align: AlignmentType.LEFT }),
       ],
     }));
   }));
   const detailTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [new TableRow({ tableHeader: true, children: [makeCell("Nội dung / Câu", { bold: true }), makeCell("Điểm câu", { bold: true }), makeCell("Mức độ / Biểu điểm từng ý", { bold: true })] }), ...questionDetailRows],
+    rows: [new TableRow({ tableHeader: true, children: [makeCell("Nội dung / Câu", { bold: true }), makeCell("Điểm câu", { bold: true }), makeCell("Mức độ nhận thức / Biểu điểm thành phần", { bold: true })] }), ...questionDetailRows],
   });
 
   const specTable = new Table({
@@ -491,9 +494,10 @@ export async function buildMatrixDocxBlob(
             ],
           }),
           matrixTable,
+          ...COGNITIVE_LEVELS.map((level) => new Paragraph({ children: [new TextRun({ text: `${levelLabels[level].full}: ${getCognitiveDescriptions(config.standard)[level]}`, font: FONT_NAME, size: 20 })] })),
           new Paragraph({
             spacing: { before: 100, after: 100 },
-            children: [new TextRun({ text: `Tổng: ${summary.totalQuestions} câu độc lập / ${summary.totalItems} lệnh hỏi hoặc ý. Ô mức độ đếm lệnh hỏi/ý, không cộng nhầm thành số câu.`, font: FONT_NAME, size: 20 })],
+            children: [new TextRun({ text: `Tổng: ${summary.totalQuestions} câu độc lập / ${summary.totalItems} đơn vị đánh giá. Đơn vị đánh giá là câu không chia nhỏ, nhận định Đúng/Sai hoặc phần trả lời tự luận; không cộng các nhận định thành số câu độc lập.`, font: FONT_NAME, size: 20 })],
           }),
           new Paragraph({
             children: [new TextRun({ text: `Thời điểm: ${ASSESSMENT_PERIOD_LABELS[config.assessmentPeriod]}. Căn cứ áp dụng: ${config.guidanceReference || "(Chưa ghi)"}. Mẫu của sản phẩm chỉ để tham khảo, không phải cấu trúc bắt buộc cho mọi môn/lớp.`, font: FONT_NAME, size: 20 })],
@@ -532,7 +536,7 @@ export async function buildMatrixDocxBlob(
           }),
           specTable,
           ...(questionDetailRows.length > 0 ? [
-            new Paragraph({ keepNext: true, spacing: { before: 160, after: 100 }, children: [new TextRun({ text: "III. PHÂN BỔ CÂU / Ý VÀ ĐIỂM DỰ KIẾN", font: FONT_NAME, size: 24, bold: true })] }),
+            new Paragraph({ keepNext: true, spacing: { before: 160, after: 100 }, children: [new TextRun({ text: "III. PHÂN BỔ CÂU HỎI VÀ ĐIỂM THÀNH PHẦN DỰ KIẾN", font: FONT_NAME, size: 24, bold: true })] }),
             detailTable,
           ] : []),
           new Paragraph({

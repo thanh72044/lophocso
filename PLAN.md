@@ -58,6 +58,7 @@ C:\lophocso\
     - Chọn chế độ THCS/THPT hoặc Tiểu học; **mẫu do sản phẩm cung cấp chỉ để tham khảo**, không áp một cấu trúc bắt buộc cho mọi môn/lớp. Ghi căn cứ, môn, khối, thời điểm, cách chấm áp dụng.
     - Mỗi dòng: Chủ đề → Đơn vị nội dung → Yêu cầu cần đạt từng mức. THCS/THPT dùng Biết–Hiểu–Vận dụng; Tiểu học dùng Mức 1–2–3 với mô tả riêng TT27.
     - Hỗ trợ bật/tắt 4 dạng thức; điểm riêng từng câu/ý tự luận, mức độ từng ý Đúng/Sai. Phân biệt tổng câu với lệnh hỏi/ý. Không mặc định chấm lũy tiến.
+    - Cách gọi rõ cho giáo viên: Đúng/Sai có 4 **nhận định**, tự luận có **phần trả lời**; menu có nhãn **Mức độ nhận thức**, giải thích tại chỗ và phân biệt với đáp án/độ khó. Giữ các khóa dữ liệu cũ.
     - Tính tổng 10 điểm và tỷ lệ theo cấu hình; kiểm tra nội dung bắt buộc, biểu điểm và tỷ lệ mục tiêu nếu có. Tách lưu/xuất nháp với đã kiểm tra cấu hình; vẫn cần giáo viên duyệt chuyên môn.
     - Mẫu THCS/THPT mới khớp mục tiêu tham khảo 40–30–30; mẫu TT27 không ép tỷ lệ cố định. Dữ liệu cũ giữ nguyên điểm, bổ sung thông tin còn thiếu trước khi hoàn thiện.
 

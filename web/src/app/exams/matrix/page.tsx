@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppHeader } from "@/components/layout/AppHeader";
 import {
@@ -8,6 +8,9 @@ import {
 } from "@/components/exams/MatrixBuilder";
 import { hasProAccess } from "@/lib/auth/permissions";
 import { normalizeLoadedMatrix, type StandardType } from "@/lib/exams/matrix";
+import { copyMatrixDraft } from "@/lib/exams/matrixTemplates";
+
+type MatrixSearchParams = { examId?: string; copyFrom?: string; mode?: string };
 
 interface ProfileRow {
   id: string;
@@ -32,7 +35,7 @@ interface RawExamRow {
 async function MatrixPageContent({
   searchParams,
 }: {
-  searchParams: Promise<{ examId?: string }>;
+  searchParams: Promise<MatrixSearchParams>;
 }) {
   const supabase = await createClient();
   const {
@@ -62,16 +65,23 @@ async function MatrixPageContent({
   };
 
   let initialExam: InitialExamPayload | null = null;
-  const requestedId = resolvedParams?.examId;
+  const requestedId = resolvedParams?.examId || resolvedParams?.copyFrom;
+  const isCopy = !resolvedParams?.examId && Boolean(resolvedParams?.copyFrom);
+  let copiedFromTitle: string | undefined;
 
   if (requestedId) {
-    const { data: examRow } = await supabase
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedId)) notFound();
+    const { data: examRow, error } = await supabase
       .from("exams")
       .select(
         "id, title, subject, grade, standard_type, duration_minutes, matrix_json"
       )
       .eq("id", requestedId)
+      .eq("user_id", user.id)
       .maybeSingle();
+
+    if (error) throw new Error("Không tải được hồ sơ ma trận. Vui lòng thử lại.");
+    if (!examRow) notFound();
 
     if (examRow) {
       const typed = examRow as RawExamRow;
@@ -86,6 +96,12 @@ async function MatrixPageContent({
         duration_minutes: typed.duration_minutes ?? 45,
         matrix: normalizeLoadedMatrix(typed.matrix_json, std),
       };
+      if (isCopy) {
+        copiedFromTitle = typed.title;
+        const copy = copyMatrixDraft({ title: initialExam.title, subject: initialExam.subject, grade: initialExam.grade,
+          durationMinutes: initialExam.duration_minutes, matrix: initialExam.matrix });
+        initialExam = { ...initialExam, id: null, title: copy.title, matrix: copy.matrix };
+      }
     }
   }
 
@@ -102,11 +118,14 @@ async function MatrixPageContent({
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         <MatrixBuilder
+          key={`${isCopy ? "copy" : "edit"}-${requestedId ?? "new"}`}
           userId={user.id}
           schoolName={profile.school_name ?? ""}
           teacherName={profile.full_name ?? ""}
           isPro={hasProAccess(profile)}
           initialExam={initialExam}
+          initialView={initialExam ? "quick" : resolvedParams.mode === "advanced" ? "advanced" : "start"}
+          copiedFromTitle={copiedFromTitle}
         />
       </main>
     </div>
@@ -116,7 +135,7 @@ async function MatrixPageContent({
 export default function ExamMatrixPage({
   searchParams,
 }: {
-  searchParams: Promise<{ examId?: string }>;
+  searchParams: Promise<MatrixSearchParams>;
 }) {
   return (
     <Suspense

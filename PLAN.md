@@ -57,6 +57,7 @@ C:\lophocso\
 3. **Công cụ Dựng Ma trận & Bản Đặc tả chuẩn mới (`/exams/matrix` — 100% code thuần, 0đ AI):**
     - Chọn chế độ THCS/THPT hoặc Tiểu học; **mẫu do sản phẩm cung cấp chỉ để tham khảo**, không áp một cấu trúc bắt buộc cho mọi môn/lớp. Ghi căn cứ, môn, khối, thời điểm, cách chấm áp dụng.
     - Mỗi dòng: Chủ đề → Đơn vị nội dung → Yêu cầu cần đạt từng mức. THCS/THPT dùng Biết–Hiểu–Vận dụng; Tiểu học dùng Mức 1–2–3 với mô tả riêng TT27.
+    - Luồng **Chọn mẫu → Chỉnh nhanh & xem trước → Lưu/xuất**; bản đã lưu có thể tạo bản sao không ghi đè nguồn. Chỉnh nâng cao giữ đầy đủ cấu hình cũ. Bản thử chỉ có mẫu minh họa Toán 4/8/10 chưa thẩm định chuyên môn, không gọi AI; thư viện mẫu đủ các môn/khối là hạng mục cần xây và duyệt riêng. Căn cứ đối chiếu, TT89/2026 và giới hạn ghi tại `C:\lophocso\docs\DOI_CHIEU_VAN_BAN.md`.
     - Hỗ trợ bật/tắt 4 dạng thức; điểm riêng từng câu/ý tự luận, mức độ từng ý Đúng/Sai. Phân biệt tổng câu với lệnh hỏi/ý. Không mặc định chấm lũy tiến.
     - Cách gọi rõ cho giáo viên: Đúng/Sai có 4 **nhận định**, tự luận có **phần trả lời**; menu có nhãn **Mức độ nhận thức**, giải thích tại chỗ và phân biệt với đáp án/độ khó. Giữ các khóa dữ liệu cũ.
     - Tính tổng 10 điểm và tỷ lệ theo cấu hình; kiểm tra nội dung bắt buộc, biểu điểm và tỷ lệ mục tiêu nếu có. Tách lưu/xuất nháp với đã kiểm tra cấu hình; vẫn cần giáo viên duyệt chuyên môn.

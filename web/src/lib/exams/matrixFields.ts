@@ -14,6 +14,7 @@ export const matrixFields = {
   guidance: "matrix-guidance-reference",
   trueFalseScoring: "matrix-true-false-scoring",
   targets: "matrix-target-percents",
+  templateReview: "matrix-template-review",
   targetPercent: (level: CognitiveLevel) => `matrix-target-${level}`,
   unitPoints: (type: QuestionType) => `matrix-unit-points-${type}`,
   topicName: (row: number) => `matrix-row-${row}-topic`,

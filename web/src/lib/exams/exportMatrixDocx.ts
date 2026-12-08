@@ -283,7 +283,7 @@ export async function buildMatrixDocxBlob(
           align: AlignmentType.LEFT,
           bold: true,
         }),
-        makeCell(`${levelLabels[level].full}\n${row.requirements[level] || "(Chưa nhập yêu cầu cần đạt theo mức độ)"}`, {
+        makeCell(`${levelLabels[level].full}\n${row.requirements[level] || "(Chưa nhập yêu cầu cần đạt theo mức độ)"}${row.competencyCodes ? `\nNăng lực: ${row.competencyCodes}` : ""}`, {
           align: AlignmentType.LEFT,
         }),
         makeCell(details.join("\n"), {
@@ -502,6 +502,7 @@ export async function buildMatrixDocxBlob(
           new Paragraph({
             children: [new TextRun({ text: `Thời điểm: ${ASSESSMENT_PERIOD_LABELS[config.assessmentPeriod]}. Căn cứ áp dụng: ${config.guidanceReference || "(Chưa ghi)"}. Mẫu của sản phẩm chỉ để tham khảo, không phải cấu trúc bắt buộc cho mọi môn/lớp.`, font: FONT_NAME, size: 20 })],
           }),
+          ...(config.starterTemplate ? [new Paragraph({ children: [new TextRun({ text: `Nguồn mẫu/bản sao: ${config.starterTemplate.name}. ${config.starterTemplate.contentReviewed ? "Giáo viên đã xác nhận rà soát nội dung trong phiên làm việc; không phải chứng nhận chuyên môn/pháp lý của phần mềm." : "Chưa xác nhận rà soát nội dung; không dùng trực tiếp nội dung minh họa làm đề chính thức."}`, font: FONT_NAME, size: 20, italics: true })] })] : []),
           ...(summary.byType.true_false_4.count > 0 ? [new Paragraph({ children: [new TextRun({ text: `Cách chấm Đúng/Sai: ${TRUE_FALSE_SCORING_LABELS[config.trueFalseScoring]}.`, font: FONT_NAME, size: 20 })] })] : []),
           ...validation.warnings.map((warning) => new Paragraph({ children: [new TextRun({ text: warning, font: FONT_NAME, size: 20, italics: true })] })),
           ...(meta.draft ? validation.issues.flatMap((issue) => [

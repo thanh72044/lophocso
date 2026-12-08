@@ -1,0 +1,20 @@
+import { ASSESSMENT_PERIOD_LABELS, COGNITIVE_LEVELS, QUESTION_TYPE_LABELS, calculateMatrixSummary, formatScoreVi, getActiveQuestionTypes, getCognitiveLabels, getTopicTypeLevelStats } from "@/lib/exams/matrix";
+import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
+
+export function MatrixPreview({ draft }: { draft: MatrixDraft }) {
+  const { matrix } = draft;
+  const summary = calculateMatrixSummary(matrix);
+  const types = getActiveQuestionTypes(matrix);
+  const labels = getCognitiveLabels(matrix.standard);
+  return (
+    <section aria-labelledby="matrix-preview-title" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div className="border-b border-slate-100 pb-4"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Xem trước · Bản nháp</p><h2 id="matrix-preview-title" className="mt-2 text-lg font-bold text-slate-900">{draft.title || "Ma trận & Bản đặc tả"}</h2><p className="mt-1 text-xs text-slate-500">{[draft.subject, draft.grade, ASSESSMENT_PERIOD_LABELS[matrix.assessmentPeriod], `${draft.durationMinutes} phút`].filter(Boolean).join(" · ")}</p></div>
+      <div className="my-4 grid grid-cols-2 gap-3"><div className="rounded-xl bg-indigo-50 p-3"><p className="text-xs text-indigo-600">Tổng điểm</p><p className="mt-1 text-xl font-bold text-indigo-900">{formatScoreVi(summary.totalPoints)} / 10</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Câu độc lập</p><p className="mt-1 text-xl font-bold text-slate-900">{summary.totalQuestions}</p></div></div>
+      <div className="space-y-2 text-xs">{types.map((type) => <p key={type} className="flex justify-between gap-3"><span className="text-slate-600">{QUESTION_TYPE_LABELS[type].short}</span><span className="shrink-0 font-semibold text-slate-800">{summary.byType[type].count} câu · {formatScoreVi(summary.byType[type].points)}đ</span></p>)}</div>
+      <div className="mt-4 flex flex-wrap gap-2">{COGNITIVE_LEVELS.map((level) => <span key={level} className="rounded-full border border-slate-200 px-2 py-1 text-xs text-slate-600">{labels[level].short}: {summary.byLevel[level].percent}%</span>)}</div>
+      <div className="mt-5 overflow-x-auto"><table className="w-full border-collapse text-left text-xs"><caption className="mb-2 text-left font-semibold text-slate-700">Phân bổ theo nội dung</caption><thead><tr><th className="border border-slate-200 p-2">Chủ đề</th>{COGNITIVE_LEVELS.map((level) => <th key={level} className="border border-slate-200 p-2">{labels[level].short}<span className="block font-normal">điểm</span></th>)}</tr></thead><tbody>{matrix.topics.map((row) => <tr key={row.id}><td className="border border-slate-200 p-2 break-words">{row.topic || "Chưa đặt tên"}</td>{COGNITIVE_LEVELS.map((level) => <td key={level} className="border border-slate-200 p-2">{formatScoreVi(types.reduce((sum, type) => sum + getTopicTypeLevelStats(row, type, matrix).levels[level].points, 0))}</td>)}</tr>)}</tbody></table></div>
+      <p className="mt-3 text-xs leading-5 text-slate-500">{summary.totalItems} đơn vị đánh giá (câu/nhận định/phần trả lời), không đồng nhất với số câu độc lập. Đây là bản xem trước hồ sơ, chưa phải đề có câu hỏi và đáp án.</p>
+      <details className="mt-4 border-t border-slate-100 pt-4 text-xs text-slate-600"><summary className="cursor-pointer font-semibold">Xem bản đặc tả từ nội dung hiện tại</summary><div className="mt-3 space-y-4">{matrix.topics.map((row) => <div key={row.id}><h3 className="font-bold text-slate-800">{row.topic}</h3><p className="mt-1">{row.content || "Chưa có nội dung đánh giá"}</p>{row.competencyCodes && <p className="mt-1">Năng lực: {row.competencyCodes}</p>}{COGNITIVE_LEVELS.filter((level) => types.some((type) => getTopicTypeLevelStats(row, type, matrix).levels[level].count > 0)).map((level) => <p key={level} className="mt-2 whitespace-pre-wrap"><strong>{labels[level].short}: </strong>{row.requirements[level] || "Cần bổ sung yêu cầu cần đạt thực tế."}</p>)}</div>)}</div></details>
+    </section>
+  );
+}

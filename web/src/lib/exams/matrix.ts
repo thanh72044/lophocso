@@ -147,6 +147,7 @@ export interface MatrixTopicRow {
   requirements: Record<CognitiveLevel, string>;
   counts: Record<QuestionType, LevelCounts>;
   questionPlans?: Partial<Record<DetailedQuestionType, MatrixQuestionPlan[]>>;
+  competencyCodes?: string;
 }
 
 export interface ExamMatrixConfig {
@@ -160,6 +161,7 @@ export interface ExamMatrixConfig {
   trueFalseScoring: TrueFalseScoring;
   targetLevelPercents: LevelCounts | null;
   reviewStatus: "draft" | "reviewed";
+  starterTemplate?: { id: string; name: string; contentReviewed: boolean };
 }
 
 export function getActiveQuestionTypes(config: ExamMatrixConfig): QuestionType[] {
@@ -470,6 +472,7 @@ export function normalizeLoadedMatrix(raw: unknown, fallbackStandard: StandardTy
     const item = record(value);
     let row = createTopicRow(text(item.id) || `topic-${index + 1}`, text(item.topic), text(item.requirement));
     row.content = text(item.content);
+    if (typeof item.competencyCodes === "string") row.competencyCodes = item.competencyCodes;
     const requirements = record(item.requirements);
     const counts = record(item.counts);
     for (const level of COGNITIVE_LEVELS) row.requirements[level] = text(requirements[level]);
@@ -509,6 +512,8 @@ export function normalizeLoadedMatrix(raw: unknown, fallbackStandard: StandardTy
       ? { nhan_biet: nonnegative(targets.nhan_biet), thong_hieu: nonnegative(targets.thong_hieu), van_dung: nonnegative(targets.van_dung) } : null,
     reviewStatus: "draft", // Luôn yêu cầu rà soát lại sau khi tải/migrate dữ liệu.
   };
+  const starter = record(obj.starterTemplate);
+  if (text(starter.id)) config.starterTemplate = { id: text(starter.id), name: text(starter.name), contentReviewed: false };
   config.topics = topics.map((row) => {
     for (const type of ["true_false_4", "essay"] as const) row = setQuestionPlans(row, type, getQuestionPlans(row, type, config));
     return row;

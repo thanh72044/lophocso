@@ -26,6 +26,9 @@ import {
 import { validateMatrix, type MatrixValidationIssue } from "@/lib/exams/matrixValidation";
 import { focusMatrixField, matrixFields } from "@/lib/exams/matrixFields";
 import { MatrixSettings } from "./MatrixSettings";
+import { MatrixStart } from "./MatrixStart";
+import { MatrixQuickEditor } from "./MatrixQuickEditor";
+import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
 import { MatrixQuestionDetails } from "./MatrixQuestionDetails";
 import { MatrixSpecification } from "./MatrixSpecification";
 import { MatrixValidationSummary } from "./MatrixValidationSummary";
@@ -51,7 +54,7 @@ import {
 } from "lucide-react";
 
 export interface InitialExamPayload {
-  id: string;
+  id: string | null;
   title: string;
   subject: string;
   grade: string;
@@ -66,6 +69,8 @@ interface MatrixBuilderProps {
   teacherName: string;
   isPro: boolean;
   initialExam: InitialExamPayload | null;
+  initialView?: "start" | "quick" | "advanced";
+  copiedFromTitle?: string;
 }
 
 export function MatrixBuilder({
@@ -74,6 +79,8 @@ export function MatrixBuilder({
   teacherName,
   isPro,
   initialExam,
+  initialView,
+  copiedFromTitle,
 }: MatrixBuilderProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -88,14 +95,18 @@ export function MatrixBuilder({
   const [matrix, setMatrixState] = useState<ExamMatrixConfig>(
     () => initialExam?.matrix ?? createPresetMatrix("cv7991")
   );
+  const [view, setView] = useState<"start" | "quick" | "advanced">(initialView ?? (initialExam ? "quick" : "start"));
 
   function setMatrix(update: SetStateAction<ExamMatrixConfig>) {
-    setMatrixState((prev) => ({ ...(typeof update === "function" ? update(prev) : update), reviewStatus: "draft" }));
+    setMatrixState((prev) => {
+      const next = typeof update === "function" ? update(prev) : update;
+      return { ...next, reviewStatus: "draft", ...(next.starterTemplate ? { starterTemplate: { ...next.starterTemplate, contentReviewed: false } } : {}) };
+    });
     setSuccessMsg(null);
   }
 
   function markMetadataChanged() {
-    setMatrixState((prev) => ({ ...prev, reviewStatus: "draft" }));
+    setMatrixState((prev) => ({ ...prev, reviewStatus: "draft", ...(prev.starterTemplate ? { starterTemplate: { ...prev.starterTemplate, contentReviewed: false } } : {}) }));
     setSuccessMsg(null);
   }
 
@@ -112,6 +123,11 @@ export function MatrixBuilder({
   }, [navigationTarget]);
 
   function handleNavigateIssue(issue: MatrixValidationIssue) {
+    const field = issue.target.fieldId;
+    const quickFields: string[] = [matrixFields.title, matrixFields.subject, matrixFields.grade, matrixFields.duration, matrixFields.period, matrixFields.guidance, matrixFields.trueFalseScoring, matrixFields.templateReview];
+    const existsInQuick = quickFields.includes(field) || /^matrix-row-\d+-(?:topic|content|requirement-\w+)$/.test(field);
+    if (field === matrixFields.templateReview || (view === "quick" && existsInQuick)) setView("quick");
+    else setView("advanced");
     if (issue.target.tab) setActiveTab(issue.target.tab);
     setNavigationTarget({ ...issue.target });
   }
@@ -343,13 +359,25 @@ export function MatrixBuilder({
     }
   }
 
+  function applyDraft(draft: MatrixDraft) {
+    setTitle(draft.title);
+    setSubject(draft.subject);
+    setGrade(draft.grade);
+    setDurationMinutes(draft.durationMinutes);
+    setMatrixState(draft.matrix);
+    setSuccessMsg(null);
+    setErrorMsg(null);
+  }
+
+  if (view === "start") return <MatrixStart onAdvanced={() => setView("advanced")} onStart={(draft) => { applyDraft(draft); setView("quick"); }} />;
+
   return (
     <div className="space-y-5">
       {/* Header hành động */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Dựng Ma trận &amp; Bản Đặc tả Đề thi
+            {view === "quick" ? "Chỉnh bản nháp & xem trước" : "Dựng Ma trận & Bản Đặc tả Đề thi"}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
             Lập ma trận, kiểm tra cấu hình và xuất Word bằng code thuần, không tốn lượt AI.
@@ -379,7 +407,7 @@ export function MatrixBuilder({
             Word bản nháp
           </button>
 
-          <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-50">Xuất Word đã kiểm tra</button>
+          {view === "advanced" && <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-50">Xuất Word đã kiểm tra</button>}
 
           <button
             type="button"
@@ -394,9 +422,16 @@ export function MatrixBuilder({
             )}
             {examId ? "Cập nhật bản nháp" : "Lưu bản nháp"}
           </button>
-          <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button>
+          {view === "advanced" && <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button>}
         </div>
       </div>
+
+      {copiedFromTitle && !examId && <p role="status" className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-800">Đang tạo bản sao từ “{copiedFromTitle}”. Chỉ lưu thành bản mới khi thầy cô bấm Lưu; bản gốc không thay đổi. Hiện sao chép hồ sơ ma trận, không sao chép câu hỏi/đáp án.</p>}
+      <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "quick" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Chỉnh nhanh & xem trước</button>
+        <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "advanced" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Chỉnh nâng cao</button>
+        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto text-xs font-semibold text-indigo-700">Chọn mẫu khác</button>
+      </nav>
 
       {errorMsg && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -412,6 +447,11 @@ export function MatrixBuilder({
         </div>
       )}
 
+      {view === "quick" ? <>
+        <MatrixValidationSummary validation={validation} onNavigate={handleNavigateIssue} />
+        <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
+        <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700"><summary className="cursor-pointer font-semibold">Hoàn thiện & lưu/xuất đã kiểm tra</summary><p className="mt-3 text-xs text-slate-500">Chỉ bật khi các mục kiểm tra cấu hình đã đủ; vẫn cần duyệt chuyên môn và hướng dẫn của đơn vị.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button><button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Xuất Word đã kiểm tra</button></div></details>
+      </> : <>
       {/* Thông tin đề thi & chọn chuẩn */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
@@ -948,6 +988,7 @@ export function MatrixBuilder({
         <MatrixSpecification config={matrix} onChange={setMatrix} issues={validation.issues} />
       )}
       <MatrixQuestionDetails config={matrix} onChange={setMatrix} issues={validation.issues} />
+      </>}
     </div>
   );
 }

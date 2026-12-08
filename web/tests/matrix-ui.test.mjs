@@ -35,7 +35,7 @@ function renderBuilder(initialExam = null) {
   const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
   try {
     return renderToStaticMarkup(React.createElement(routerContext.AppRouterContext.Provider, { value: router },
-      React.createElement(MatrixBuilder, { userId: "test-user", schoolName: "", teacherName: "", isPro: true, initialExam })));
+      React.createElement(MatrixBuilder, { userId: "test-user", schoolName: "", teacherName: "", isPro: true, initialExam, initialView: "advanced" })));
   } finally {
     names.forEach((name, index) => {
       if (before[index] === undefined) delete process.env[name];

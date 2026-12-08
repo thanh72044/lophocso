@@ -14,6 +14,7 @@ import {
   Lock,
   ArrowLeft,
   AlertCircle,
+  Copy,
 } from "lucide-react";
 
 export interface ExamListItem {
@@ -97,7 +98,7 @@ export function ExamsList({ initialExams }: ExamsListProps) {
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
-            Dựng Ma trận &amp; Đề mới
+            Tạo từ mẫu
           </Link>
         </div>
       </div>
@@ -208,14 +209,15 @@ export function ExamsList({ initialExams }: ExamsListProps) {
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Link
                       href={`/exams/matrix?examId=${exam.id}`}
                       className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      Sửa Ma trận
+                      Mở &amp; chỉnh
                     </Link>
+                    <Link href={`/exams/matrix?copyFrom=${encodeURIComponent(exam.id)}`} title="Tạo bản nháp mới từ hồ sơ ma trận; giữ nguyên bản gốc, chưa sao chép câu hỏi/đáp án" className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"><Copy className="h-3.5 w-3.5" />Tạo bản sao</Link>
                     <span
                       title="Sẽ mở ở Bước 1.4 – 1.5"
                       className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-400"

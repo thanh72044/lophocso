@@ -10,6 +10,7 @@ import {
   type ExamMatrixConfig,
 } from "./matrix";
 import { matrixFields } from "./matrixFields";
+import { getPrimaryPeriodIssue, getAssessmentNotes } from "./assessmentRules";
 
 export interface MatrixValidationMeta {
   title: string;
@@ -50,6 +51,11 @@ export function validateMatrix(config: ExamMatrixConfig, meta: MatrixValidationM
   if (!config.assessmentPeriod || config.assessmentPeriod === "other") add("required", "Chưa chọn thời điểm kiểm tra định kỳ; bài ôn tập có thể lưu/xuất nháp.", "Căn cứ và cấu hình → Thời điểm kiểm tra", "Chọn giữa kỳ/cuối kỳ tương ứng nếu đang lập bài kiểm tra định kỳ.", matrixFields.period);
   if (!config.guidanceReference.trim()) add("required", "Chưa ghi căn cứ/hướng dẫn áp dụng theo môn, khối và thời điểm kiểm tra.", "Căn cứ và cấu hình → Căn cứ / Hướng dẫn áp dụng", "Ghi số văn bản, ngày hoặc hướng dẫn áp dụng của đơn vị.", matrixFields.guidance);
   if (summary.byType.true_false_4.count > 0 && config.trueFalseScoring === "unconfirmed") add("required", "Chưa xác nhận cách chấm Đúng/Sai.", "Căn cứ và cấu hình → Cách chấm Đúng/Sai", "Chọn cộng điểm từng nhận định hoặc lũy tiến theo hướng dẫn đang áp dụng.", matrixFields.trueFalseScoring);
+  if (config.standard === "tt27") {
+    const issue = getPrimaryPeriodIssue(meta.grade, meta.subject, config.assessmentPeriod);
+    if (issue) add("primary-scope", issue.message, "Thông tin đề thi → Môn học / Thời điểm", "Đối chiếu Điều 7 TT27 và chương trình khối lớp. Bài ôn tập có thể lưu/xuất nháp.", issue.field === "subject" ? matrixFields.subject : matrixFields.period);
+  }
+  if (config.starterTemplate && !config.starterTemplate.contentReviewed) add("review", "Chưa rà soát nội dung của mẫu tham khảo hoặc bản sao.", "Rà soát trước khi xuất → Xác nhận nội dung", "Đối chiếu phạm vi đã dạy, yêu cầu cần đạt, phân bổ và hướng dẫn của đơn vị rồi xác nhận; không coi nội dung minh họa là mẫu đã thẩm định.", matrixFields.templateReview);
 
   const rowIds = new Set<string>();
   const planIds = new Set<string>();
@@ -110,6 +116,7 @@ export function validateMatrix(config: ExamMatrixConfig, meta: MatrixValidationM
   }
   if (summary.byType.true_false_4.count > 0 && config.trueFalseScoring !== "per_statement") warnings.push("Điểm theo mức của câu Đúng/Sai đang chia đều điểm tối đa cho 4 nhận định để lập ma trận; không phải điểm chấm độc lập khi dùng lũy tiến.");
   if (config.standard === "tt27") warnings.push("TT27: điểm bài kiểm tra theo thang 10, không dùng điểm thập phân; điểm thành phần có thể lẻ. Chưa áp dụng tự làm tròn điểm bài.");
+  warnings.push(...getAssessmentNotes(config.standard, meta.grade, config.assessmentPeriod));
   warnings.push("Đây là kiểm tra cấu hình ma trận, chưa kiểm tra câu hỏi, đáp án hay thời lượng theo từng môn. Giáo viên cần rà soát chuyên môn trước khi sử dụng.");
   const uniqueIssues = [...new Map(issues.map((issue) => [issue.id, issue])).values()];
   return { issues: uniqueIssues, errors: uniqueIssues.map((issue) => issue.message), warnings, canFinalize: uniqueIssues.length === 0 };

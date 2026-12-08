@@ -34,6 +34,9 @@ export function MatrixSpecification({ config, onChange, issues = [] }: {
             <input {...matrixFieldProps(issues, matrixFields.content(index))} value={row.content} onChange={(e) => onChange({ ...config, topics: config.topics.map((item) => item.id === row.id ? { ...item, content: e.target.value } : item) })} placeholder="VD: Phép nhân đa thức; đọc hiểu văn bản..." className={`mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 ${matrixFieldClassName}`} />
             <MatrixFieldError issues={issues} fieldId={matrixFields.content(index)} />
           </label>
+          <label className="block text-xs font-medium text-slate-700">Năng lực / Mã năng lực theo chương trình môn (khi áp dụng)
+            <input value={row.competencyCodes ?? ""} onChange={(e) => onChange({ ...config, topics: config.topics.map((item) => item.id === row.id ? { ...item, competencyCodes: e.target.value } : item) })} placeholder="Ghi đúng tên/mã năng lực của môn đang áp dụng" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900" />
+          </label>
           {row.requirement && <details className="text-xs text-slate-500"><summary className="cursor-pointer">Xem gợi ý tham khảo</summary><p className="mt-2">{row.requirement}</p></details>}
           <div className="grid gap-3 md:grid-cols-3">
             {COGNITIVE_LEVELS.map((level) => {

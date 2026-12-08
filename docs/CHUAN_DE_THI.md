@@ -8,7 +8,7 @@ Tài liệu này dùng làm chuẩn kỹ thuật chung cho module **Ma trận đ
 
 - **Tiểu học:** Thông tư 27/2020/TT-BGDĐT về đánh giá học sinh tiểu học; mức độ câu hỏi và điểm bài kiểm tra định kỳ cần đối chiếu Điều 7.
 - **THCS/THPT:** Thông tư 22/2021/TT-BGDĐT về đánh giá học sinh và Công văn 7991/BGDĐT-GDTrH ngày 17/12/2024 về kiểm tra, đánh giá. Khi áp dụng phải đọc đúng phạm vi nội dung/phụ lục và hướng dẫn hiện hành của địa phương, đơn vị.
-- **Không coi tài liệu kỹ thuật này là văn bản pháp quy.** Chưa lưu bản gốc đã kiểm chứng trong repo; không tuyên bố mọi đề của mọi môn, mọi cấp phải theo một cấu trúc duy nhất hoặc đều phải có đủ 4 dạng câu hỏi.
+- **Không coi tài liệu kỹ thuật này là văn bản pháp quy.** Đã đối chiếu CV7991/phụ lục, Điều 7 TT27/TT22 và bản ký TT89/2026 trong phạm vi module ngày 08/12/2026; xem [nguồn, phạm vi và giới hạn](DOI_CHIEU_VAN_BAN.md). Không lưu PDF gốc trong repo; không tuyên bố mọi đề của mọi môn, mọi cấp phải theo một cấu trúc duy nhất hoặc đều phải có đủ 4 dạng câu hỏi.
 - Font, bố cục Word, mẫu phân bổ điểm và phép phân bổ ma trận trong phần mềm là lựa chọn kỹ thuật sản phẩm, trừ khi có căn cứ áp dụng cụ thể.
 - Giáo viên chọn môn, khối, thời điểm kiểm tra, ghi căn cứ và rà soát chuyên môn. Các trường này là điều kiện kiểm tra cấu hình của sản phẩm, không phải khẳng định về một biểu mẫu bắt buộc trong văn bản.
 
@@ -21,7 +21,7 @@ Tài liệu này dùng làm chuẩn kỹ thuật chung cho module **Ma trận đ
 | **Phần I.3** | `short_answer` (Trả lời ngắn) | ~2,0 điểm (thường 4 câu × 0,5đ) | Học sinh tự điền đáp án ngắn/con số. Trộn thứ tự câu. Khi chấm online nên `.trim().toLowerCase()` và chuẩn hóa dấu `.` / `,` thập phân. |
 | **Phần II** | `essay` (Tự luận) | ~3,0 điểm | Trộn thứ tự câu (nếu có nhiều câu) hoặc giữ nguyên. Chấm theo rubric hướng dẫn. |
 
-**Bảng trên là ví dụ phân bổ 3–2–2–3 của sản phẩm, không phải cấu trúc bắt buộc cho mọi môn/lớp.** Nhãn Phần I.1/I.2/I.3/II chỉ là cách đặt tên ví dụ, có thể thay khi xây bộ xuất đề.
+**Phân bổ 3–2–2–3 và mức độ 40–30–30 có trong phụ lục tham khảo CV7991; sản phẩm dùng làm cấu trúc khởi đầu, không áp bắt buộc cho mọi môn/lớp.** Chú thích phụ lục nêu khoảng điểm/tỷ lệ, và môn không dùng trả lời ngắn chuyển toàn bộ điểm phần này sang Đúng/Sai. Đoạn hướng dẫn xây dựng hồ sơ theo phụ lục nêu cấp THPT; THCS phải đối chiếu hướng dẫn hiện hành tại đơn vị. Nhãn Phần I.1/I.2/I.3/II là cách đặt tên của sản phẩm.
 
 ### 1.2. Mức độ và mẫu theo cấp học
 
@@ -60,7 +60,17 @@ Lưu trong `exams.matrix_json`, không cần thay bảng database:
 - Đề mới không tự điền tên đề, môn, khối hoặc thời điểm; cách chấm chưa xác nhận có giá trị chọn rỗng trên giao diện. Ô chưa nhập/chưa chọn dùng gợi ý màu mờ, giá trị đã nhập/chọn dùng chữ bình thường; gợi ý không được ghi thành dữ liệu. Yêu cầu cần đạt có mô tả mức độ trong placeholder, mô tả cũ chỉ mở xem khi cần. Không xóa hoặc thay lựa chọn trong đề đã lưu.
 - Metadata điều hướng (`issues`, đích giao diện) chỉ được tính từ cấu hình hiện tại, **không lưu vào `matrix_json`**. Word nháp có vị trí và hướng dẫn sửa bằng chữ; file Word không điều khiển form web.
 
-### 1.5. Thuật ngữ giao diện dành cho giáo viên
+### 1.5. Luồng tạo nhanh từ mẫu và dùng lại hồ sơ
+
+- `/exams/matrix` mới mặc định mở thư viện minh họa theo ba cấp, không đẩy thẳng vào form chi tiết. Chọn mẫu mới điền dữ liệu; chế độ tự cấu hình vẫn giữ các trường trống như trước.
+- Hiện có ba mẫu minh họa Toán 4/8/10 (nội dung và yêu cầu cần đạt để sửa), **chưa là thư viện chuyên môn đủ mọi môn/khối hoặc đã thẩm định**. Tạo cấu trúc theo phạm vi tự nhập chỉ phân bổ câu/điểm và để trống yêu cầu cần đạt, không tự bịa nội dung, không gọi AI.
+- Chỉnh nhanh có thông tin cơ bản, từng chủ đề thu gọn, nội dung/yêu cầu cần đạt có sẵn, năng lực khi áp dụng, xem trước điểm/câu/ma trận/đặc tả và lưu/xuất nháp. Cấu hình sâu chuyển sang **Chỉnh nâng cao**; không xóa/bỏ logic kiểm tra cũ.
+- `starterTemplate?: { id, name, contentReviewed }` lưu nguồn mẫu/bản sao và xác nhận rà soát. Không tự xác nhận; thay đổi thông tin/nội dung/cấu hình hoặc tải lại yêu cầu xác nhận lại trước lưu/xuất đã kiểm tra. Đây là xác nhận của giáo viên, không phải chứng nhận của Bộ/phần mềm. `competencyCodes?: string` ở dòng nội dung lưu tên/mã năng lực theo chương trình môn khi áp dụng, có trên Word.
+- `/exams/matrix?copyFrom=<id>` đọc hồ sơ bằng session/RLS + `user_id`; không ghi DB khi mở. Bản sao có ID rỗng, lưu bằng `insert` thành hồ sơ mới; không ghi đè nguồn hoặc sao chép `exam_questions`. ID không đúng/không thuộc tài khoản/đã xóa trả 404 thay vì mở mẫu trắng gây nhầm lẫn.
+- TT27 bổ sung kiểm tra phạm vi môn theo khối và bài giữa kỳ chỉ Toán/Tiếng Việt lớp 4–5; ôn tập/khác vẫn lưu/xuất nháp. Nhắc TT22 về thời lượng và TT89/2026 về đề chung lớp 5/9/12 đúng thời điểm, kiểm tra máy tính và kế hoạch giáo dục cá nhân; không coi các quy trình ngoài module đã được triển khai.
+- Nguồn và nội dung đối chiếu chi tiết tại `C:\lophocso\docs\DOI_CHIEU_VAN_BAN.md`.
+
+### 1.6. Thuật ngữ giao diện dành cho giáo viên
 
 - Đúng/Sai: **Nhận định a, b, c, d**; không dùng một nhãn chung “Ý a” hoặc chỉ dùng “Mệnh đề” dễ thiên về môn Toán. Học sinh đánh giá mỗi nhận định là đúng hoặc sai; một nhận định có đáp án Sai vẫn được tính điểm khi học sinh chọn Sai đúng theo đáp án.
 - Tự luận: **Phần trả lời**, **Ký hiệu phần trả lời**, **Điểm phần trả lời**; tương ứng các yêu cầu nhỏ và biểu điểm trong câu, không phải phần nhập đáp án của học sinh.

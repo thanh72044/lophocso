@@ -13,6 +13,9 @@ export const STANDARD_SUBJECTS: readonly string[] = [
   "Tin học",
   "Công nghệ",
   "Tiếng Việt (Tiểu học)",
+  "Khoa học (Tiểu học)",
+  "Tin học và Công nghệ (Tiểu học)",
+  "Ngoại ngữ 1",
   "Tự nhiên và Xã hội (Tiểu học)",
   "Đạo đức (Tiểu học)",
 ] as const;

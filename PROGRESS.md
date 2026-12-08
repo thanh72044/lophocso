@@ -3,7 +3,7 @@
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
 **Cập nhật lần cuối:** 2026-12-08
-**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.4: Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`)
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Đã viết bản thử luồng tạo Ma trận từ mẫu (Bước 1.3), còn rà soát cuối; Bước 1.4 Ngân hàng Câu hỏi & Trợ lý AI chưa triển khai.
 
 ---
 
@@ -36,10 +36,23 @@
 
 ---
 
+## 📌 Kết quả lưu lại trước khi tạm dừng (08/12/2026)
+
+- **Đã triển khai code bản thử:** `/exams/matrix` mới mở màn **Chọn mẫu → Chỉnh nhanh & xem trước → Lưu/xuất** thay vì đưa ngay vào bảng cấu hình. Có 3 mẫu minh họa Toán lớp 4, 8, 10, lọc theo Tiểu học/THCS/THPT; điền sẵn thông tin, nội dung, yêu cầu cần đạt và cấu trúc câu/điểm để sửa. Giữ **Chỉnh nâng cao** với bộ dựng đầy đủ. Tạo cấu trúc từ phạm vi tự nhập chỉ phân bổ câu/điểm bằng code, không sinh yêu cầu cần đạt hoặc câu hỏi bằng AI.
+- **Dùng lại và bảo toàn dữ liệu:** Danh sách đề có **Tạo bản sao**; route `copyFrom` kiểm tra ID, session/RLS và `user_id`, không ghi DB khi mở. Bản sao có ID rỗng để lưu thành hồ sơ mới, không ghi đè bản gốc, chưa sao chép `exam_questions`. Lưu thêm nguồn mẫu/xác nhận rà soát và tên/mã năng lực khi áp dụng trong JSON, không migration SQL. Mẫu/bản sao cần giáo viên rà soát trước khi lưu/xuất đã kiểm tra; tải lại hoặc sửa nội dung/cấu hình yêu cầu xác nhận lại. Word vẫn hỗ trợ bản nháp, watermark Free, khung ký duyệt và có nguồn mẫu/mã năng lực.
+- **Đối chiếu văn bản trong phạm vi module:** Đã đọc CV7991/phụ lục, Điều 7 TT27/TT22 và các phần liên quan của bản ký TT89/2026; ghi nguồn, phạm vi và giới hạn tại `C:\lophocso\docs\DOI_CHIEU_VAN_BAN.md`, đồng bộ `C:\lophocso\docs\CHUAN_DE_THI.md` và `C:\lophocso\PLAN.md`. Sửa nhận định cũ: 3–2–2–3 và 40–30–30 **có trong phụ lục tham khảo CV7991**, không áp bắt buộc mọi môn/lớp; đoạn hướng dẫn xây hồ sơ theo phụ lục nêu cấp THPT. Tiểu học thêm kiểm tra phạm vi môn theo khối/thời điểm, giữa kỳ chỉ Toán/Tiếng Việt lớp 4–5; giữ Mức 1–2–3, không tự làm tròn điểm bài. Có lưu ý TT22 về thời lượng và TT89/2026 về đề chung cuối kỳ ở một số môn lớp 5/9/12, kiểm tra máy tính và đánh giá theo kế hoạch giáo dục cá nhân; không coi các quy trình ngoài module đã được triển khai.
+- **Kết quả kiểm thử đã thực hiện trước khi bị gián đoạn:** `npm test` đạt **51/51** (11 test mới cho mẫu, bản sao, quy tắc Tiểu học, JSON, component và Word); lint, TypeScript đạt. Production build cũng đã đạt ở lượt kiểm tra trước. **Sau các chỉnh sửa cuối về cách chấm Đúng/Sai trong chỉnh nhanh, điều hướng cảnh báo, nút hành động/đổi mẫu và thông tin nguồn trên Word, chưa chạy lại trọn bộ test/lint/TypeScript/build**, nên không kết luận toàn bộ trạng thái cuối đã được xác minh.
+- **Kiểm tra trình duyệt còn dở:** Đã dựng fixture React từ component thật trong thư mục tạm và mở Chrome headless bằng profile riêng; chưa hoàn tất thao tác/kiểm tra responsive cho luồng mới. Chưa thử lưu/mở/bản sao trên Supabase bằng tài khoản thật, chưa duyệt bản in Word và chưa xác minh deploy. Thông báo lỗi hệ thống ở cuối lượt trước không phải kết quả kiểm thử ứng dụng; công việc bị ngắt trước khi tổng kết.
+- **Giới hạn cần nói rõ:** Đây là bản thử trải nghiệm, **chưa hoàn thành yêu cầu thư viện chuyên môn đúng/đủ mọi môn, khối và thời điểm**. Ba mẫu Toán chưa được giáo viên bộ môn thẩm định, không phải mẫu được Bộ phê duyệt; chưa có sinh câu hỏi/đáp án, ngân hàng câu hỏi, trộn đề hay thi online. Không thêm thư viện, gọi AI, đổi quota hoặc thuật toán chấm.
+- **Trạng thái Git khi lưu ghi chú này:** Working tree sạch trước lần sửa tài liệu hiện tại; `HEAD` và `origin/main` tại máy cùng ở **`c6a6734e1ce685fd69450e0aadf0a06e1e391423`** — **“thay đổi cách thức  sử dụng của ma trận”**, đã chứa phần code và tài liệu bản thử. Không còn đúng khi nói các thay đổi bản thử vẫn chưa commit. Chưa xác minh deploy commit này; lượt hiện tại chỉ cập nhật `C:\lophocso\PROGRESS.md`, không sửa code, chạy lại kiểm thử hay tạo commit.
+
+---
+
 ## ⏳ Việc cần làm tiếp theo (Giai đoạn 1 — MVP)
+- [ ] **Hoàn tất rà soát bản thử tạo từ mẫu:** Đọc lại diff/trạng thái cuối ở `c6a6734`, chạy lại test/lint/TypeScript/build; kiểm tra tương tác chọn mẫu, chỉnh nhanh/nâng cao, cảnh báo, đổi mẫu không ghi đè hồ sơ, xác nhận cách chấm và xuất Word. Kiểm tra responsive ở 390px/1280px, lưu/mở/bản sao bằng tài khoản thật; chưa đánh dấu hoàn tất trước khi có kết quả.
 - [ ] **Bước 1.4:** Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`, đổi số câu tương tự).
 - [ ] **Bước 1.5:** Máy Trộn Đề & Xuất File Word chuẩn (`/api/exams/[id]/export`).
-- [ ] Đối chiếu văn bản gốc/phụ lục và hướng dẫn hiện hành tại đơn vị; bổ sung thư viện mẫu chuyên môn theo môn–khối–thời điểm đã được giáo viên thẩm định, kiểm thử lưu/mở trên Supabase bằng tài khoản thật và duyệt bản in bằng Word.
+- [ ] Tiếp tục đối chiếu chương trình môn học/sửa đổi hiện hành và hướng dẫn tại đơn vị; bổ sung thư viện mẫu chuyên môn theo môn–khối–thời điểm đã được giáo viên thẩm định, kiểm thử lưu/mở trên Supabase bằng tài khoản thật và duyệt bản in bằng Word. Nguồn văn bản đã đối chiếu trong phạm vi bản thử nằm tại `C:\lophocso\docs\DOI_CHIEU_VAN_BAN.md`.
 
 ---
 
@@ -49,9 +62,9 @@
 - Khi cần bật đăng nhập Google 1 chạm, cần thêm Google Client ID & Secret trong Supabase (`Authentication -> Providers -> Google`); hiện tại đăng nhập Email/Mật khẩu + Quên/Đổi mật khẩu đang hoạt động bình thường.
 - Nếu cần nâng một tài khoản thành Admin (`role = 'admin'`), chạy câu lệnh `alter table public.profiles add column if not exists role ...` và `update public.profiles set role = 'admin', plan = 'pro', ai_credits = 9999 where email = '...'` trong Supabase SQL Editor.
 - Khi làm Bước 1.4–1.5 (`exam_questions`), cần hỗ trợ đủ 4 dạng: `multiple_choice`, `true_false_4`, `short_answer`, `essay` theo chuẩn `docs/CHUAN_DE_THI.md`.
-- Kiểm tra cấu hình không phải chứng nhận chuyên môn/pháp lý. Chưa xác minh toàn văn gốc trực tuyến trong lượt rà soát; các cấu trúc 3–2–2–3, tỷ lệ 40–30–30 là mẫu của sản phẩm, không mặc định cho mọi môn/lớp. Chưa tự kiểm tra thời lượng riêng từng môn, môn/thời điểm kiểm tra được áp dụng ở từng khối Tiểu học, nội dung/đáp án thực tế.
+- Kiểm tra cấu hình không phải chứng nhận chuyên môn/pháp lý. Đợt 08/12 đã đối chiếu các phần văn bản phục vụ luồng mẫu và sửa ghi chú về nguồn tỷ lệ 3–2–2–3/40–30–30; không mặc định cho mọi môn/lớp. Đã có kiểm tra phạm vi môn/thời điểm Tiểu học; chưa tự kiểm tra thời lượng riêng từng môn, chưa thẩm định nội dung/yêu cầu cần đạt của mẫu hoặc kiểm tra câu hỏi/đáp án thực tế. Xem phạm vi, nguồn và giới hạn tại `C:\lophocso\docs\DOI_CHIEU_VAN_BAN.md`.
 - Điểm mức độ Đúng/Sai lũy tiến hiện chia đều điểm tối đa cho 4 ý **chỉ để phân bổ ma trận**, không phải biểu điểm độc lập; luôn cảnh báo trên giao diện/Word. Hàm `web/src/lib/exams/scoring.ts` đã có nhưng chưa nối vào thi online. TT27 chưa áp dụng quy tắc tự làm tròn điểm bài.
 - JSON cũ giữ nguyên tổng điểm/số câu/mô tả; cần bổ sung đơn vị nội dung, yêu cầu từng mức, căn cứ/thời điểm/cách chấm trước khi xuất bản đã kiểm tra. Tải lại hoặc sửa cấu hình sẽ yêu cầu rà soát lại; bản nháp vẫn lưu/xuất được.
 - Bản rà soát ma trận ở commit `b364cb2` đã được chủ dự án thông báo deploy; kiểm tra URL production thấy `/login` trả 200 và `/exams/matrix` chuyển 307 về đăng nhập khi chưa xác thực, chưa xác nhận lưu bằng tài khoản thật. Đợt chỉ dẫn cảnh báo đã commit `c556a03` (**Bổ sung điều hướng và hướng dẫn sửa cảnh báo bản nháp**); sau đó kiểm tra nhánh `main` trên origin có commit này và chủ dự án xác nhận đã thấy giao diện mới. Phần thuật ngữ đã commit `24fe21c`, phần tinh gọn giao diện đã commit `6efd454`; chưa xác minh deploy hai commit này.
-- **Đối chiếu Git (08/12/2026):** Trước khi cập nhật tài liệu này, working tree sạch, không có tệp sửa đổi/staged/untracked chưa commit. `HEAD`, `origin/main` và nhánh `main` kiểm tra trực tiếp trên GitHub đều ở `6efd454f4eab26f72133b9b493dbc684c78bd90f`: toàn bộ mã nguồn hiện có đã commit và push. Các ghi chú “chưa commit/push” của hai phần trên đã cũ và đã được sửa; không thay đổi mã nguồn hoặc chạy lại bộ kiểm thử trong lượt đối chiếu này.
+- **Lịch sử đối chiếu Git (đầu buổi 08/12/2026):** Khi đó working tree sạch, `HEAD`, `origin/main` và nhánh `main` kiểm tra trực tiếp trên GitHub đều ở `6efd454f4eab26f72133b9b493dbc684c78bd90f`; ghi chú “chưa commit/push” của phần thuật ngữ/tinh gọn giao diện đã cũ và đã được sửa. Đây là trạng thái lịch sử; trạng thái mới hơn của bản thử tạo từ mẫu ở `c6a6734` được ghi trong mục tạm dừng phía trên.
 

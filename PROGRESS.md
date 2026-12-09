@@ -3,7 +3,7 @@
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
 **Cập nhật lần cuối:** 2026-12-09
-**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.3 đã chuyển sang khung dựng sẵn, điền nội dung trực tiếp và sửa biểu mẫu riêng; còn thử tài khoản thật/duyệt Word/deploy. Bước 1.4 Ngân hàng Câu hỏi & Trợ lý AI chưa triển khai.
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.3 đã chuyển sang khung dựng sẵn, điền nội dung trực tiếp và sửa biểu mẫu riêng. **Ưu tiên kế tiếp: làm mới màu sắc và bố cục giao diện theo yêu cầu chủ dự án; chưa bắt đầu sửa code giao diện.** Chủ dự án chưa kiểm tra lại chức năng. Còn thử tài khoản thật/duyệt Word/xác minh deploy; Bước 1.4 Ngân hàng Câu hỏi & Trợ lý AI chưa triển khai.
 
 ---
 
@@ -36,6 +36,17 @@
 
 ---
 
+## 📌 Bàn giao cho chat mới — yêu cầu làm mới giao diện (09/12/2026)
+
+- **Yêu cầu nguyên văn của chủ dự án:** “tôi chưa kiểm tra lại chức năng nhưng tôi thấy giao diện và màu sắc như đại trà hầu hết đều dùng, hãy lên tiktok hay web xem và phối màu sắc cũng như sắp xếp lại giao diện cho ok hơn đi nhen”. Chủ dự án muốn giao diện có bản sắc, đẹp và dễ dùng hơn, **không chỉ đổi màu nút hoặc tiếp tục kiểu dashboard tím/xám với nhiều thẻ bo tròn giống các web khác**.
+- **Trạng thái thực tế khi dừng:** Mới đọc mã và tham khảo nguồn công khai; **chưa chỉnh CSS/component, chưa có giao diện mới để bàn giao, chưa chạy kiểm thử cho đợt thiết kế này**. Nhiều phản hồi chat bị ngắt với thông báo `Upstream HTTP/2 stream failed` / `Upstream request failed`; đây không phải kết quả kiểm thử hay bằng chứng lỗi website. Chủ dự án yêu cầu chỉ cập nhật tiến độ để mở chat mới, không tiếp tục triển khai trong lượt bàn giao này.
+- **Nguồn đã tham khảo:** `https://www.notion.com/product` và `https://www.craft.do` truy cập được nội dung công khai và một số CSS, dùng tham khảo phân cấp nội dung/typography/cách đặt tài liệu làm trọng tâm; không sao chép thương hiệu hay khẳng định đã xem editor riêng tư. `https://www.tiktok.com/tag/dashboarddesign` chỉ trả trang vỏ “TikTok - Make Your Day”, **chưa xem được video cụ thể**, không lấy đó làm căn cứ xu hướng.
+- **Hướng thiết kế AI đã đề xuất, chưa triển khai/chưa được chủ dự án duyệt bản thiết kế:** “Bàn soạn giáo viên” — xanh bảng phấn trầm + nền giấy ngà + điểm nhấn vàng đất, tiết chế màu tím/gradient và thẻ bo tròn. Sắp xếp lại màn chọn khung, thanh công cụ theo vai trò rõ ràng, vùng tài liệu trắng rộng hơn; cân nhắc mục lục/tóm tắt gọn bên cạnh trên desktop, thu gọn hợp lý trên điện thoại. Đây là hướng khởi đầu, không phải bảng màu/bố cục đã chốt nghiệm thu.
+- **Giữ nguyên yêu cầu sản phẩm đã chốt:** Form dựng sẵn theo phạm vi văn bản hướng dẫn, giáo viên chủ yếu điền nội dung; sửa biểu mẫu là thao tác riêng và dùng lại được. Không biến việc làm đẹp thành thêm bước cấu hình hoặc bắt nhập nhiều hơn. Không thay logic tính điểm, validation, lưu/bản sao, quota/AI hay dữ liệu cũ; màu trang trí của web không tự đưa vào file Word. Không gọi mẫu là chuẩn bắt buộc duy nhất cho mọi trường hợp CV7991/TT27.
+- **Phạm vi dự kiến để chat mới tiếp tục:** Ưu tiên luồng Ma trận (`C:\lophocso\web\src\components\exams\MatrixStart.tsx`, `MatrixBuilder.tsx`, `MatrixQuickEditor.tsx`, `MatrixDocumentTable.tsx`, `DocumentFormSettings.tsx` trong cùng thư mục); rà soát tính đồng bộ của `C:\lophocso\web\src\components\layout\AppHeader.tsx`, `C:\lophocso\web\src\app\globals.css`, trang danh sách đề và route Ma trận. Tránh đổi lan man các module không liên quan. Khi sửa cần đọc hướng dẫn Next.js cài tại `C:\lophocso\web\node_modules\next\dist\docs\`.
+- **Tiêu chí kiểm tra sau triển khai:** Tương phản và focus bàn phím rõ, tiếng Việt dễ đọc, phân cấp hành động Lưu/Xuất/Sửa mẫu rõ; kiểm tra desktop/điện thoại (ít nhất 1280px/390px), bảng chỉ cuộn trong vùng chứa, không tràn toàn trang. Chạy `npm test`, `npm run lint`, `npm run build`, rồi `npx tsc --noEmit --incremental false` (không chạy TypeScript song song build đang sinh type). Kiểm tra tương tác React thật nếu có thể, ghi rõ fixture giả lập khác với tài khoản Supabase thật.
+- **Git đã kiểm tra lúc bàn giao:** Working tree sạch trước lần sửa `PROGRESS.md` này; `HEAD` và ref `origin/main` tại máy đều ở **`a30e2b81a75f9f88db338a8f5bd21e7cdefca0e0`** — **“cập nhật lại trang ma trận xử lý như topCV”**. Code khung dựng sẵn của lượt trước đã nằm trong commit này; ghi chú “chưa commit/push” ở phần lịch sử bên dưới không còn mô tả trạng thái hiện tại. Chưa fetch/kiểm tra GitHub trực tiếp hay xác minh Vercel deploy commit này. Lượt bàn giao chỉ sửa tài liệu, không tự commit/push.
+
 ## 📌 Khung dựng sẵn và điền nội dung trực tiếp (09/12/2026)
 
 - **Yêu cầu đã chốt:** Không bắt giáo viên thiết kế form mỗi lần. Mở mẫu với tiêu đề, bảng Ma trận/Bản đặc tả, khung ký sẵn; chủ yếu nhập nội dung như trình tạo CV. Chỉ sửa cách trình bày khi cần rồi dùng lại. Khung THCS/THPT tham khảo phụ lục CV7991, khung Tiểu học dùng ba mức TT27 với bố cục sản phẩm; không tuyên bố một mẫu Bộ bắt buộc cho mọi trường hợp.
@@ -60,6 +71,7 @@
 ---
 
 ## ⏳ Việc cần làm tiếp theo (Giai đoạn 1 — MVP)
+- [ ] **Ưu tiên mới — Thiết kế lại giao diện Ma trận:** Tiếp tục yêu cầu ở mục bàn giao phía trên: tham khảo thiết kế công khai, phối màu có bản sắc và sắp xếp lại màn chọn khung/bàn soạn cho đẹp, rõ và ít thao tác; chưa có code giao diện mới. Không nhầm kết quả 64/64 test của luồng khung dựng sẵn với kiểm thử một bản thiết kế mới.
 - [ ] **Duyệt luồng khung dựng sẵn:** Cho chủ dự án thử giao diện sau deploy; kiểm tra lưu/mở/bản sao trên Supabase bằng tài khoản thật và duyệt A4 dọc/ngang bằng Word. Kiểm thử tự động và responsive bằng fixture đã có; chưa thay thế được kiểm tra dữ liệu thật/chuyên môn. Không coi toàn bộ Bước 1.3 đã nghiệm thu trước khi các phần này đạt.
 - [ ] **Bước 1.4:** Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`, đổi số câu tương tự).
 - [ ] **Bước 1.5:** Máy Trộn Đề & Xuất File Word chuẩn (`/api/exams/[id]/export`).

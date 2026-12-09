@@ -1,9 +1,10 @@
 import {
   ASSESSMENT_PERIOD_LABELS, COGNITIVE_LEVELS, QUESTION_TYPES,
   createPresetMatrix, createTopicRow, getQuestionPlans, setQuestionPlans,
-  type AssessmentPeriod, type ExamMatrixConfig,
+  type AssessmentPeriod, type ExamMatrixConfig, type StandardType,
 } from "./matrix";
 import { getGradeNumber, getStandardForGrade } from "./assessmentRules";
+import { createDocumentProfile } from "./documentProfile";
 
 export interface MatrixDraft {
   title: string;
@@ -92,6 +93,15 @@ export function getDefaultGuidance(grade: string): string {
     : "Thông tư 22/2021/TT-BGDĐT (Điều 7), sửa đổi, bổ sung bởi Thông tư 89/2026/TT-BGDĐT; tham khảo Công văn 7991/BGDĐT-GDTrH ngày 17/12/2024, đối chiếu hướng dẫn của Sở/đơn vị. Điều chỉnh theo Chương trình GDPT và kế hoạch giáo dục đang áp dụng.";
 }
 
+/** Khung có sẵn, để trống nội dung chuyên môn cho mọi môn; phân bổ chỉ là gợi ý. */
+export function createFormDraft(standard: StandardType): MatrixDraft {
+  const matrix = createPresetMatrix(standard);
+  matrix.topics = matrix.topics.map((row) => ({ ...row, topic: "", content: "", requirement: "" }));
+  matrix.guidanceReference = getDefaultGuidance(standard === "tt27" ? "Lớp 1" : "Lớp 6");
+  matrix.documentProfile = createDocumentProfile(standard);
+  return { title: "Đề kiểm tra", subject: "", grade: "", durationMinutes: 45, matrix };
+}
+
 export function createTemplateDraft(id: string): MatrixDraft {
   const template = MATRIX_TEMPLATES.find((item) => item.id === id);
   if (!template) throw new Error("Không tìm thấy mẫu tham khảo.");
@@ -103,6 +113,7 @@ export function createTemplateDraft(id: string): MatrixDraft {
     } };
   });
   matrix.assessmentPeriod = "endterm_1";
+  matrix.documentProfile = createDocumentProfile(matrix.standard);
   matrix.guidanceReference = getDefaultGuidance(template.grade);
   matrix.starterTemplate = { id: template.id, name: template.name, contentReviewed: false };
   return { title: `Kiểm tra ${ASSESSMENT_PERIOD_LABELS.endterm_1.toLocaleLowerCase("vi-VN")} — ${template.subject} ${template.grade}`,

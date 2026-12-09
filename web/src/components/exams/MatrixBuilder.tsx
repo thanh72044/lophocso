@@ -28,6 +28,8 @@ import { focusMatrixField, matrixFields } from "@/lib/exams/matrixFields";
 import { MatrixSettings } from "./MatrixSettings";
 import { MatrixStart } from "./MatrixStart";
 import { MatrixQuickEditor } from "./MatrixQuickEditor";
+import { DocumentFormSettings } from "./DocumentFormSettings";
+import { createDocumentProfile, loadDefaultDocumentProfile, normalizeDocumentProfile, saveDefaultDocumentProfile, type DocumentProfile } from "@/lib/exams/documentProfile";
 import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
 import { MatrixQuestionDetails } from "./MatrixQuestionDetails";
 import { MatrixSpecification } from "./MatrixSpecification";
@@ -96,6 +98,7 @@ export function MatrixBuilder({
     () => initialExam?.matrix ?? createPresetMatrix("cv7991")
   );
   const [view, setView] = useState<"start" | "quick" | "advanced">(initialView ?? (initialExam ? "quick" : "start"));
+  const [editingForm, setEditingForm] = useState(false);
 
   function setMatrix(update: SetStateAction<ExamMatrixConfig>) {
     setMatrixState((prev) => {
@@ -125,7 +128,9 @@ export function MatrixBuilder({
   function handleNavigateIssue(issue: MatrixValidationIssue) {
     const field = issue.target.fieldId;
     const quickFields: string[] = [matrixFields.title, matrixFields.subject, matrixFields.grade, matrixFields.duration, matrixFields.period, matrixFields.guidance, matrixFields.trueFalseScoring, matrixFields.templateReview];
-    const existsInQuick = quickFields.includes(field) || /^matrix-row-\d+-(?:topic|content|requirement-\w+)$/.test(field);
+    const profile = normalizeDocumentProfile(matrix.documentProfile, matrix.standard);
+    const hiddenInQuick = (field === matrixFields.guidance && !profile.sections.guidance) || (field.includes("-requirement-") && !profile.sections.specification);
+    const existsInQuick = !hiddenInQuick && (quickFields.includes(field) || /^matrix-row-\d+-(?:topic|content|requirement-\w+)$/.test(field) || field === matrixFields.table || field === matrixFields.addTopic || /-count$/.test(field));
     if (field === matrixFields.templateReview || (view === "quick" && existsInQuick)) setView("quick");
     else setView("advanced");
     if (issue.target.tab) setActiveTab(issue.target.tab);
@@ -175,7 +180,7 @@ export function MatrixBuilder({
 
   function handleApplyPreset() {
     if (!window.confirm("Thay toàn bộ ma trận hiện tại bằng mẫu tham khảo?")) return;
-    setMatrix(createPresetMatrix(matrix.standard));
+    setMatrix({ ...createPresetMatrix(matrix.standard), documentProfile: matrix.documentProfile });
     setSuccessMsg(
       "Đã nạp mẫu tham khảo 10 điểm. Đây không phải tỷ lệ bắt buộc cho mọi môn/lớp."
     );
@@ -369,7 +374,36 @@ export function MatrixBuilder({
     setErrorMsg(null);
   }
 
-  if (view === "start") return <MatrixStart onAdvanced={() => setView("advanced")} onStart={(draft) => { applyDraft(draft); setView("quick"); }} />;
+  function changeDocumentProfile(profile: DocumentProfile) {
+    // Chỉ chỉnh bố cục: không hủy xác nhận nội dung chuyên môn hay sửa phân bổ.
+    setMatrixState((previous) => ({ ...previous, documentProfile: profile }));
+    setSuccessMsg(null);
+    setErrorMsg(null);
+  }
+
+  function saveDefaultForm() {
+    try {
+      saveDefaultDocumentProfile(window.localStorage, userId, matrix.standard, normalizeDocumentProfile(matrix.documentProfile, matrix.standard));
+      setSuccessMsg("Đã lưu biểu mẫu mặc định cho tài khoản này trên trình duyệt hiện tại. Lưu hồ sơ để giữ biểu mẫu cùng nội dung trên Supabase.");
+      setErrorMsg(null);
+    } catch { setErrorMsg("Trình duyệt không cho lưu mẫu mặc định. Biểu mẫu vẫn có thể lưu cùng hồ sơ bằng nút Lưu bản nháp."); }
+  }
+
+  function loadDefaultForm() {
+    let profile: DocumentProfile | null = null;
+    try { profile = loadDefaultDocumentProfile(window.localStorage, userId, matrix.standard); } catch { /* Trình duyệt có thể chặn localStorage. */ }
+    if (!profile) { setErrorMsg("Chưa có mẫu mặc định cho cấp học này trên trình duyệt hiện tại."); return; }
+    changeDocumentProfile(profile);
+    setSuccessMsg("Đã áp dụng biểu mẫu đã lưu; nội dung và phân bổ không thay đổi.");
+  }
+
+  if (view === "start") return <MatrixStart onAdvanced={() => setView("advanced")} onStart={(draft) => {
+    let profile: DocumentProfile | null = null;
+    try { profile = loadDefaultDocumentProfile(window.localStorage, userId, draft.matrix.standard); } catch { /* Dùng khung gốc khi bộ nhớ trình duyệt bị chặn. */ }
+    applyDraft(profile ? { ...draft, matrix: { ...draft.matrix, documentProfile: profile } } : draft);
+    setEditingForm(false);
+    setView("quick");
+  }} />;
 
   return (
     <div className="space-y-5">
@@ -377,7 +411,7 @@ export function MatrixBuilder({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {view === "quick" ? "Chỉnh bản nháp & xem trước" : "Dựng Ma trận & Bản Đặc tả Đề thi"}
+            {view === "quick" ? "Điền Ma trận & Bản đặc tả" : "Dựng Ma trận & Bản Đặc tả Đề thi"}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
             Lập ma trận, kiểm tra cấu hình và xuất Word bằng code thuần, không tốn lượt AI.
@@ -428,10 +462,12 @@ export function MatrixBuilder({
 
       {copiedFromTitle && !examId && <p role="status" className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-800">Đang tạo bản sao từ “{copiedFromTitle}”. Chỉ lưu thành bản mới khi thầy cô bấm Lưu; bản gốc không thay đổi. Hiện sao chép hồ sơ ma trận, không sao chép câu hỏi/đáp án.</p>}
       <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "quick" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Chỉnh nhanh & xem trước</button>
+        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "quick" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Điền nội dung</button>
+        <button type="button" aria-expanded={editingForm} aria-controls="document-form-settings" onClick={() => setEditingForm(!editingForm)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Sửa biểu mẫu</button>
         <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "advanced" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Chỉnh nâng cao</button>
         <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto text-xs font-semibold text-indigo-700">Chọn mẫu khác</button>
       </nav>
+      {editingForm && <div id="document-form-settings"><DocumentFormSettings profile={matrix.documentProfile ?? createDocumentProfile(matrix.standard)} standard={matrix.standard} onChange={changeDocumentProfile} onSaveDefault={saveDefaultForm} onLoadDefault={loadDefaultForm} /></div>}
 
       {errorMsg && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -448,8 +484,8 @@ export function MatrixBuilder({
       )}
 
       {view === "quick" ? <>
+        <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} schoolName={schoolName} teacherName={teacherName} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
         <MatrixValidationSummary validation={validation} onNavigate={handleNavigateIssue} />
-        <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
         <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700"><summary className="cursor-pointer font-semibold">Hoàn thiện & lưu/xuất đã kiểm tra</summary><p className="mt-3 text-xs text-slate-500">Chỉ bật khi các mục kiểm tra cấu hình đã đủ; vẫn cần duyệt chuyên môn và hướng dẫn của đơn vị.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button><button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Xuất Word đã kiểm tra</button></div></details>
       </> : <>
       {/* Thông tin đề thi & chọn chuẩn */}

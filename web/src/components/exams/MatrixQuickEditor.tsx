@@ -1,65 +1,80 @@
-import { COGNITIVE_LEVELS, ASSESSMENT_PERIOD_LABELS, TRUE_FALSE_SCORING_LABELS, getActiveQuestionTypes, getCognitiveLabels, getTopicTypeLevelStats, type AssessmentPeriod, type TrueFalseScoring } from "@/lib/exams/matrix";
+import {
+  COGNITIVE_LEVELS, ASSESSMENT_PERIOD_LABELS, TRUE_FALSE_SCORING_LABELS, QUESTION_TYPE_LABELS,
+  getActiveQuestionTypes, getCognitiveLabels, getTopicTypeLevelStats,
+  type AssessmentPeriod, type TrueFalseScoring, type MatrixTopicRow,
+} from "@/lib/exams/matrix";
+import { normalizeDocumentProfile } from "@/lib/exams/documentProfile";
 import { ASSESSMENT_SOURCES, getAssessmentNotes } from "@/lib/exams/assessmentRules";
 import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
 import type { MatrixValidationIssue } from "@/lib/exams/matrixValidation";
 import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
 import { matrixFields } from "@/lib/exams/matrixFields";
 import { MatrixFieldError, matrixFieldProps } from "./MatrixFieldFeedback";
-import { MatrixPreview } from "./MatrixPreview";
+import { MatrixQuestionDetails } from "./MatrixQuestionDetails";
+import { MatrixDocumentTable, documentInputClass as inputClass, documentCellClass as cell } from "./MatrixDocumentTable";
 
-export function MatrixQuickEditor({ draft, issues, onChange, onAdvanced }: {
+/** Ô nhập nằm ngay trong khung tài liệu; không lưu HTML từ contentEditable. */
+export function MatrixQuickEditor({ draft, issues, onChange, onAdvanced, schoolName = "", teacherName = "" }: {
   draft: MatrixDraft;
   issues: readonly MatrixValidationIssue[];
   onChange: (draft: MatrixDraft) => void;
   onAdvanced: () => void;
+  schoolName?: string;
+  teacherName?: string;
 }) {
   const { matrix } = draft;
+  const profile = normalizeDocumentProfile(matrix.documentProfile, matrix.standard);
   const labels = getCognitiveLabels(matrix.standard);
   const types = getActiveQuestionTypes(matrix);
-  const inputClass = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-indigo-500";
+  const grades = Array.from({ length: matrix.standard === "tt27" ? 5 : 7 }, (_, i) => `Lớp ${i + (matrix.standard === "tt27" ? 1 : 6)}`);
   function change(next: MatrixDraft) {
     onChange({ ...next, matrix: { ...next.matrix, reviewStatus: "draft", ...(next.matrix.starterTemplate ? { starterTemplate: { ...next.matrix.starterTemplate, contentReviewed: false } } : {}) } });
   }
-  function changeRow(index: number, patch: Partial<(typeof matrix.topics)[number]>) {
+  function changeRow(index: number, patch: Partial<MatrixTopicRow>) {
     change({ ...draft, matrix: { ...matrix, topics: matrix.topics.map((row, i) => i === index ? { ...row, ...patch } : row) } });
   }
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="mb-4"><h2 className="font-bold text-slate-900">1. Thông tin của thầy cô</h2><p className="mt-1 text-xs text-slate-500">Trường và người ra đề lấy từ hồ sơ khi xuất Word. Chỉ sửa phần cần thay đổi.</p></div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-medium text-slate-600 sm:col-span-2">Tên bài kiểm tra<input {...matrixFieldProps(issues, matrixFields.title)} value={draft.title} onChange={(e) => change({ ...draft, title: e.target.value })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.title} /></label>
-            <label className="text-xs font-medium text-slate-600">Môn học<select {...matrixFieldProps(issues, matrixFields.subject)} value={draft.subject} onChange={(e) => change({ ...draft, subject: e.target.value })} className={inputClass}><option value="">Chọn môn học</option>{draft.subject && !STANDARD_SUBJECTS.includes(draft.subject) && <option>{draft.subject}</option>}{STANDARD_SUBJECTS.map((subject) => <option key={subject}>{subject}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.subject} /></label>
-            <label className="text-xs font-medium text-slate-600">Khối lớp<select {...matrixFieldProps(issues, matrixFields.grade)} value={draft.grade} onChange={(e) => change({ ...draft, grade: e.target.value })} className={inputClass}><option value="">Chọn khối lớp</option>{draft.grade && !Array.from({ length: matrix.standard === "tt27" ? 5 : 7 }, (_, i) => `Lớp ${i + (matrix.standard === "tt27" ? 1 : 6)}`).includes(draft.grade) && <option>{draft.grade}</option>}{Array.from({ length: matrix.standard === "tt27" ? 5 : 7 }, (_, i) => `Lớp ${i + (matrix.standard === "tt27" ? 1 : 6)}`).map((grade) => <option key={grade}>{grade}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.grade} /></label>
-            <label className="text-xs font-medium text-slate-600">Thời điểm<select {...matrixFieldProps(issues, matrixFields.period)} value={matrix.assessmentPeriod} onChange={(e) => change({ ...draft, matrix: { ...matrix, assessmentPeriod: e.target.value as AssessmentPeriod } })} className={inputClass}>{Object.entries(ASSESSMENT_PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.period} /></label>
-            <label className="text-xs font-medium text-slate-600">Thời gian (phút)<input {...matrixFieldProps(issues, matrixFields.duration)} type="number" min={5} max={180} value={draft.durationMinutes} onChange={(e) => change({ ...draft, durationMinutes: Number(e.target.value) })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.duration} /></label>
+    <div className="min-w-0 space-y-4">
+      <p className="text-sm text-slate-600">Khung đã dựng sẵn. Bấm vào ô để nhập hoặc dán nội dung; tổng câu/điểm tự cập nhật. Phân bổ trong khung mới chỉ là gợi ý để sửa. Chỉ mở “Sửa biểu mẫu” khi muốn đổi khung.</p>
+      <article aria-label="Hồ sơ Ma trận và Bản đặc tả có thể điền" data-orientation={profile.orientation} className="mx-auto min-w-0 space-y-6 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-8" style={{ fontFamily: '"Times New Roman", serif', maxWidth: profile.orientation === "landscape" ? "297mm" : "210mm" }}>
+        <header className="space-y-3 text-center">
+          <p className="text-sm font-bold uppercase">{schoolName || "TRƯỜNG …………………………"}</p>
+          <h2 className="text-lg font-bold sm:text-xl">{profile.labels.documentTitle}</h2>
+          <input {...matrixFieldProps(issues, matrixFields.title)} aria-label="Tên bài kiểm tra" value={draft.title} onChange={(e) => change({ ...draft, title: e.target.value })} placeholder="Tên bài kiểm tra" className={`${inputClass} text-center font-bold`} /><MatrixFieldError issues={issues} fieldId={matrixFields.title} />
+          <div className="grid gap-2 text-left sm:grid-cols-3">
+            <label className="text-xs text-slate-600">Môn học<select {...matrixFieldProps(issues, matrixFields.subject)} value={draft.subject} onChange={(e) => change({ ...draft, subject: e.target.value })} className={inputClass}><option value="">Chọn môn học</option>{draft.subject && !STANDARD_SUBJECTS.includes(draft.subject) && <option>{draft.subject}</option>}{STANDARD_SUBJECTS.map((subject) => <option key={subject}>{subject}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.subject} /></label>
+            <label className="text-xs text-slate-600">Khối lớp<select {...matrixFieldProps(issues, matrixFields.grade)} value={draft.grade} onChange={(e) => change({ ...draft, grade: e.target.value })} className={inputClass}><option value="">Chọn khối lớp</option>{draft.grade && !grades.includes(draft.grade) && <option>{draft.grade}</option>}{grades.map((grade) => <option key={grade}>{grade}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.grade} /></label>
+            <label className="text-xs text-slate-600">Thời gian (phút)<input {...matrixFieldProps(issues, matrixFields.duration)} type="number" min={5} max={180} value={draft.durationMinutes} onChange={(e) => change({ ...draft, durationMinutes: Number(e.target.value) })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.duration} /></label>
           </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">Đổi môn, khối hoặc phạm vi không tự chuyển nội dung chuyên môn. Thầy cô cần sửa yêu cầu cần đạt cho phù hợp; đổi cấp học bằng cách chọn lại mẫu hoặc vào chỉnh nâng cao.</p>
-        </section>
+          <label className="mx-auto block max-w-sm text-xs text-slate-600">Thời điểm kiểm tra<select {...matrixFieldProps(issues, matrixFields.period)} value={matrix.assessmentPeriod} onChange={(e) => change({ ...draft, matrix: { ...matrix, assessmentPeriod: e.target.value as AssessmentPeriod } })} className={inputClass}>{Object.entries(ASSESSMENT_PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.period} /></label>
+        </header>
+        <MatrixDocumentTable config={matrix} issues={issues} onChange={(next) => change({ ...draft, matrix: next })} />
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-          <div><h2 className="font-bold text-slate-900">2. Chỉnh nội dung đã có sẵn</h2><p className="mt-1 text-xs leading-5 text-slate-500">Không phải điền lại từ đầu. Mở từng nội dung để sửa; phân bổ câu/điểm đã có trong mẫu.</p></div>
-          {matrix.topics.map((row, index) => <details key={row.id} className="rounded-xl border border-slate-200 p-4">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-800">{index + 1}. {row.topic || "Chưa đặt tên"}</summary>
-            <div className="mt-4 space-y-3">
-              <label className="block text-xs font-medium text-slate-600">Chủ đề / Chương<input {...matrixFieldProps(issues, matrixFields.topicName(index))} value={row.topic} onChange={(e) => changeRow(index, { topic: e.target.value })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.topicName(index)} /></label>
-              <label className="block text-xs font-medium text-slate-600">Nội dung / Đơn vị kiến thức<textarea {...matrixFieldProps(issues, matrixFields.content(index))} rows={2} value={row.content} onChange={(e) => changeRow(index, { content: e.target.value })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.content(index)} /></label>
-              {COGNITIVE_LEVELS.filter((level) => types.some((type) => getTopicTypeLevelStats(row, type, matrix).levels[level].count > 0)).map((level) => <label key={level} className="block text-xs font-medium text-slate-600">Yêu cầu cần đạt — {labels[level].full}<textarea {...matrixFieldProps(issues, matrixFields.requirement(index, level))} rows={3} value={row.requirements[level]} placeholder="Mô tả kiến thức, kỹ năng học sinh cần thể hiện với nội dung này." onChange={(e) => changeRow(index, { requirements: { ...row.requirements, [level]: e.target.value } })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.requirement(index, level)} /></label>)}
-              <label className="block text-xs font-medium text-slate-600">Năng lực / Mã năng lực theo chương trình môn (khi áp dụng)<input value={row.competencyCodes ?? ""} onChange={(e) => changeRow(index, { competencyCodes: e.target.value })} className={inputClass} placeholder="Ghi đúng tên/mã năng lực của môn, không tự suy đoán." /></label>
-            </div>
-          </details>)}
-          <button type="button" onClick={onAdvanced} className="text-sm font-semibold text-indigo-700 hover:underline">Chỉnh nâng cao: số câu, điểm, mức độ, thêm/xóa nội dung →</button>
-        </section>
+        {profile.sections.specification && <section className="min-w-0 space-y-3"><h3 className="font-bold">{profile.labels.specificationTitle}</h3><div className="relative overflow-x-auto"><table className="w-full min-w-[560px] border-collapse text-sm"><thead className="bg-slate-100 text-left"><tr><th className={cell}>{profile.labels.topic}</th><th className={cell}>{profile.labels.requirement}</th><th className={cell}>{profile.labels.allocation}</th></tr></thead><tbody>{matrix.topics.map((row, index) => {
+          const levels = COGNITIVE_LEVELS.filter((level) => types.some((type) => getTopicTypeLevelStats(row, type, matrix).levels[level].count > 0));
+          return <tr key={row.id}>
+            <td className={`${cell} w-1/4`}><p className="font-semibold">{index + 1}. {row.topic || "Chưa đặt tên chủ đề"}</p><p className="mt-2 whitespace-pre-wrap">{row.content}</p></td>
+            <td className={cell}>
+              {(levels.length ? levels : COGNITIVE_LEVELS).map((level) => <label key={level} className="mb-3 block text-xs text-slate-600">{labels[level].full}<textarea {...matrixFieldProps(issues, matrixFields.requirement(index, level))} rows={3} value={row.requirements[level]} placeholder="Nhập hoặc dán yêu cầu cần đạt" onChange={(e) => changeRow(index, { requirements: { ...row.requirements, [level]: e.target.value } })} className={`${inputClass} block resize-y`} /><MatrixFieldError issues={issues} fieldId={matrixFields.requirement(index, level)} /></label>)}
+              {row.requirement && <details className="text-xs text-slate-500"><summary>Mô tả đã lưu trước đây</summary><p className="mt-2 whitespace-pre-wrap">{row.requirement}</p></details>}
+              {profile.sections.competency && <label className="block text-xs text-slate-500">Năng lực / mã năng lực (nếu dùng)<input value={row.competencyCodes ?? ""} onChange={(e) => changeRow(index, { competencyCodes: e.target.value })} className={inputClass} /></label>}
+            </td>
+            <td className={`${cell} w-1/5 text-xs`}>{levels.map((level) => <p key={level} className="mb-3"><strong>{labels[level].short}: </strong>{types.flatMap((type) => { const count = getTopicTypeLevelStats(row, type, matrix).levels[level].count; return count ? [`${QUESTION_TYPE_LABELS[type].short}: ${count}`] : []; }).join("; ")}</p>)}</td>
+          </tr>;
+        })}</tbody></table></div></section>}
+        {!profile.sections.specification && <p className="text-xs text-slate-500">Bản đặc tả đang ẩn theo biểu mẫu. Nội dung vẫn được lưu; bật lại trong “Sửa biểu mẫu” để chỉnh.</p>}
+        {profile.sections.guidance && <details className="text-sm text-slate-600"><summary className="cursor-pointer font-semibold">Căn cứ / hướng dẫn áp dụng</summary><textarea {...matrixFieldProps(issues, matrixFields.guidance)} aria-label="Căn cứ áp dụng" rows={4} value={matrix.guidanceReference} onChange={(e) => change({ ...draft, matrix: { ...matrix, guidanceReference: e.target.value } })} className={`${inputClass} mt-2`} /><MatrixFieldError issues={issues} fieldId={matrixFields.guidance} /></details>}
+        {profile.sections.signatures && <div className="grid grid-cols-1 gap-6 border-t border-slate-200 pt-5 text-center text-sm sm:grid-cols-3">{profile.signatureLabels.map((label, index) => <div key={index}><p className="font-bold">{label}</p><p className="mt-1 italic">(Ký, ghi rõ họ tên)</p><p className="mt-8 font-semibold">{index === 2 ? teacherName : "\u00a0"}</p></div>)}</div>}
+      </article>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="font-bold text-slate-900">3. Rà soát trước khi xuất</h2>
-          {matrix.starterTemplate && <div {...matrixFieldProps(issues, matrixFields.templateReview)} tabIndex={-1} className="mt-3 rounded-xl bg-indigo-50 p-3 text-xs leading-5 text-indigo-900"><p className="font-semibold">Nguồn: {matrix.starterTemplate.name}</p><p className="mt-1">Nội dung mẫu chỉ minh họa, chưa được thẩm định cho môn/khối/thời điểm thực tế. Bản nháp vẫn lưu/xuất được.</p><label className="mt-3 flex items-start gap-2"><input type="checkbox" className="mt-1" checked={matrix.starterTemplate.contentReviewed} onChange={(e) => onChange({ ...draft, matrix: { ...matrix, reviewStatus: "draft", starterTemplate: { ...matrix.starterTemplate!, contentReviewed: e.target.checked } } })} /><span>Tôi đã đối chiếu nội dung, yêu cầu cần đạt, phân bổ và hướng dẫn đang áp dụng tại đơn vị.</span></label><MatrixFieldError issues={issues} fieldId={matrixFields.templateReview} /></div>}
-          {types.includes("true_false_4") && <label className="mt-4 block text-xs font-medium text-slate-600">Cách chấm Đúng/Sai — chọn theo hướng dẫn áp dụng<select {...matrixFieldProps(issues, matrixFields.trueFalseScoring)} value={matrix.trueFalseScoring} onChange={(e) => change({ ...draft, matrix: { ...matrix, trueFalseScoring: e.target.value as TrueFalseScoring } })} className={inputClass}>{Object.entries(TRUE_FALSE_SCORING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.trueFalseScoring} /><span className="mt-2 block text-xs font-normal leading-5 text-slate-500">Không tự áp dụng lũy tiến. Muốn chỉnh mức độ hoặc điểm từng nhận định, mở Chỉnh nâng cao.</span></label>}
-          <details className="mt-4 text-xs text-slate-600"><summary className="cursor-pointer font-semibold">Căn cứ áp dụng & các lưu ý theo cấp học</summary><label className="mt-3 block">Căn cứ chung đã điền sẵn — bổ sung hướng dẫn địa phương/đơn vị nếu có<textarea {...matrixFieldProps(issues, matrixFields.guidance)} rows={4} value={matrix.guidanceReference} onChange={(e) => change({ ...draft, matrix: { ...matrix, guidanceReference: e.target.value } })} className={inputClass} /><MatrixFieldError issues={issues} fieldId={matrixFields.guidance} /></label><ul className="mt-3 space-y-3 leading-5">{getAssessmentNotes(matrix.standard, draft.grade, matrix.assessmentPeriod).map((note) => <li key={note}>• {note}</li>)}</ul><div className="mt-4 flex flex-col gap-2">{ASSESSMENT_SOURCES.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="text-indigo-700 underline">{source.label} ↗</a>)}</div></details>
-        </section>
-      </div>
-      <MatrixPreview draft={draft} />
+      <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer text-sm font-semibold text-slate-700">Chi tiết câu và điểm thành phần (Đúng/Sai, tự luận)</summary><div className="mt-3"><MatrixQuestionDetails config={matrix} issues={issues} onChange={(next) => change({ ...draft, matrix: next })} /></div></details>
+      <button type="button" onClick={onAdvanced} className="text-xs font-semibold text-indigo-700">Cấu hình chuyên môn: dạng câu, điểm mặc định, tỷ lệ mục tiêu →</button>
+      <details className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600"><summary className="cursor-pointer text-sm font-semibold">Rà soát trước khi xuất bản đã kiểm tra</summary>
+        {types.includes("true_false_4") && <label className="mt-4 block">Cách chấm Đúng/Sai — theo hướng dẫn áp dụng<select {...matrixFieldProps(issues, matrixFields.trueFalseScoring)} value={matrix.trueFalseScoring} onChange={(e) => change({ ...draft, matrix: { ...matrix, trueFalseScoring: e.target.value as TrueFalseScoring } })} className={`${inputClass} mt-1`}>{Object.entries(TRUE_FALSE_SCORING_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><MatrixFieldError issues={issues} fieldId={matrixFields.trueFalseScoring} /></label>}
+        {matrix.starterTemplate && <div {...matrixFieldProps(issues, matrixFields.templateReview)} tabIndex={-1} className="mt-4"><p>Nguồn: {matrix.starterTemplate.name}. Nội dung minh họa/bản sao cần rà soát.</p><label className="mt-2 flex items-start gap-2"><input type="checkbox" checked={matrix.starterTemplate.contentReviewed} onChange={(e) => onChange({ ...draft, matrix: { ...matrix, reviewStatus: "draft", starterTemplate: { ...matrix.starterTemplate!, contentReviewed: e.target.checked } } })} /><span>Tôi đã đối chiếu nội dung, yêu cầu cần đạt, phân bổ và hướng dẫn tại đơn vị.</span></label><MatrixFieldError issues={issues} fieldId={matrixFields.templateReview} /></div>}
+        <ul className="mt-4 space-y-2 leading-5">{getAssessmentNotes(matrix.standard, draft.grade, matrix.assessmentPeriod).map((note) => <li key={note}>{note}</li>)}</ul><div className="mt-3 flex flex-col gap-2">{ASSESSMENT_SOURCES.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="text-indigo-700 underline">{source.label} ↗</a>)}</div>
+        <p className="mt-4">Đây là khung tham khảo, không tự sinh nội dung hay chứng nhận chuyên môn. Bản nháp luôn lưu/xuất được; ẩn mục không làm hồ sơ tự đủ điều kiện.</p>
+      </details>
     </div>
   );
 }

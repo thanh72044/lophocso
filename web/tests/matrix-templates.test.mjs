@@ -138,19 +138,21 @@ test("Lưu ý CV7991 đúng phạm vi, có TT22 và TT89/2026, nhắc đề chun
   assert.ok(!secondary.includes("đề chung"));
 });
 
-test("Đề mới mở thư viện trước; đề đã lưu mở chỉnh nhanh, không mất giá trị cũ", () => {
+test("Đề mới mở khung sẵn; đề đã lưu mở tài liệu điền tại chỗ, không mất giá trị cũ", () => {
   const html = renderBuilder();
-  assert.ok(html.includes("Chọn mẫu, chỉnh lại là có bản nháp"));
+  assert.ok(html.includes("Khung có sẵn — thầy cô chỉ điền nội dung"));
+  assert.ok(html.includes("Mở khung THCS / THPT"));
+  assert.ok(html.includes("Mở khung Tiểu học"));
   assert.equal((html.match(/Dùng mẫu này/g) ?? []).length, 3);
   assert.ok(!html.includes('id="matrix-table"'));
   assert.ok(!html.includes('id="exam-title"'));
   const draft = templates.createTemplateDraft("primary-math-4");
   const before = JSON.stringify(draft);
   const saved = renderBuilder({ id: "saved", title: draft.title, subject: draft.subject, grade: draft.grade, duration_minutes: 40, matrix: draft.matrix });
-  assert.ok(saved.includes("Chỉnh bản nháp &amp; xem trước"));
-  assert.ok(saved.includes("Xem trước · Bản nháp"));
+  assert.ok(saved.includes("Điền Ma trận &amp; Bản đặc tả"));
+  assert.ok(saved.includes("Hồ sơ Ma trận và Bản đặc tả có thể điền"));
   assert.ok(saved.includes(draft.matrix.topics[0].requirements.nhan_biet));
-  assert.ok(!saved.includes('id="matrix-table"'));
+  assert.ok(saved.includes('id="matrix-table"'));
   assert.equal(JSON.stringify(draft), before);
   assert.ok(renderToStaticMarkup(React.createElement(MatrixStart, { onStart() {}, onAdvanced() {} })).includes("chưa phải thư viện đủ mọi môn/lớp"));
 });

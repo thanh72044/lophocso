@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, BookOpen, Copy, SlidersHorizontal } from "lucide-react";
-import { MATRIX_TEMPLATES, createTemplateDraft, createStructureDraft, type MatrixDraft } from "@/lib/exams/matrixTemplates";
+import { MATRIX_TEMPLATES, createFormDraft, createTemplateDraft, createStructureDraft, type MatrixDraft } from "@/lib/exams/matrixTemplates";
 import { ASSESSMENT_PERIOD_LABELS, type AssessmentPeriod } from "@/lib/exams/matrix";
 import { getPrimaryPeriodicSubjects } from "@/lib/exams/assessmentRules";
 import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
@@ -32,15 +32,26 @@ export function MatrixStart({ onStart, onAdvanced }: { onStart: (draft: MatrixDr
     <div className="space-y-6">
       <Link href="/exams" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-700"><ArrowLeft className="h-4 w-4" />Danh sách đã lưu</Link>
       <section className="rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-6 sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Không cần bắt đầu từ trang trắng</p>
-        <h1 className="mt-3 text-2xl font-bold text-slate-900 sm:text-3xl">Chọn mẫu, chỉnh lại là có bản nháp</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">Mẫu có sẵn nội dung minh họa, yêu cầu cần đạt và phân bổ câu/điểm. Thầy cô sửa theo phạm vi đã dạy, xem trước rồi lưu hoặc xuất Word. Không tốn lượt AI.</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">Không phải kẻ bảng hay căn lại từ đầu</p>
+        <h1 className="mt-3 text-2xl font-bold text-slate-900 sm:text-3xl">Khung có sẵn — thầy cô chỉ điền nội dung</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">Tiêu đề, Ma trận, Bản đặc tả và khung ký đã dựng sẵn. Nhập ngay trong tài liệu, chỉnh biểu mẫu riêng khi cần rồi tải Word để sửa tiếp. Không tốn lượt AI.</p>
         <ol className="mt-5 flex flex-wrap gap-3 text-xs font-semibold text-indigo-800" aria-label="Các bước tạo ma trận">
-          {["1. Chọn mẫu", "2. Chỉnh nội dung", "3. Xem trước & xuất"].map((text) => <li key={text} className="rounded-full border border-indigo-100 bg-white px-4 py-2">{text}</li>)}
+          {["1. Mở khung", "2. Điền nội dung", "3. Tải Word"].map((text) => <li key={text} className="rounded-full border border-indigo-100 bg-white px-4 py-2">{text}</li>)}
         </ol>
       </section>
 
-      <section aria-labelledby="template-library-title" className="space-y-4">
+      <section aria-label="Mở khung trống cho mọi môn" className="grid gap-4 md:grid-cols-2">
+        {(["cv7991", "tt27"] as const).map((standard) => <article key={standard} className="flex flex-col rounded-2xl border border-indigo-200 bg-white p-5">
+          <BookOpen className="h-5 w-5 text-indigo-600" />
+          <h2 className="mt-3 font-bold text-slate-900">{standard === "tt27" ? "Khung Tiểu học" : "Khung THCS / THPT"}</h2>
+          <p className="my-3 text-sm leading-6 text-slate-600">{standard === "tt27" ? "Mức 1–2–3 theo TT27; bố cục do sản phẩm cung cấp, không ép một mẫu chung." : "Khung tham khảo phụ lục CV7991; THCS đối chiếu hướng dẫn của đơn vị."} Nội dung chuyên môn để trống, số câu/điểm có gợi ý để sửa.</p>
+          <button type="button" onClick={() => onStart(createFormDraft(standard))} className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700">{standard === "tt27" ? "Mở khung Tiểu học" : "Mở khung THCS / THPT"}<ArrowRight className="h-4 w-4" /></button>
+        </article>)}
+      </section>
+
+      <details className="rounded-2xl border border-slate-200 bg-white p-5">
+        <summary className="cursor-pointer text-sm font-bold text-slate-800">Xem ví dụ đã điền nội dung (Toán 4 / 8 / 10)</summary>
+        <section aria-labelledby="template-library-title" className="mt-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="template-library-title" className="text-lg font-bold text-slate-900">Thử một mẫu có sẵn</h2>
           <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" aria-label="Lọc cấp học">
@@ -61,6 +72,7 @@ export function MatrixStart({ onStart, onAdvanced }: { onStart: (draft: MatrixDr
           ))}
         </div>
       </section>
+      </details>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Link href="/exams" className="rounded-2xl border border-slate-200 bg-white p-5 hover:border-indigo-300"><Copy className="h-5 w-5 text-indigo-600" /><h2 className="mt-3 font-bold text-slate-900">Dùng lại bản đã lưu</h2><p className="mt-2 text-sm text-slate-500">Mở danh sách, chọn “Tạo bản sao” để giữ cấu trúc và nội dung cũ, không ghi đè bản gốc.</p></Link>

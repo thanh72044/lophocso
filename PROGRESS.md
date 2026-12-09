@@ -2,8 +2,8 @@
 
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
-**Cập nhật lần cuối:** 2026-12-08
-**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Đã viết bản thử luồng tạo Ma trận từ mẫu (Bước 1.3), còn rà soát cuối; Bước 1.4 Ngân hàng Câu hỏi & Trợ lý AI chưa triển khai.
+**Cập nhật lần cuối:** 2026-12-09
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.3 đã chuyển sang khung dựng sẵn, điền nội dung trực tiếp và sửa biểu mẫu riêng; còn thử tài khoản thật/duyệt Word/deploy. Bước 1.4 Ngân hàng Câu hỏi & Trợ lý AI chưa triển khai.
 
 ---
 
@@ -36,7 +36,18 @@
 
 ---
 
-## 📌 Kết quả lưu lại trước khi tạm dừng (08/12/2026)
+## 📌 Khung dựng sẵn và điền nội dung trực tiếp (09/12/2026)
+
+- **Yêu cầu đã chốt:** Không bắt giáo viên thiết kế form mỗi lần. Mở mẫu với tiêu đề, bảng Ma trận/Bản đặc tả, khung ký sẵn; chủ yếu nhập nội dung như trình tạo CV. Chỉ sửa cách trình bày khi cần rồi dùng lại. Khung THCS/THPT tham khảo phụ lục CV7991, khung Tiểu học dùng ba mức TT27 với bố cục sản phẩm; không tuyên bố một mẫu Bộ bắt buộc cho mọi trường hợp.
+- **Đã viết code:** Màn bắt đầu có hai khung trống theo cấp dùng cho mọi môn; ba ví dụ Toán thu gọn. “Điền nội dung” là tài liệu có ô nhập tại chỗ, nhập chủ đề/đơn vị nội dung một lần rồi phản ánh sang đặc tả, sửa số câu ABCD/trả lời ngắn, thêm/xóa dòng, tự tính câu/điểm. Chi tiết Đúng/Sai/tự luận thu gọn; giữ cấu hình chuyên môn nâng cao. Phân bổ trong khung mới vẫn là gợi ý để giáo viên sửa, không tự sinh yêu cầu cần đạt hay câu hỏi.
+- **Biểu mẫu riêng:** Thêm `documentProfile` tùy chọn trong `exams.matrix_json`, không migration SQL; đổi tiêu đề/nhãn cột, A4 dọc/ngang, ba chức danh ký và các mục in. Không đổi câu/điểm hay hủy xác nhận nội dung khi chỉ chỉnh biểu mẫu. Ẩn phần in không xóa dữ liệu hoặc bỏ validation. Hồ sơ cũ đọc được; bản sao sao chép sâu biểu mẫu, không ghi đè nguồn. Biểu mẫu đi cùng hồ sơ khi lưu Supabase; mẫu mặc định lưu localStorage tách theo userId + cấp, tự dùng cho hồ sơ mới trên trình duyệt đó, **chưa đồng bộ mặc định đa thiết bị**.
+- **Word:** Dùng nhãn/khổ giấy/mục in/chữ ký đã chọn; bảng và đoạn Word chỉnh sửa được, không phải ảnh. Giữ watermark Free, dấu nháp/cảnh báo và điều kiện xuất đã kiểm tra. Không cam kết bản xem web phân trang y hệt Word hoặc sao y phụ lục; chưa duyệt bản in bằng Microsoft Word.
+- **Kết quả kiểm tra cuối:** `npm test` **64/64 đạt** (13 bài mới về khung, biểu mẫu, localStorage tách tài khoản, không mất dữ liệu, nhãn không thực thi HTML, hướng giấy/kích thước A4 và xuất tùy biến); `npm run lint`, `npx tsc --noEmit --incremental false`, `npm run build` đạt. Đã sửa A4 ngang theo cơ chế `docx` tự đảo chiều rộng/cao. Một lượt build lỗi EBUSY do profile Chrome thử trong `.next`, không phải lỗi code; đã dừng đúng các tiến trình thử/dọn fixture rồi build và TypeScript lại thành công. Không chạy `tsc` song song với build đang tạo lại type của Next.
+- **Chrome thật với fixture React:** Nhập nội dung nhiều dòng, đổi tiêu đề mẫu, lưu/nạp mặc định, ghi payload và mở lại bằng Supabase giả lập, ẩn đặc tả không mất nội dung và tải `.docx` đã qua; không có lỗi JavaScript. 390px/1280px bảng cuộn bên trong không tràn ngang toàn trang; đã sửa vị trí các nhãn trợ năng ẩn trong bảng gây tràn. Đây là fixture từ component thật với CSS production và profile Chrome riêng, **không phải đăng nhập/lưu Supabase thật**.
+- **Chạy production local:** `next start` trên cổng thử 43820; `/login` trả 200, `/exams/matrix` khi chưa xác thực trả 307 về `/login?next=%2Fexams%2Fmatrix`. Đã dừng server thử và không bỏ lại route/fixture giả lập trong mã deploy.
+- **Phạm vi:** Không thêm thư viện, gọi AI, đổi key/quota/thuật toán chấm; chưa có nhập DOCX, dán bảng Excel tự tách ô, kéo thả/gộp ô/cột hay trình soạn Word đầy đủ. Chưa đo thời gian thao tác với giáo viên thực tế. Chưa commit/push/deploy lượt này.
+
+## 📌 Lịch sử bản thử từ mẫu (08/12/2026)
 
 - **Đã triển khai code bản thử:** `/exams/matrix` mới mở màn **Chọn mẫu → Chỉnh nhanh & xem trước → Lưu/xuất** thay vì đưa ngay vào bảng cấu hình. Có 3 mẫu minh họa Toán lớp 4, 8, 10, lọc theo Tiểu học/THCS/THPT; điền sẵn thông tin, nội dung, yêu cầu cần đạt và cấu trúc câu/điểm để sửa. Giữ **Chỉnh nâng cao** với bộ dựng đầy đủ. Tạo cấu trúc từ phạm vi tự nhập chỉ phân bổ câu/điểm bằng code, không sinh yêu cầu cần đạt hoặc câu hỏi bằng AI.
 - **Dùng lại và bảo toàn dữ liệu:** Danh sách đề có **Tạo bản sao**; route `copyFrom` kiểm tra ID, session/RLS và `user_id`, không ghi DB khi mở. Bản sao có ID rỗng để lưu thành hồ sơ mới, không ghi đè bản gốc, chưa sao chép `exam_questions`. Lưu thêm nguồn mẫu/xác nhận rà soát và tên/mã năng lực khi áp dụng trong JSON, không migration SQL. Mẫu/bản sao cần giáo viên rà soát trước khi lưu/xuất đã kiểm tra; tải lại hoặc sửa nội dung/cấu hình yêu cầu xác nhận lại. Word vẫn hỗ trợ bản nháp, watermark Free, khung ký duyệt và có nguồn mẫu/mã năng lực.
@@ -49,7 +60,7 @@
 ---
 
 ## ⏳ Việc cần làm tiếp theo (Giai đoạn 1 — MVP)
-- [ ] **Hoàn tất rà soát bản thử tạo từ mẫu:** Đọc lại diff/trạng thái cuối ở `c6a6734`, chạy lại test/lint/TypeScript/build; kiểm tra tương tác chọn mẫu, chỉnh nhanh/nâng cao, cảnh báo, đổi mẫu không ghi đè hồ sơ, xác nhận cách chấm và xuất Word. Kiểm tra responsive ở 390px/1280px, lưu/mở/bản sao bằng tài khoản thật; chưa đánh dấu hoàn tất trước khi có kết quả.
+- [ ] **Duyệt luồng khung dựng sẵn:** Cho chủ dự án thử giao diện sau deploy; kiểm tra lưu/mở/bản sao trên Supabase bằng tài khoản thật và duyệt A4 dọc/ngang bằng Word. Kiểm thử tự động và responsive bằng fixture đã có; chưa thay thế được kiểm tra dữ liệu thật/chuyên môn. Không coi toàn bộ Bước 1.3 đã nghiệm thu trước khi các phần này đạt.
 - [ ] **Bước 1.4:** Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`, đổi số câu tương tự).
 - [ ] **Bước 1.5:** Máy Trộn Đề & Xuất File Word chuẩn (`/api/exams/[id]/export`).
 - [ ] Tiếp tục đối chiếu chương trình môn học/sửa đổi hiện hành và hướng dẫn tại đơn vị; bổ sung thư viện mẫu chuyên môn theo môn–khối–thời điểm đã được giáo viên thẩm định, kiểm thử lưu/mở trên Supabase bằng tài khoản thật và duyệt bản in bằng Word. Nguồn văn bản đã đối chiếu trong phạm vi bản thử nằm tại `C:\lophocso\docs\DOI_CHIEU_VAN_BAN.md`.

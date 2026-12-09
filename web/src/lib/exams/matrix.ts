@@ -1,3 +1,5 @@
+import { normalizeDocumentProfile, type DocumentProfile } from "./documentProfile";
+
 export type StandardType = "cv7991" | "tt27";
 
 export type QuestionType =
@@ -162,6 +164,7 @@ export interface ExamMatrixConfig {
   targetLevelPercents: LevelCounts | null;
   reviewStatus: "draft" | "reviewed";
   starterTemplate?: { id: string; name: string; contentReviewed: boolean };
+  documentProfile?: DocumentProfile;
 }
 
 export function getActiveQuestionTypes(config: ExamMatrixConfig): QuestionType[] {
@@ -513,6 +516,7 @@ export function normalizeLoadedMatrix(raw: unknown, fallbackStandard: StandardTy
     reviewStatus: "draft", // Luôn yêu cầu rà soát lại sau khi tải/migrate dữ liệu.
   };
   const starter = record(obj.starterTemplate);
+  if (obj.documentProfile) config.documentProfile = normalizeDocumentProfile(obj.documentProfile, standard);
   if (text(starter.id)) config.starterTemplate = { id: text(starter.id), name: text(starter.name), contentReviewed: false };
   config.topics = topics.map((row) => {
     for (const type of ["true_false_4", "essay"] as const) row = setQuestionPlans(row, type, getQuestionPlans(row, type, config));

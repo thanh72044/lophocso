@@ -57,3 +57,4 @@ Không lưu các PDF tải tạm vào repo. Liên kết có thể thay đổi; k
 - Tạo cấu trúc từ phạm vi tự nhập chỉ phân bổ số câu/điểm bằng code, để trống yêu cầu cần đạt thực tế; không sinh câu hỏi/đáp án hay gọi AI.
 - Bản sao chỉ sao chép hồ sơ ma trận vào bản nháp mới, chưa sao chép `exam_questions`; không đổi bản gốc hoặc mở thi online. Không sửa SQL, quota, key hay logic chấm.
 - Xem trước và Word là bố cục kỹ thuật của sản phẩm, không cam kết bản sao y định dạng phụ lục. Cần duyệt bản in bằng Word và mẫu áp dụng ở đơn vị trước khi sử dụng.
+- Bổ sung 09/12/2026: khung trống không phụ thuộc mẫu chuyên môn Toán; tiêu đề/bảng/chữ ký dựng sẵn, nội dung giáo viên nhập. Cho sửa cách trình bày và lưu mẫu riêng, không đổi các quy tắc tính điểm/điều kiện kiểm tra. Ẩn một phần tài liệu không chứng nhận hồ sơ phù hợp văn bản. Lượt này dùng lại phạm vi đối chiếu ngày 08/12, không tuyên bố đã đối chiếu thêm văn bản mới hoặc đã sao y phụ lục.

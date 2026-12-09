@@ -106,7 +106,7 @@ async function MatrixPageContent({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="exam-workspace flex min-h-screen flex-col">
       <AppHeader
         fullName={profile.full_name ?? ""}
         email={profile.email ?? user.email ?? ""}
@@ -116,7 +116,7 @@ async function MatrixPageContent({
         activePath="/exams"
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main id="main-content" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <MatrixBuilder
           key={`${isCopy ? "copy" : "edit"}-${requestedId ?? "new"}`}
           userId={user.id}
@@ -140,7 +140,7 @@ export default function ExamMatrixPage({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        <div className="exam-workspace flex min-h-screen items-center justify-center text-sm text-chalk-700">
           Đang mở công cụ dựng Ma trận &amp; Đặc tả...
         </div>
       }

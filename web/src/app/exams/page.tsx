@@ -46,7 +46,7 @@ async function ExamsContent() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="exam-workspace flex min-h-screen flex-col">
       <AppHeader
         fullName={profile.full_name ?? ""}
         email={profile.email ?? user.email ?? ""}
@@ -56,7 +56,7 @@ async function ExamsContent() {
         activePath="/exams"
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main id="main-content" className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-10">
         <ExamsList initialExams={(examsData as ExamListItem[] | null) ?? []} />
       </main>
     </div>
@@ -67,7 +67,7 @@ export default function ExamsPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        <div className="exam-workspace flex min-h-screen items-center justify-center text-sm text-chalk-700">
           Đang tải danh sách đề thi &amp; ma trận...
         </div>
       }

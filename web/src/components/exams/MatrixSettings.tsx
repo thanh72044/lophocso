@@ -19,9 +19,9 @@ interface MatrixSettingsProps {
 
 export function MatrixSettings({ config, onChange, issues = [] }: MatrixSettingsProps) {
   const labels = getCognitiveLabels(config.standard);
-  const inputClass = `mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`;
+  const inputClass = `desk-field ${matrixFieldClassName}`;
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+    <section className="space-y-4 rounded-md border border-paper-300 bg-paper-50 p-5">
       <div>
         <h2 className="text-sm font-bold text-slate-900">Căn cứ và cấu hình kiểm tra</h2>
         <p className="mt-1 text-xs text-slate-500">Mẫu tham khảo, điều chỉnh theo hướng dẫn của đơn vị.</p>
@@ -53,7 +53,7 @@ export function MatrixSettings({ config, onChange, issues = [] }: MatrixSettings
           {config.trueFalseScoring === "progressive" && <p className="mt-1 text-xs text-slate-500">Áp dụng theo hướng dẫn của đơn vị. Điểm chia đều cho 4 nhận định chỉ để thống kê ma trận, không phải biểu điểm chấm từng nhận định.</p>}
         </div>
       )}
-      <div {...matrixFieldProps(issues, matrixFields.targets)} tabIndex={-1} className={`rounded-xl border border-transparent bg-slate-50 p-3 focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>
+      <div {...matrixFieldProps(issues, matrixFields.targets)} tabIndex={-1} className={`rounded-md border border-paper-300 bg-paper-100 p-3 focus:outline-2 focus:outline-chalk-600 ${matrixFieldClassName}`}>
         <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
           <input type="checkbox" checked={config.targetLevelPercents !== null} onChange={(e) => onChange({ ...config, targetLevelPercents: e.target.checked ? { nhan_biet: 0, thong_hieu: 0, van_dung: 0 } : null })} />
           Kiểm tra tỷ lệ điểm mục tiêu do giáo viên cấu hình

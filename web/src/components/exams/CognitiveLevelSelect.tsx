@@ -27,7 +27,7 @@ export function CognitiveLevelSelect({ id, standard, value, context, onChange }:
         value={value}
         onChange={(event) => onChange(event.target.value as CognitiveLevel)}
         title={descriptions[value]}
-        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+        className="min-h-11 w-full rounded-md border border-paper-300 bg-white px-2 py-2 text-xs text-slate-900 focus:border-chalk-500 focus:outline-chalk-600"
       >
         {COGNITIVE_LEVELS.map((level) => <option key={level} value={level}>{labels[level]}</option>)}
       </select>

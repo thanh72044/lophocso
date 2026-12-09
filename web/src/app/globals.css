@@ -14,6 +14,107 @@
     "Liberation Mono", "Courier New", monospace;
 }
 
+@theme {
+  --color-chalk-50: #edf4ef;
+  --color-chalk-100: #dcebe0;
+  --color-chalk-200: #bed7c7;
+  --color-chalk-300: #98bba6;
+  --color-chalk-400: #729b85;
+  --color-chalk-500: #4d7b63;
+  --color-chalk-600: #37634d;
+  --color-chalk-700: #28513e;
+  --color-chalk-800: #203f32;
+  --color-chalk-900: #19372c;
+  --color-chalk-950: #10271f;
+  --color-paper-50: #fdfcf9;
+  --color-paper-100: #f5f2ea;
+  --color-paper-200: #ebe6da;
+  --color-paper-300: #d7d0c0;
+  --color-paper-400: #b5ac98;
+  --color-ochre-100: #f8edcf;
+  --color-ochre-300: #e7c476;
+  --color-ochre-400: #dbb15c;
+  --color-ochre-800: #79561b;
+  --font-editorial: Georgia, "Times New Roman", serif;
+}
+
+@layer components {
+  .exam-workspace {
+    background: var(--color-paper-100);
+    color: var(--color-chalk-950);
+  }
+
+  .desk-kicker {
+    @apply text-xs font-semibold uppercase tracking-[0.16em] text-chalk-600;
+  }
+
+  .desk-title {
+    @apply font-editorial text-3xl leading-tight tracking-tight text-chalk-900 sm:text-4xl;
+  }
+
+  .desk-button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-paper-300 bg-paper-50 px-4 py-2 text-sm font-semibold text-chalk-800 transition-colors hover:border-chalk-400 hover:bg-chalk-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .desk-button-primary {
+    @apply border-chalk-800 bg-chalk-800 text-white hover:border-chalk-950 hover:bg-chalk-950;
+  }
+
+  .desk-button-export {
+    @apply border-ochre-300 bg-ochre-300 text-chalk-950 hover:border-ochre-400 hover:bg-ochre-400;
+  }
+
+  .desk-fold {
+    @apply min-w-0 rounded-md border border-paper-300 bg-paper-50 p-4 text-sm text-slate-600 sm:p-5;
+  }
+
+  .desk-fold > summary {
+    @apply cursor-pointer font-semibold text-chalk-800;
+  }
+
+  .desk-field {
+    @apply mt-1 min-h-11 w-full min-w-0 rounded-md border border-paper-300 bg-white px-3 py-2 text-sm text-slate-900;
+  }
+
+  .desk-mode {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:border-paper-400 hover:text-chalk-800;
+  }
+
+  .desk-mode[aria-pressed="true"],
+  .desk-mode[aria-expanded="true"] {
+    @apply border-chalk-700 text-chalk-800;
+  }
+
+  .document-scroll {
+    overscroll-behavior-inline: contain;
+    scrollbar-color: var(--color-paper-400) var(--color-paper-100);
+    scrollbar-width: thin;
+  }
+
+  .document-paper {
+    box-shadow: 0 2px 4px #19372c08, 0 12px 36px #19372c08;
+  }
+
+  .exam-workspace :where([id]) {
+    scroll-margin-top: 7rem;
+  }
+
+  .exam-workspace :where(input[type="checkbox"]),
+  .app-header :where(input[type="checkbox"]) {
+    accent-color: var(--color-chalk-700);
+  }
+
+  .exam-workspace :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible,
+  .app-header :where(button, a, summary):focus-visible {
+    outline: 2px solid var(--color-chalk-600);
+    outline-offset: 3px;
+  }
+
+  .document-input:focus-visible {
+    outline-offset: 0;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

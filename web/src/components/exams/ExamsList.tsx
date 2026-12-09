@@ -72,54 +72,44 @@ export function ExamsList({ initialExams }: ExamsListProps) {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="min-w-0 space-y-6">
+      <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-chalk-700 hover:underline"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Về trang chủ</Link>
+      <div className="flex flex-wrap items-end justify-between gap-5 border-b border-paper-300 pb-7">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Đề thi &amp; Ma trận chuẩn mới
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Quản lý Ma trận, Bản Đặc tả theo Công văn 7991 (THCS/THPT) và Thông
-            tư 27 (Tiểu học).
-          </p>
+          <p className="desk-kicker mb-3">Bàn soạn giáo viên / Thư mục cá nhân</p>
+          <h1 className="desk-title">Hồ sơ của thầy cô</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600">Ma trận &amp; Bản đặc tả đã lưu, sẵn sàng để tiếp tục soạn hoặc tạo bản sao cho lần kiểm tra tới.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Về trang chủ
-          </Link>
-
-          <Link
             href="/exams/matrix"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+            className="desk-button desk-button-primary"
           >
             <Plus className="h-4 w-4" />
-            Tạo từ mẫu
+            Mở khung mới
           </Link>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Bộ lọc */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+      <section aria-label="Tìm và lọc hồ sơ" className="flex flex-wrap items-center justify-between gap-4">
+        <div className="relative w-full min-w-0 sm:max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
+            aria-label="Tìm hồ sơ theo tên, môn học hoặc khối lớp"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm theo tên đề, môn học, khối lớp..."
-            className="w-full rounded-xl border border-slate-200 py-2 pr-3 pl-9 text-sm text-slate-800 outline-none focus:border-indigo-500"
+            className="min-h-11 w-full rounded-md border border-paper-300 bg-paper-50 py-2 pr-3 pl-9 text-sm text-slate-800 placeholder:text-slate-500"
           />
         </div>
 
@@ -134,12 +124,9 @@ export function ExamsList({ initialExams }: ExamsListProps) {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={standardFilter === tab.id}
               onClick={() => setStandardFilter(tab.id)}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                standardFilter === tab.id
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
+              className="desk-mode text-xs"
             >
               {tab.label}
             </button>
@@ -149,98 +136,49 @@ export function ExamsList({ initialExams }: ExamsListProps) {
 
       {/* Danh sách */}
       {filtered.length === 0 ? (
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-300" />
+        <section className="border-y border-paper-300 bg-paper-50 px-5 py-14 text-center">
+          <FileSpreadsheet aria-hidden="true" className="mx-auto h-10 w-10 text-chalk-600" strokeWidth={1.25} />
           <h2 className="mt-3 text-base font-bold text-slate-900">
             {exams.length === 0
               ? "Chưa có Ma trận / Đề thi nào"
               : "Không tìm thấy đề thi phù hợp"}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Bấm nút &ldquo;Dựng Ma trận &amp; Đề mới&rdquo; để tạo nhanh khung
-            đề chuẩn 10,00 điểm trong vài giây.
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
+            {exams.length === 0 ? "Mở khung theo cấp học rồi điền nội dung. Không cần kẻ bảng lại và không tốn lượt AI." : "Thử từ khóa khác hoặc chọn lại bộ lọc để xem hồ sơ đã lưu."}
           </p>
           <Link
             href="/exams/matrix"
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+            className="desk-button desk-button-primary mt-5"
           >
             <Plus className="h-4 w-4" />
             Tạo Ma trận đầu tiên
           </Link>
         </section>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((exam) => {
-            const isExactTen = Math.round(Number(exam.total_points) * 100) === 1000;
-            return (
-              <div
-                key={exam.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                      {exam.standard_type === "tt27" ? "TT 27" : "CV 7991"}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        isExactTen
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-amber-50 text-amber-700"
-                      }`}
-                    >
-                      {formatScoreVi(Number(exam.total_points))} điểm
-                    </span>
-                  </div>
-
-                  <h2 className="mt-3 line-clamp-2 text-base font-bold text-slate-900">
-                    {exam.title}
-                  </h2>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    {[exam.subject, exam.grade].filter(Boolean).join(" • ") ||
-                      "Chưa ghi môn / khối"}
-                  </p>
-
-                  <div className="mt-2 inline-flex items-center gap-1 text-xs text-slate-500">
-                    <Clock className="h-3.5 w-3.5" />
-                    {exam.duration_minutes} phút
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Link
-                      href={`/exams/matrix?examId=${exam.id}`}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Mở &amp; chỉnh
-                    </Link>
-                    <Link href={`/exams/matrix?copyFrom=${encodeURIComponent(exam.id)}`} title="Tạo bản nháp mới từ hồ sơ ma trận; giữ nguyên bản gốc, chưa sao chép câu hỏi/đáp án" className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"><Copy className="h-3.5 w-3.5" />Tạo bản sao</Link>
-                    <span
-                      title="Sẽ mở ở Bước 1.4 – 1.5"
-                      className="inline-flex cursor-not-allowed items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-400"
-                    >
-                      <Lock className="h-3 w-3" />
-                      Soạn câu hỏi
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(exam)}
-                    title="Xóa đề thi"
-                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+        <section aria-label="Hồ sơ đã lưu" className="border border-paper-300 bg-paper-50">
+          <div className="flex flex-wrap justify-between gap-2 border-b border-paper-300 px-5 py-3 text-xs text-slate-600"><span>{filtered.length} hồ sơ</span><span>Cập nhật gần nhất ở trên</span></div>
+          <ul className="divide-y divide-paper-300">
+            {filtered.map((exam) => <li key={exam.id} className="flex min-w-0 flex-wrap items-center gap-4 p-5 sm:p-6">
+              <span aria-hidden="true" className="hidden h-14 w-11 shrink-0 items-center justify-center border border-paper-300 bg-white text-chalk-600 sm:flex"><FileSpreadsheet className="h-5 w-5" strokeWidth={1.25} /></span>
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="text-xs font-semibold text-chalk-600">{exam.standard_type === "tt27" ? "TT 27 · Tiểu học" : "CV 7991 · THCS / THPT"}</p>
+                <h2 className="mt-1.5 text-base font-semibold text-chalk-950"><Link href={`/exams/matrix?examId=${exam.id}`} className="break-words hover:underline">{exam.title}</Link></h2>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                  <span>{[exam.subject, exam.grade].filter(Boolean).join(" · ") || "Chưa ghi môn / khối"}</span>
+                  <span className="inline-flex items-center gap-1"><Clock aria-hidden="true" className="h-3.5 w-3.5" />{exam.duration_minutes} phút</span>
+                  <span>{formatScoreVi(Number(exam.total_points))} điểm</span>
                 </div>
               </div>
-            );
-          })}
-        </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={`/exams/matrix?examId=${exam.id}`} className="desk-button text-xs"><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Mở &amp; chỉnh</Link>
+                <Link href={`/exams/matrix?copyFrom=${encodeURIComponent(exam.id)}`} title="Tạo bản nháp mới từ hồ sơ ma trận; giữ nguyên bản gốc, chưa sao chép câu hỏi/đáp án" className="desk-button text-xs"><Copy aria-hidden="true" className="h-3.5 w-3.5" />Tạo bản sao</Link>
+                <button type="button" onClick={() => handleDelete(exam)} aria-label={`Xóa hồ sơ ${exam.title}`} title="Xóa đề thi" className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700"><Trash2 aria-hidden="true" className="h-4 w-4" /></button>
+              </div>
+            </li>)}
+          </ul>
+        </section>
       )}
+      <p className="flex items-start gap-2 text-xs leading-5 text-slate-600"><Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />Soạn câu hỏi và trộn đề sẽ được bổ sung ở bước tiếp theo. Khung hiện tại là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên môn.</p>
     </div>
   );
 }

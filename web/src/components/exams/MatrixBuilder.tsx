@@ -28,6 +28,7 @@ import { focusMatrixField, matrixFields } from "@/lib/exams/matrixFields";
 import { MatrixSettings } from "./MatrixSettings";
 import { MatrixStart } from "./MatrixStart";
 import { MatrixQuickEditor } from "./MatrixQuickEditor";
+import { MatrixDeskOutline } from "./MatrixDeskOutline";
 import { DocumentFormSettings } from "./DocumentFormSettings";
 import { createDocumentProfile, loadDefaultDocumentProfile, normalizeDocumentProfile, saveDefaultDocumentProfile, type DocumentProfile } from "@/lib/exams/documentProfile";
 import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
@@ -51,6 +52,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   TableProperties,
   Trash2,
 } from "lucide-react";
@@ -406,22 +408,23 @@ export function MatrixBuilder({
   }} />;
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       {/* Header hành động */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+      <div className="flex flex-wrap items-end justify-between gap-5 border-b border-paper-300 pb-6">
+        <div className="min-w-0">
+          <p className="desk-kicker mb-3">Bàn soạn giáo viên / {matrix.standard === "tt27" ? "Tiểu học" : "THCS – THPT"}</p>
+          <h1 className="font-editorial text-2xl leading-tight text-chalk-900 sm:text-3xl">
             {view === "quick" ? "Điền Ma trận & Bản đặc tả" : "Dựng Ma trận & Bản Đặc tả Đề thi"}
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Lập ma trận, kiểm tra cấu hình và xuất Word bằng code thuần, không tốn lượt AI.
+          <p className="mt-2 text-sm text-slate-600">
+            {view === "quick" ? "Nhập ngay trên tài liệu. Khung và phần trình bày đã sẵn sàng." : "Điều chỉnh cấu trúc chuyên môn; nội dung đã nhập vẫn được giữ."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div aria-label="Lưu và xuất hồ sơ" className="flex flex-wrap items-center gap-2">
           <Link
             href="/exams"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            className="desk-button"
           >
             <ArrowLeft className="h-4 w-4" />
             Danh sách đề thi
@@ -431,7 +434,7 @@ export function MatrixBuilder({
             type="button"
             disabled={exportingDocx}
             onClick={() => handleExportDocx(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50"
+            className="desk-button desk-button-export"
           >
             {exportingDocx ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -441,13 +444,13 @@ export function MatrixBuilder({
             Word bản nháp
           </button>
 
-          {view === "advanced" && <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 disabled:opacity-50">Xuất Word đã kiểm tra</button>}
+          {view === "advanced" && <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="desk-button">Xuất Word đã kiểm tra</button>}
 
           <button
             type="button"
             disabled={saving}
             onClick={() => handleSaveExam("draft")}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+            className="desk-button desk-button-primary"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -456,40 +459,43 @@ export function MatrixBuilder({
             )}
             {examId ? "Cập nhật bản nháp" : "Lưu bản nháp"}
           </button>
-          {view === "advanced" && <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button>}
+          {view === "advanced" && <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="desk-button">Lưu đã kiểm tra</button>}
         </div>
       </div>
 
-      {copiedFromTitle && !examId && <p role="status" className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-800">Đang tạo bản sao từ “{copiedFromTitle}”. Chỉ lưu thành bản mới khi thầy cô bấm Lưu; bản gốc không thay đổi. Hiện sao chép hồ sơ ma trận, không sao chép câu hỏi/đáp án.</p>}
-      <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "quick" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Điền nội dung</button>
-        <button type="button" aria-expanded={editingForm} aria-controls="document-form-settings" onClick={() => setEditingForm(!editingForm)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Sửa biểu mẫu</button>
-        <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${view === "advanced" ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-600"}`}>Chỉnh nâng cao</button>
-        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto text-xs font-semibold text-indigo-700">Chọn mẫu khác</button>
+      {copiedFromTitle && !examId && <p role="status" className="rounded-md border border-chalk-200 bg-chalk-50 p-3 text-sm text-chalk-800">Đang tạo bản sao từ “{copiedFromTitle}”. Chỉ lưu thành bản mới khi thầy cô bấm Lưu; bản gốc không thay đổi. Hiện sao chép hồ sơ ma trận, không sao chép câu hỏi/đáp án.</p>}
+      <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-paper-300">
+        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className="desk-mode">Điền nội dung</button>
+        <button type="button" aria-expanded={editingForm} aria-controls="document-form-settings" onClick={() => setEditingForm(!editingForm)} className="desk-mode"><SlidersHorizontal aria-hidden="true" className="h-4 w-4" />Sửa biểu mẫu</button>
+        <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className="desk-mode">Chỉnh nâng cao</button>
+        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto min-h-11 px-3 text-xs font-semibold text-chalk-700 hover:underline">Chọn mẫu khác</button>
       </nav>
-      {editingForm && <div id="document-form-settings"><DocumentFormSettings profile={matrix.documentProfile ?? createDocumentProfile(matrix.standard)} standard={matrix.standard} onChange={changeDocumentProfile} onSaveDefault={saveDefaultForm} onLoadDefault={loadDefaultForm} /></div>}
+      <div id="document-form-settings" hidden={!editingForm}>{editingForm && <DocumentFormSettings profile={matrix.documentProfile ?? createDocumentProfile(matrix.standard)} standard={matrix.standard} onChange={changeDocumentProfile} onSaveDefault={saveDefaultForm} onLoadDefault={loadDefaultForm} />}</div>
 
       {errorMsg && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div role="status" className="flex items-start gap-2 rounded-md border border-chalk-200 bg-chalk-50 px-4 py-3 text-sm text-chalk-800">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {view === "quick" ? <>
+      {view === "quick" ? <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[208px_minmax(0,1fr)]">
+        <MatrixDeskOutline config={matrix} />
+        <div className="min-w-0 space-y-4">
         <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} schoolName={schoolName} teacherName={teacherName} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
         <MatrixValidationSummary validation={validation} onNavigate={handleNavigateIssue} />
-        <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700"><summary className="cursor-pointer font-semibold">Hoàn thiện & lưu/xuất đã kiểm tra</summary><p className="mt-3 text-xs text-slate-500">Chỉ bật khi các mục kiểm tra cấu hình đã đủ; vẫn cần duyệt chuyên môn và hướng dẫn của đơn vị.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Lưu đã kiểm tra</button><button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Xuất Word đã kiểm tra</button></div></details>
-      </> : <>
+        <details className="desk-fold"><summary>Hoàn thiện & lưu/xuất đã kiểm tra</summary><p className="mt-3 text-xs text-slate-600">Chỉ bật khi các mục kiểm tra cấu hình đã đủ; vẫn cần duyệt chuyên môn và hướng dẫn của đơn vị.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="desk-button desk-button-primary">Lưu đã kiểm tra</button><button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} className="desk-button desk-button-export">Xuất Word đã kiểm tra</button></div></details>
+        </div>
+      </div> : <>
       {/* Thông tin đề thi & chọn chuẩn */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <section className="rounded-md border border-paper-300 bg-paper-50 p-5">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <label
@@ -504,7 +510,7 @@ export function MatrixBuilder({
               value={title}
               onChange={(e) => { setTitle(e.target.value); markMetadataChanged(); }}
               placeholder="VD: Kiểm tra Giữa kỳ I - Toán 8"
-              className={`w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 ${matrixFieldClassName}`}
+              className={`desk-field ${matrixFieldClassName}`}
             />
             <MatrixFieldError issues={validation.issues} fieldId={matrixFields.title} />
           </div>
@@ -521,7 +527,7 @@ export function MatrixBuilder({
               value={subject}
               data-empty={!subject}
               onChange={(e) => { setSubject(e.target.value); markMetadataChanged(); }}
-              className={`w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`}
+              className={`desk-field ${matrixFieldClassName}`}
             >
               <option value="">Chọn môn học</option>
               {subject && !STANDARD_SUBJECTS.includes(subject) && (
@@ -548,7 +554,7 @@ export function MatrixBuilder({
               value={grade}
               data-empty={!grade}
               onChange={(e) => { setGrade(e.target.value); markMetadataChanged(); }}
-              className={`w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`}
+              className={`desk-field ${matrixFieldClassName}`}
             >
               <option value="">Chọn khối lớp</option>
               {grade && !ALL_STANDARD_GRADES.includes(grade) && (
@@ -581,7 +587,7 @@ export function MatrixBuilder({
               max={180}
               value={durationMinutes}
               onChange={(e) => { setDurationMinutes(Number(e.target.value)); markMetadataChanged(); }}
-              className={`w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 ${matrixFieldClassName}`}
+              className={`desk-field ${matrixFieldClassName}`}
             />
             <MatrixFieldError issues={validation.issues} fieldId={matrixFields.duration} />
           </div>
@@ -596,10 +602,10 @@ export function MatrixBuilder({
             <button
               type="button"
               onClick={() => handleSwitchStandard("cv7991")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-md px-3 py-2 text-xs font-semibold transition ${
                 matrix.standard === "cv7991"
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  ? "bg-chalk-800 text-white"
+                  : "bg-paper-200 text-slate-700 hover:bg-chalk-50"
               }`}
             >
               THCS / THPT (Công văn 7991)
@@ -607,10 +613,10 @@ export function MatrixBuilder({
             <button
               type="button"
               onClick={() => handleSwitchStandard("tt27")}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-md px-3 py-2 text-xs font-semibold transition ${
                 matrix.standard === "tt27"
-                  ? "bg-indigo-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  ? "bg-chalk-800 text-white"
+                  : "bg-paper-200 text-slate-700 hover:bg-chalk-50"
               }`}
             >
               Tiểu học (Thông tư 27)
@@ -618,14 +624,14 @@ export function MatrixBuilder({
             <button
               type="button"
               onClick={handleApplyPreset}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+              className="desk-button min-h-9 px-2.5 py-1.5 text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Nạp mẫu tham khảo 10 điểm
             </button>
           </div>
 
-          <div {...matrixFieldProps(validation.issues, matrixFields.questionTypes)} tabIndex={-1} className={`flex flex-wrap items-center gap-2 rounded-xl border border-transparent p-1 text-xs focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>
+          <div {...matrixFieldProps(validation.issues, matrixFields.questionTypes)} tabIndex={-1} className={`flex flex-wrap items-center gap-2 rounded-md border border-transparent p-1 text-xs focus:outline-2 focus:outline-chalk-600 ${matrixFieldClassName}`}>
             <span className="font-semibold text-slate-600">
               Dạng câu &amp; điểm mặc định (câu mới):
             </span>
@@ -634,10 +640,10 @@ export function MatrixBuilder({
               return (
                 <div
                   key={qType}
-                  className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 transition ${
+                  className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 transition ${
                     isChecked
-                      ? "border-indigo-200 bg-indigo-50/60"
-                      : "border-slate-200 bg-slate-50 opacity-65"
+                      ? "border-chalk-200 bg-chalk-50"
+                      : "border-paper-300 bg-paper-100 opacity-65"
                   }`}
                 >
                   <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
@@ -647,7 +653,7 @@ export function MatrixBuilder({
                       onChange={(e) =>
                         handleToggleQuestionType(qType, e.target.checked)
                       }
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-chalk-700 focus:ring-chalk-500"
                     />
                     <span>{QUESTION_TYPE_LABELS[qType].short}</span>
                   </label>
@@ -683,7 +689,7 @@ export function MatrixBuilder({
       <MatrixValidationSummary validation={validation} onNavigate={handleNavigateIssue} />
 
       {/* Thanh tổng kết điểm tròn 10,00 + tỷ lệ % */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <section className="rounded-md border border-paper-300 bg-paper-50 p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
             {summary.isExactTen ? (
@@ -706,7 +712,7 @@ export function MatrixBuilder({
                   </span>
                 </span>
                 {!summary.isExactTen && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  <span className="rounded-sm bg-paper-200 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
                     {summary.deltaFromTen > 0
                       ? `Đang thừa +${formatScoreVi(summary.deltaFromTen)} điểm`
                       : `Đang thiếu ${formatScoreVi(Math.abs(summary.deltaFromTen))} điểm`}
@@ -725,14 +731,14 @@ export function MatrixBuilder({
           </div>
 
           {/* Tab chuyển đổi Ma trận / Đặc tả */}
-          <div className="flex rounded-xl bg-white p-1 text-xs font-semibold shadow-2xs">
+          <div className="flex border-b border-paper-300 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setActiveTab("matrix")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                 activeTab === "matrix"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-chalk-800 text-white"
+                  : "text-slate-600 hover:text-chalk-900"
               }`}
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
@@ -743,8 +749,8 @@ export function MatrixBuilder({
               onClick={() => setActiveTab("spec")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
                 activeTab === "spec"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-chalk-800 text-white"
+                  : "text-slate-600 hover:text-chalk-900"
               }`}
             >
               <TableProperties className="h-3.5 w-3.5" />
@@ -756,7 +762,7 @@ export function MatrixBuilder({
 
       {/* TAB 1: BẢNG MA TRẬN */}
       {activeTab === "matrix" ? (
-        <section {...matrixFieldProps(validation.issues, matrixFields.table)} tabIndex={-1} className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-xs focus:outline-2 focus:outline-indigo-500 ${matrixFieldClassName}`}>
+        <section {...matrixFieldProps(validation.issues, matrixFields.table)} tabIndex={-1} className={`rounded-md border border-paper-300 bg-paper-50 p-5 focus:outline-2 focus:outline-chalk-600 ${matrixFieldClassName}`}>
           <MatrixFieldError issues={validation.issues} fieldId={matrixFields.table} />
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -772,14 +778,14 @@ export function MatrixBuilder({
               id={matrixFields.addTopic}
               type="button"
               onClick={handleAddTopic}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+              className="desk-button desk-button-primary min-h-9 px-3 py-1.5 text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
               Thêm Chủ đề / Bài học
             </button>
           </div>
 
-          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+            <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-paper-300 bg-paper-100 px-3.5 py-2 text-[11px] text-slate-600">
             <span>
               <strong className="text-slate-800">
                 {levelLabels.nhan_biet.short}:
@@ -811,7 +817,7 @@ export function MatrixBuilder({
               }`}
             >
               <thead>
-                <tr className="bg-slate-100 text-slate-700">
+                  <tr className="bg-paper-100 text-slate-700">
                   <th
                     rowSpan={2}
                     className="w-8 border border-slate-300 px-2 py-2 text-center"
@@ -877,11 +883,11 @@ export function MatrixBuilder({
                     points: 0,
                   };
                   return (
-                    <tr key={row.id} className="hover:bg-slate-50/70">
-                      <td className="border border-slate-200 px-2 py-2 text-center font-medium text-slate-500">
+                    <tr key={row.id} className="hover:bg-chalk-50">
+                      <td className="border border-paper-300 px-2 py-2 text-center font-medium text-slate-500">
                         {idx + 1}
                       </td>
-                      <td className="border border-slate-200 p-1.5">
+                      <td className="border border-paper-300 p-1.5">
                         <input
                           {...matrixFieldProps(validation.issues, matrixFields.topicName(idx))}
                           aria-label={`Tên chủ đề dòng ${idx + 1}`}
@@ -895,7 +901,7 @@ export function MatrixBuilder({
                             )
                           }
                           placeholder={`Nhập tên chủ đề ${idx + 1}...`}
-                          className={`w-full rounded-lg border border-transparent px-2 py-1 text-xs font-medium text-slate-900 outline-none focus:border-indigo-300 focus:bg-white ${matrixFieldClassName}`}
+                          className={`desk-field ${matrixFieldClassName}`}
                         />
                         <MatrixFieldError issues={validation.issues} fieldId={matrixFields.topicName(idx)} />
                       </td>
@@ -906,7 +912,7 @@ export function MatrixBuilder({
                           return (
                             <td
                               key={`${row.id}-${qType}-${level}`}
-                              className="border border-slate-200 p-1 text-center"
+                              className="border border-paper-300 p-1 text-center"
                             >
                               <input
                                 {...matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level))}
@@ -926,10 +932,10 @@ export function MatrixBuilder({
                                     e.target.value
                                   )
                                 }
-                                className={`w-11 rounded border px-1 py-1 text-center text-xs outline-none focus:border-indigo-500 ${matrixFieldClassName} ${
+                              className={`w-11 rounded border px-1 py-1 text-center text-xs outline-none focus:border-chalk-500 ${matrixFieldClassName} ${
                                   val > 0
-                                    ? "border-indigo-200 bg-indigo-50/60 font-bold text-indigo-800"
-                                    : "border-slate-200 bg-white text-slate-500"
+                                    ? "border-chalk-200 bg-chalk-50"
+                                    : "border-paper-300 bg-paper-100 opacity-65"
                                 }`}
                               />
                               <MatrixFieldError issues={validation.issues} fieldId={matrixFields.count(idx, qType, level)} />
@@ -937,18 +943,18 @@ export function MatrixBuilder({
                           );
                         })
                       )}
-                      <td className="border border-slate-200 px-2 py-2 text-center font-bold text-slate-800">
+                      <td className="border border-paper-300 px-2 py-2 text-center font-bold text-slate-800">
                         {rowTotal.count}
                       </td>
-                      <td className="border border-slate-200 px-2 py-2 text-center font-bold text-indigo-700">
+                      <td className="border border-paper-300 px-2 py-2 text-center font-bold text-chalk-700">
                         {formatScoreVi(rowTotal.points)}
                       </td>
-                      <td className="border border-slate-200 px-1 py-2 text-center">
+                      <td className="border border-paper-300 px-1 py-2 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveTopic(row.id)}
                           title="Xóa chủ đề"
-                          className="rounded p-1 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                          className="min-h-9 min-w-9 rounded-sm p-1 text-slate-500 transition hover:bg-red-50 hover:text-red-700"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -959,7 +965,7 @@ export function MatrixBuilder({
               </tbody>
 
               <tfoot>
-                <tr className="bg-slate-100 font-bold text-slate-800">
+                <tr className="bg-paper-100 text-slate-700">
                   <td
                     colSpan={2}
                     className="border border-slate-300 px-3 py-2 text-right"
@@ -979,13 +985,13 @@ export function MatrixBuilder({
                       );
                     })
                   )}
-                  <td className="border border-slate-300 bg-indigo-100 px-2 py-2 text-center text-indigo-900">
+                  <td className="border border-slate-300 bg-chalk-100 px-2 py-2 text-center text-chalk-900">
                     {summary.totalQuestions}
                   </td>
                   <td colSpan={2} className="border border-slate-300" />
                 </tr>
 
-                <tr className="bg-slate-50 font-semibold text-slate-800">
+                <tr className="bg-paper-50 font-semibold text-slate-800">
                   <td
                     colSpan={2}
                     className="border border-slate-300 px-3 py-2 text-right"
@@ -996,7 +1002,7 @@ export function MatrixBuilder({
                     <td
                       key={`pts-${qType}`}
                       colSpan={3}
-                      className="border border-slate-300 px-2 py-2 text-center text-indigo-700"
+                      className="border border-slate-300 px-2 py-2 text-center text-chalk-700"
                     >
                       {formatScoreVi(summary.byType[qType].points)} điểm (
                       {summary.byType[qType].percent}%)
@@ -1008,8 +1014,8 @@ export function MatrixBuilder({
                   <td
                     className={`border border-slate-300 px-2 py-2 text-center font-bold ${
                       summary.isExactTen
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-slate-100 text-slate-700"
+                        ? "bg-chalk-100 text-chalk-800"
+                        : "bg-paper-200 text-slate-700"
                     }`}
                   >
                     {formatScoreVi(summary.totalPoints)}

@@ -48,22 +48,24 @@ export interface MatrixExportMeta {
 
 const FONT_NAME = "Times New Roman";
 
-const SINGLE_BORDER = { style: BorderStyle.SINGLE, size: 4, color: "334155" };
-
-const CELL_BORDERS = {
-  top: SINGLE_BORDER,
-  bottom: SINGLE_BORDER,
-  left: SINGLE_BORDER,
-  right: SINGLE_BORDER,
-};
+const OUTER_BORDER = { style: BorderStyle.SINGLE, size: 6, space: 0, color: "334155" };
+const INNER_BORDER = { style: BorderStyle.SINGLE, size: 4, space: 0, color: "334155" };
 
 const TABLE_BORDERS = {
-  top: SINGLE_BORDER,
-  bottom: SINGLE_BORDER,
-  left: SINGLE_BORDER,
-  right: SINGLE_BORDER,
-  insideHorizontal: SINGLE_BORDER,
-  insideVertical: SINGLE_BORDER,
+  top: OUTER_BORDER,
+  bottom: OUTER_BORDER,
+  left: OUTER_BORDER,
+  right: OUTER_BORDER,
+  insideHorizontal: INNER_BORDER,
+  insideVertical: INNER_BORDER,
+};
+
+const TABLE_CELL_MARGINS = {
+  top: 30,
+  bottom: 30,
+  left: 20,
+  right: 20,
+  marginUnitType: WidthType.DXA,
 };
 
 /** Chia tổng độ rộng (twips) thành mảng số nguyên khớp tuyệt đối cho tblGrid. */
@@ -111,12 +113,11 @@ function makeCell(
     keepNext?: boolean;
   }
 ): TableCell {
-  const padX = options?.compact ? 18 : 50;
+  const padX = options?.compact ? 18 : 45;
   return new TableCell({
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.CENTER,
-    borders: CELL_BORDERS,
     width: options?.widthPct
       ? { size: options.widthPct, type: WidthType.PERCENTAGE }
       : undefined,
@@ -124,8 +125,8 @@ function makeCell(
       ? { type: ShadingType.CLEAR, fill: options.shading }
       : undefined,
     margins: {
-      top: 40,
-      bottom: 40,
+      top: 30,
+      bottom: 30,
       left: padX,
       right: padX,
     },
@@ -162,7 +163,6 @@ function makeRichCell(
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.TOP,
-    borders: CELL_BORDERS,
     width: options?.widthPct
       ? { size: options.widthPct, type: WidthType.PERCENTAGE }
       : undefined,
@@ -170,10 +170,10 @@ function makeRichCell(
       ? { type: ShadingType.CLEAR, fill: options.shading }
       : undefined,
     margins: {
-      top: 40,
-      bottom: 40,
-      left: 55,
-      right: 55,
+      top: 30,
+      bottom: 30,
+      left: 50,
+      right: 50,
     },
     children: paragraphs.length > 0 ? paragraphs : [new Paragraph("")],
   });
@@ -195,15 +195,15 @@ export async function buildMatrixDocxBlob(
   const hasEssay = activeTypes.includes("essay");
   const levelLabels = getCognitiveLabels(config.standard);
 
-  // Lề chuẩn gọn; bảng dùng 100% pct + fixed layout nên tự co giãn khi đổi A4 Dọc/Ngang hoặc đổi lề in trong Word
+  // Lề chuẩn gọn; bảng dùng 99% pct căn giữa + tblCellMar ghi đè lề 108 twips mặc định của TableNormal
   const isLandscape = profile.orientation === "landscape";
-  const marginTopMm = 15;
-  const marginBottomMm = 15;
+  const marginTopMm = 12;
+  const marginBottomMm = 12;
   const marginLeftMm = isLandscape ? 15 : 18;
   const marginRightMm = 15;
   const pageWidthMm = isLandscape ? 297 : 210;
   const usableWidthTwips = Math.floor(
-    convertMillimetersToTwip(pageWidthMm - marginLeftMm - marginRightMm)
+    convertMillimetersToTwip(pageWidthMm - marginLeftMm - marginRightMm) * 0.99
   );
 
   // ===== BẢNG I: KHUNG MA TRẬN (THEO PHỤ LỤC 1 CV 7991 / TT 27) =====
@@ -559,8 +559,11 @@ export async function buildMatrixDocxBlob(
 
   const matrixTable = new Table({
     layout: TableLayoutType.FIXED,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 99, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.CENTER,
+    indent: { size: 0, type: WidthType.DXA },
     columnWidths: matrixColWidths,
+    margins: TABLE_CELL_MARGINS,
     borders: TABLE_BORDERS,
     rows: [
       ...matrixHeaderRows,
@@ -890,8 +893,11 @@ export async function buildMatrixDocxBlob(
 
   const specTable = new Table({
     layout: TableLayoutType.FIXED,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 99, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.CENTER,
+    indent: { size: 0, type: WidthType.DXA },
     columnWidths: specColWidths,
+    margins: TABLE_CELL_MARGINS,
     borders: TABLE_BORDERS,
     rows: [...specHeaderRows, ...specRows, ...specFooterRows],
   });
@@ -944,8 +950,11 @@ export async function buildMatrixDocxBlob(
 
   const detailTable = new Table({
     layout: TableLayoutType.FIXED,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 99, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.CENTER,
+    indent: { size: 0, type: WidthType.DXA },
     columnWidths: detailColWidths,
+    margins: TABLE_CELL_MARGINS,
     borders: TABLE_BORDERS,
     rows: [
       new TableRow({
@@ -1022,8 +1031,11 @@ export async function buildMatrixDocxBlob(
 
   const signatureTable = new Table({
     layout: TableLayoutType.FIXED,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 99, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.CENTER,
+    indent: { size: 0, type: WidthType.DXA },
     columnWidths: sigColWidths,
+    margins: TABLE_CELL_MARGINS,
     borders: {
       top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
       bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
@@ -1209,9 +1221,8 @@ export async function buildMatrixDocxBlob(
           ...(profile.sections.specification
             ? [
                 new Paragraph({
-                  pageBreakBefore: isLandscape,
                   keepNext: true,
-                  spacing: { before: isLandscape ? 0 : 120, after: 100 },
+                  spacing: { before: 100, after: 80 },
                   children: [
                     new TextRun({
                       text: profile.labels.specificationTitle,

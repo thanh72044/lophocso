@@ -106,15 +106,32 @@ test("Cảnh báo và tổng điểm dùng đúng từ nhận định/phần tr�
   assert.ok(specHtml.includes("câu/phần trả lời"));
 });
 
-test("Word nháp đồng bộ thuật ngữ mới và chú giải nhận thức, không đổi tổng câu/điểm", async () => {
+test("Word đồng bộ thuật ngữ mới khi bật bảng chi tiết câu và giữ bảng sạch, không đổi tổng câu/điểm", async () => {
   const config = matrix.createPresetMatrix("cv7991");
+  config.documentProfile = {
+    version: 1,
+    name: "Đầy đủ",
+    orientation: "landscape",
+    labels: {
+      documentTitle: "MA TRẬN VÀ BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+      matrixTitle: "I. KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KÌ",
+      specificationTitle: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+      topic: "Chủ đề/Chương",
+      content: "Nội dung/đơn vị kiến thức",
+      requirement: "Yêu cầu cần đạt",
+      allocation: "Số câu hỏi ở các mức độ đánh giá",
+    },
+    sections: { specification: true, questionDetails: true, guidance: true, signatures: true, competency: true },
+    signatureLabels: ["DUYỆT CỦA BAN GIÁM HIỆU", "TỔ TRƯỞNG CHUYÊN MÔN", "NGƯỜI RA ĐỀ"],
+  };
   const essay = matrix.getQuestionPlans(config.topics[0], "essay", config)[0];
   essay.parts = [{ id: "a", label: "a", level: "nhan_biet", points: 1 }];
   const before = JSON.stringify(config);
   const blob = await buildMatrixDocxBlob(config, { title: "Test", subject: "Toán", grade: "Lớp 8", durationMinutes: 45, isPro: true, draft: true });
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const xml = await zip.file("word/document.xml").async("string");
-  for (const text of ["Nhận định a:", "Phần trả lời a:", "Mức độ nhận thức / Biểu điểm thành phần", "21 câu độc lập / 27 đơn vị đánh giá", matrix.getCognitiveDescriptions("cv7991").nhan_biet]) assert.ok(xml.includes(text), text);
+  for (const text of ["Nhận định a:", "Phần trả lời a:", "Mức độ nhận thức / Biểu điểm thành phần", "Công văn 7991/BGDĐT-GDTrH"]) assert.ok(xml.includes(text), text);
   assert.ok(!xml.includes("Ý a:"));
+  assert.ok(!xml.includes("Cần bổ sung:"));
   assert.equal(JSON.stringify(config), before);
 });

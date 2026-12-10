@@ -60,7 +60,7 @@ test("Đề mới để trống tên/môn/khối, gợi ý màu mờ và không 
     assert.match(html, new RegExp(`<button[^>]*disabled=""[^>]*>${label}</button>`));
   }
   const draftButton = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
-    .find(([, , content]) => content.replace(/<[^>]*>/g, "").trim() === "Word bản nháp");
+    .find(([, , content]) => content.replace(/<[^>]*>/g, "").trim() === "Tải Word (.docx)");
   assert.ok(draftButton);
   assert.doesNotMatch(draftButton[1], /\sdisabled(?:=|\s|$)/);
 });

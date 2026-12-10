@@ -121,6 +121,7 @@ export function MatrixBuilder({
   const [activeTab, setActiveTab] = useState<"matrix" | "spec">("matrix");
   const [saving, setSaving] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [showExportPrompt, setShowExportPrompt] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [navigationTarget, setNavigationTarget] = useState<MatrixValidationIssue["target"] | null>(null);
@@ -355,18 +356,30 @@ export function MatrixBuilder({
       const safeName = (title.trim() || "Ma_tran_de_thi")
         .replace(/[\\/:*?"<>|]+/g, "_")
         .slice(0, 60);
-      a.download = `${draft ? "Ban_nhap_" : ""}Ma_tran_Dac_ta_${safeName}.docx`;
+      a.download = `Ma_tran_Dac_ta_${safeName}.docx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setSuccessMsg(draft ? "Đã xuất bản nháp Word, có đánh dấu nội dung chưa hoàn thiện." : "Đã xuất Word sau kiểm tra cấu hình. Giáo viên cần duyệt chuyên môn.");
+      setSuccessMsg(
+        draft
+          ? "Đã tải file Word chuẩn mẫu Bộ GD&ĐT (các ô chưa điền được để trống sạch để thầy cô gõ tiếp)."
+          : "Đã tải file Word chuẩn mẫu Bộ GD&ĐT sau kiểm tra cấu hình."
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Lỗi tạo file Word";
       setErrorMsg("Không xuất được file Word: " + msg);
     } finally {
       setExportingDocx(false);
     }
+  }
+
+  function handleRequestExportWord() {
+    if (validation.canFinalize) {
+      void handleExportDocx(false);
+      return;
+    }
+    setShowExportPrompt(true);
   }
 
   function applyDraft(draft: MatrixDraft) {
@@ -438,7 +451,7 @@ export function MatrixBuilder({
           <button
             type="button"
             disabled={exportingDocx}
-            onClick={() => handleExportDocx(true)}
+            onClick={handleRequestExportWord}
             className="desk-button desk-button-export text-xs"
           >
             {exportingDocx ? (
@@ -446,7 +459,7 @@ export function MatrixBuilder({
             ) : (
               <FileDown className="h-4 w-4" />
             )}
-            Word bản nháp
+            Tải Word (.docx)
           </button>
 
           {view === "advanced" && <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="desk-button text-xs">Xuất Word đã kiểm tra</button>}
@@ -1174,6 +1187,94 @@ export function MatrixBuilder({
       )}
       <MatrixQuestionDetails config={matrix} onChange={setMatrix} issues={validation.issues} />
       </>}
+
+      {showExportPrompt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="export-missing-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4 backdrop-blur-[1px]"
+        >
+          <div className="bento-card w-full max-w-lg space-y-4 p-6 shadow-xl">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                <AlertCircle className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h2
+                  id="export-missing-title"
+                  className="text-base font-bold text-zinc-900"
+                >
+                  Hồ sơ còn {validation.issues.length} mục chưa điền đầy đủ
+                </h2>
+                <p className="mt-1 text-xs leading-5 text-zinc-600">
+                  File Word tải về sẽ giữ <strong>sạch 100% đúng mẫu Bộ GD&amp;ĐT</strong> (không in dòng cảnh báo hay chữ cam vào tài liệu). Các ô chưa điền sẽ để trống để thầy cô gõ tiếp trực tiếp trên Word, hoặc bổ sung ngay trên web trước khi xuất.
+                </p>
+              </div>
+            </div>
+
+            <ul className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl border border-zinc-200/80 bg-[#f7f8fa] p-3 text-xs text-zinc-700">
+              {validation.issues.slice(0, 6).map((issue) => (
+                <li key={issue.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExportPrompt(false);
+                      handleNavigateIssue(issue);
+                    }}
+                    className="w-full rounded-lg px-2 py-1.5 text-left transition hover:bg-white hover:text-teal-800"
+                  >
+                    <span className="font-semibold text-zinc-900">• {issue.message}</span>
+                    <span className="mt-0.5 block text-[11px] text-zinc-500">
+                      {issue.location} → Bấm để điền ngay
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {validation.issues.length > 6 && (
+                <li className="px-2 pt-1 text-[11px] font-medium text-zinc-500">
+                  … và còn {validation.issues.length - 6} mục khác trong danh sách rà soát bên dưới.
+                </li>
+              )}
+            </ul>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowExportPrompt(false)}
+                className="desk-button text-xs"
+              >
+                Đóng
+              </button>
+              {validation.issues[0] && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstIssue = validation.issues[0];
+                    setShowExportPrompt(false);
+                    if (firstIssue) handleNavigateIssue(firstIssue);
+                  }}
+                  className="desk-button desk-button-primary text-xs"
+                >
+                  Bổ sung ngay trên web
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={exportingDocx}
+                onClick={() => {
+                  setShowExportPrompt(false);
+                  void handleExportDocx(true);
+                }}
+                className="desk-button desk-button-export text-xs"
+              >
+                <FileDown className="h-4 w-4" />
+                Vẫn tải Word sạch (để trống ô thiếu)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

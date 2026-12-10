@@ -168,7 +168,8 @@ test("Word dùng khung tùy biến, hướng giấy, chữ ký và là bảng ch
   profile.labels.topic = "NỘI DUNG ĐÁNH GIÁ RIÊNG";
   profile.signatureLabels = ["HIỆU TRƯỞNG", "TỔ TOÁN", "GIÁO VIÊN" ];
   const { xml, zip } = await documentXml(draft, { isPro: false });
-  for (const text of ["HỒ SƠ TỔ CHUYÊN MÔN", "NỘI DUNG ĐÁNH GIÁ RIÊNG", "HIỆU TRƯỞNG", "TỔ TOÁN", 'w:orient="landscape"', "<w:tbl>", "BẢN NHÁP"]) assert.ok(xml.includes(text), text);
+  for (const text of ["HỒ SƠ TỔ CHUYÊN MÔN", "NỘI DUNG ĐÁNH GIÁ RIÊNG", "HIỆU TRƯỞNG", "TỔ TOÁN", 'w:orient="landscape"', "<w:tbl>"]) assert.ok(xml.includes(text), text);
+  for (const unwanted of ["BẢN NHÁP", "Cần bổ sung:", "Vị trí:"]) assert.ok(!xml.includes(unwanted), unwanted);
   assert.ok(!xml.includes("<w:drawing>"));
   const page = xml.match(/<w:pgSz[^>]+>/)?.[0];
   assert.ok(page);
@@ -191,11 +192,12 @@ test("Word ẩn phần đã chọn, không xóa dữ liệu hay cho phép hoàn 
   await assert.rejects(buildMatrixDocxBlob(draft.matrix, { ...draft, isPro: true }));
 });
 
-test("Khung Word để trống phân bổ vẫn có hàng Bản đặc tả để nhập tiếp", async () => {
+test("Khung Word để trống phân bổ vẫn có hàng Bản đặc tả sạch để nhập tiếp", async () => {
   const draft = templates.createFormDraft("tt27");
   draft.matrix.topics = [matrix.createTopicRow("topic-1")];
   const { xml } = await documentXml(draft);
-  for (const text of ["Mức 1", "Mức 2", "Mức 3", "Chưa nhập yêu cầu cần đạt theo mức độ"]) assert.ok(xml.includes(text), text);
+  for (const text of ["Mức 1:", "Mức 2:", "Mức 3:"]) assert.ok(xml.includes(text), text);
+  for (const unwanted of ["Chưa nhập yêu cầu cần đạt", "Chưa nhập đơn vị nội dung", "Cần bổ sung:"]) assert.ok(!xml.includes(unwanted), unwanted);
 });
 
 test("Hồ sơ tùy biến đủ dữ liệu xuất bản đã kiểm tra, không áp lại mẫu điểm hoặc mất nội dung", async () => {
@@ -208,8 +210,8 @@ test("Hồ sơ tùy biến đủ dữ liệu xuất bản đã kiểm tra, khôn
   const before = JSON.stringify(draft.matrix);
   const { xml } = await documentXml(draft, { draft: false });
   assert.ok(xml.includes("MA TRẬN RIÊNG CỦA ĐƠN VỊ"));
-  assert.ok(xml.includes("ĐÃ KIỂM TRA CẤU HÌNH"));
   assert.ok(xml.includes(draft.matrix.topics[0].requirements.nhan_biet));
+  assert.ok(!xml.includes("ĐÃ KIỂM TRA CẤU HÌNH"));
   assert.ok(!xml.includes("DUYỆT CỦA BAN GIÁM HIỆU"));
   assert.equal(JSON.stringify(draft.matrix), before);
 });
@@ -256,9 +258,12 @@ test("Khung CV 7991 tách cột Chủ đề/Nội dung, có tầng Mức độ �
     "Tổng số điểm",
     "Tỉ lệ %",
     "Số câu hỏi ở các mức độ đánh giá",
-    "Phụ lục 1 Công văn 7991/BGDĐT-GDTrH",
+    "Công văn 7991/BGDĐT-GDTrH",
   ]) {
     assert.ok(xml.includes(phrase), phrase);
+  }
+  for (const unwanted of ["BẢN NHÁP", "Cần bổ sung:", "Vị trí:", "B45309"]) {
+    assert.ok(!xml.includes(unwanted), unwanted);
   }
 
   // Trường hợp biên: chỉ Tự luận, chỉ TNKQ hoặc tắt hết không bị vỡ bảng

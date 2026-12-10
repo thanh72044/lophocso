@@ -180,7 +180,7 @@ test("Cuộn/focus mở mọi details cha theo thứ tự và xử lý đích kh
   assert.equal(focusMatrixField("removed", { getElementById: () => null }), false);
 });
 
-test("Hướng dẫn sửa vẫn có trong Word nháp mà không làm thay đổi luồng xuất", async () => {
+test("Word xuất ra luôn sạch chuẩn mẫu Bộ GD&ĐT, không in danh sách lỗi chữ cam vào tài liệu", async () => {
   const { buildMatrixDocxBlob } = loadTypeScript("src/lib/exams/exportMatrixDocx.ts");
   const config = matrix.createPresetMatrix("cv7991");
   const blob = await buildMatrixDocxBlob(config, { ...meta, isPro: true, draft: true });
@@ -188,10 +188,9 @@ test("Hướng dẫn sửa vẫn có trong Word nháp mà không làm thay đổ
   const xml = await zip.file("word/document.xml").async("string");
   const documentText = xml.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&apos;", "'");
   assert.ok(documentText.includes(config.topics[0].topic));
-  assert.ok(xml.includes("thiếu yêu cầu cần đạt"));
-  assert.ok(xml.includes("Vị trí: Bản đặc tả"));
-  assert.ok(xml.includes("Yêu cầu cần đạt → Biết"));
-  assert.ok(xml.includes("BẢN NHÁP"));
+  for (const unwanted of ["Cần bổ sung:", "Vị trí: Bản đặc tả", "BẢN NHÁP", "B45309"]) {
+    assert.ok(!xml.includes(unwanted), unwanted);
+  }
 });
 
 test("Các đích thuộc bảng ma trận/metadata có liên kết trong component cha", () => {

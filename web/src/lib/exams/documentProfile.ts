@@ -39,7 +39,7 @@ export function createDocumentProfile(standard: StandardType): DocumentProfile {
         requirement: "Yêu cầu cần đạt",
         allocation: "Số câu hỏi ở các mức độ đánh giá",
       },
-      sections: { specification: true, questionDetails: true, guidance: true, signatures: true, competency: true },
+      sections: { specification: true, questionDetails: false, guidance: true, signatures: true, competency: true },
       signatureLabels: ["DUYỆT CỦA BAN GIÁM HIỆU", "TỔ TRƯỞNG CHUYÊN MÔN", "NGƯỜI RA ĐỀ"],
     };
   }
@@ -56,7 +56,7 @@ export function createDocumentProfile(standard: StandardType): DocumentProfile {
       requirement: "Yêu cầu cần đạt",
       allocation: "Số câu hỏi ở các mức độ đánh giá",
     },
-    sections: { specification: true, questionDetails: true, guidance: true, signatures: true, competency: true },
+    sections: { specification: true, questionDetails: false, guidance: true, signatures: true, competency: true },
     signatureLabels: ["DUYỆT CỦA BAN GIÁM HIỆU", "TỔ TRƯỞNG CHUYÊN MÔN", "NGƯỜI RA ĐỀ"],
   };
 }

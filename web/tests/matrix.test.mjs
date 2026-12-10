@@ -161,27 +161,46 @@ test("Chấm từng ý theo điểm riêng; bỏ trống không được tính �
   assert.throws(() => scoreTrueFalse4([true, true, true, true], [true, true, true, true], "per_statement", 1, [0.1, 0.1, 0.1, 0.1]));
 });
 
-test("Word chặn bản đã kiểm tra nếu thiếu thông tin; bản nháp ghi rõ thiếu sót và watermark", async () => {
+test("Word chặn bản kiểm tra nghiêm ngặt nếu thiếu thông tin; xuất bản nháp vẫn giữ file sạch chuẩn mẫu và watermark Free", async () => {
   const { buildMatrixDocxBlob } = loadTypeScript("src/lib/exams/exportMatrixDocx.ts");
   const config = matrix.createPresetMatrix("cv7991");
   await assert.rejects(buildMatrixDocxBlob(config, { ...meta, isPro: false }));
   const blob = await buildMatrixDocxBlob(config, { ...meta, isPro: false, draft: true });
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const xml = await zip.file("word/document.xml").async("string");
-  assert.ok(xml.includes("BẢN NHÁP"));
-  assert.ok(xml.includes("Cần bổ sung:"));
-  assert.ok(xml.includes("27 đơn vị đánh giá"));
+  assert.ok(xml.includes("KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KÌ"));
+  assert.ok(xml.includes("Tổng số câu"));
+  assert.ok(!xml.includes("BẢN NHÁP"));
+  assert.ok(!xml.includes("Cần bổ sung:"));
+  assert.ok(!xml.includes("Vị trí:"));
   const footers = await Promise.all(Object.values(zip.files).filter((f) => /^word\/footer\d+\.xml$/.test(f.name)).map((f) => f.async("string")));
   assert.ok(footers.some((xml) => xml.includes("Bản dùng thử")));
 });
 
-test("Word hoàn thiện xuất đủ yêu cầu từng mức, chi tiết câu/ý, ký duyệt và không watermark Pro", async () => {
+test("Word hoàn thiện xuất đủ yêu cầu từng mức, chi tiết câu/ý khi bật, ký duyệt và không watermark Pro", async () => {
   const { buildMatrixDocxBlob } = loadTypeScript("src/lib/exams/exportMatrixDocx.ts");
   const config = complete();
+  config.documentProfile = {
+    version: 1,
+    name: "Đầy đủ",
+    orientation: "landscape",
+    labels: {
+      documentTitle: "MA TRẬN VÀ BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+      matrixTitle: "I. KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KÌ",
+      specificationTitle: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+      topic: "Chủ đề/Chương",
+      content: "Nội dung/đơn vị kiến thức",
+      requirement: "Yêu cầu cần đạt",
+      allocation: "Số câu hỏi ở các mức độ đánh giá",
+    },
+    sections: { specification: true, questionDetails: true, guidance: true, signatures: true, competency: true },
+    signatureLabels: ["DUYỆT CỦA BAN GIÁM HIỆU", "TỔ TRƯỞNG CHUYÊN MÔN", "NGƯỜI RA ĐỀ"],
+  };
   const blob = await buildMatrixDocxBlob(config, { ...meta, teacherName: "Giáo viên kiểm thử", isPro: true });
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const xml = await zip.file("word/document.xml").async("string");
-  for (const text of ["ĐÃ KIỂM TRA CẤU HÌNH", "CẦN DUYỆT CHUYÊN MÔN", "Yêu cầu mức Biết", "Yêu cầu mức Hiểu", "Yêu cầu mức Vận dụng", "III. PHÂN BỔ", "Nhận định a:", "NGƯỜI RA ĐỀ", "Giáo viên kiểm thử"]) assert.ok(xml.includes(text), text);
+  for (const text of ["Yêu cầu mức Biết", "Yêu cầu mức Hiểu", "Yêu cầu mức Vận dụng", "III. PHÂN BỔ", "Nhận định a:", "NGƯỜI RA ĐỀ", "Giáo viên kiểm thử"]) assert.ok(xml.includes(text), text);
+  assert.ok(!xml.includes("ĐÃ KIỂM TRA CẤU HÌNH"));
   const allXml = await Promise.all(Object.values(zip.files).filter((f) => f.name.endsWith(".xml")).map((f) => f.async("string")));
   assert.ok(allXml.every((xml) => !xml.includes("Bản dùng thử")));
 });

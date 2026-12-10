@@ -191,7 +191,8 @@ test("JSON giữ nguồn mẫu/mã năng lực nhưng tải lại yêu cầu duy
   const blob = await buildMatrixDocxBlob(loaded, { ...draft, draft: true, isPro: false });
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const xml = await zip.file("word/document.xml").async("string");
-  for (const phrase of ["BẢN NHÁP", "mẫu tham khảo", "Năng lực kiểm thử", "Mức 1", "TT89/2026"]) assert.ok(xml.includes(phrase), phrase);
+  for (const phrase of ["Năng lực kiểm thử", "Mức 1", "Thông tư 27/2020/TT-BGDĐT"]) assert.ok(xml.includes(phrase), phrase);
+  for (const unwanted of ["BẢN NHÁP", "Cần bổ sung:", "Vị trí:"]) assert.ok(!xml.includes(unwanted), unwanted);
 });
 
 test("Route bản sao kiểm tra chủ sở hữu, không ghi DB khi mở, ID bản mới null và remount theo nguồn", () => {

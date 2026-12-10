@@ -51,6 +51,15 @@ const FONT_NAME = "Times New Roman";
 const OUTER_BORDER = { style: BorderStyle.SINGLE, size: 6, space: 0, color: "334155" };
 const INNER_BORDER = { style: BorderStyle.SINGLE, size: 4, space: 0, color: "334155" };
 
+const CELL_BORDERS = {
+  top: INNER_BORDER,
+  bottom: INNER_BORDER,
+  left: INNER_BORDER,
+  start: INNER_BORDER,
+  right: INNER_BORDER,
+  end: INNER_BORDER,
+};
+
 const TABLE_BORDERS = {
   top: OUTER_BORDER,
   bottom: OUTER_BORDER,
@@ -118,6 +127,7 @@ function makeCell(
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.CENTER,
+    borders: CELL_BORDERS,
     width: options?.widthPct
       ? { size: options.widthPct, type: WidthType.PERCENTAGE }
       : undefined,
@@ -163,6 +173,7 @@ function makeRichCell(
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.TOP,
+    borders: CELL_BORDERS,
     width: options?.widthPct
       ? { size: options.widthPct, type: WidthType.PERCENTAGE }
       : undefined,
@@ -195,7 +206,7 @@ export async function buildMatrixDocxBlob(
   const hasEssay = activeTypes.includes("essay");
   const levelLabels = getCognitiveLabels(config.standard);
 
-  // Lề chuẩn gọn; bảng dùng 99% pct căn giữa + tblCellMar ghi đè lề 108 twips mặc định của TableNormal
+  // Lề chuẩn gọn; bảng dùng AutoFit Window 100% (5000 pct) khớp chính xác tổng tcW=5000 và tblCellMar gọn
   const isLandscape = profile.orientation === "landscape";
   const marginTopMm = 12;
   const marginBottomMm = 12;
@@ -203,7 +214,7 @@ export async function buildMatrixDocxBlob(
   const marginRightMm = 15;
   const pageWidthMm = isLandscape ? 297 : 210;
   const usableWidthTwips = Math.floor(
-    convertMillimetersToTwip(pageWidthMm - marginLeftMm - marginRightMm) * 0.99
+    convertMillimetersToTwip(pageWidthMm - marginLeftMm - marginRightMm)
   );
 
   // ===== BẢNG I: KHUNG MA TRẬN (THEO PHỤ LỤC 1 CV 7991 / TT 27) =====
@@ -558,9 +569,8 @@ export async function buildMatrixDocxBlob(
   });
 
   const matrixTable = new Table({
-    layout: TableLayoutType.FIXED,
-    width: { size: 99, type: WidthType.PERCENTAGE },
-    alignment: AlignmentType.CENTER,
+    layout: TableLayoutType.AUTOFIT,
+    width: { size: 100, type: WidthType.PERCENTAGE },
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: matrixColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -892,9 +902,8 @@ export async function buildMatrixDocxBlob(
       : [];
 
   const specTable = new Table({
-    layout: TableLayoutType.FIXED,
-    width: { size: 99, type: WidthType.PERCENTAGE },
-    alignment: AlignmentType.CENTER,
+    layout: TableLayoutType.AUTOFIT,
+    width: { size: 100, type: WidthType.PERCENTAGE },
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: specColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -949,9 +958,8 @@ export async function buildMatrixDocxBlob(
   );
 
   const detailTable = new Table({
-    layout: TableLayoutType.FIXED,
-    width: { size: 99, type: WidthType.PERCENTAGE },
-    alignment: AlignmentType.CENTER,
+    layout: TableLayoutType.AUTOFIT,
+    width: { size: 100, type: WidthType.PERCENTAGE },
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: detailColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -1030,9 +1038,8 @@ export async function buildMatrixDocxBlob(
   }
 
   const signatureTable = new Table({
-    layout: TableLayoutType.FIXED,
-    width: { size: 99, type: WidthType.PERCENTAGE },
-    alignment: AlignmentType.CENTER,
+    layout: TableLayoutType.AUTOFIT,
+    width: { size: 100, type: WidthType.PERCENTAGE },
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: sigColWidths,
     margins: TABLE_CELL_MARGINS,

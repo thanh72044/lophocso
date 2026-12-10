@@ -309,10 +309,16 @@ test("Mọi bảng Word khóa bố cục fixed với tổng độ rộng cột k
     assert.ok(tables.length >= 2);
     for (const tbl of tables) {
       assert.ok(tbl.includes('w:type="fixed"'));
+      assert.ok(tbl.includes('<w:tblW w:type="pct" w:w="5000"/>'));
       const gridCols = [...tbl.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((m) => Number(m[1]));
       assert.ok(gridCols.length > 0);
       const sumW = gridCols.reduce((a, b) => a + b, 0);
       assert.ok(sumW <= usableW && usableW - sumW <= 5, `${standard}: sumW=${sumW}, usableW=${usableW}`);
+      const rows = [...tbl.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].map((m) => m[0]);
+      for (const row of rows) {
+        const tcPcts = [...row.matchAll(/<w:tcW w:type="pct" w:w="(\d+)"\/>/g)].map((m) => Number(m[1]));
+        assert.equal(tcPcts.reduce((a, b) => a + b, 0), 5000);
+      }
     }
   }
 });

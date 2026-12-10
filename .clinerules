@@ -1,9 +1,13 @@
 # Quy tắc Dự án LopHocSo (dành cho Cline)
 
-1. Đọc `AGENTS.md`, `PLAN.md`, `PROGRESS.md` và `docs/CHUAN_DE_THI.md` ở thư mục gốc `C:\lophocso` để nắm toàn bộ bối cảnh sản phẩm, chuẩn đề thi CV 7991/TT 27, tech stack (Next.js + Supabase + Vercel) và tiến độ hiện tại.
+1. Xem mục quy tắc liên quan trong `AGENTS.md` và handoff/trạng thái đầu `PROGRESS.md`; **không đọc toàn bộ lịch sử `PROGRESS.md` mặc định**. Mở `PLAN.md`, `docs/CHUAN_DE_THI.md` hoặc tài liệu khác **chỉ khi task liên quan**; chỉ đọc mục/dòng cần thiết. Với code trong `web/`, đọc `web/AGENTS.md` và guide Next.js cài sẵn cho API sẽ sửa.
 2. Luôn trả lời và giải thích ngắn gọn, rõ ràng bằng tiếng Việt.
 3. Code Next.js sẽ đặt trong thư mục con `C:\lophocso\web` (tránh trộn với `PLAN.md`, `supabase/schema.sql`).
 4. Ưu tiên dùng code thuần cho Ma trận 7991/TT27, trộn đề và xuất Word (`.docx`); chỉ gọi Gemini API tại Server Route (`/api/ai/...`) và luôn kiểm tra quota/credits của người dùng trong `profiles`.
 5. Không bao giờ hardcode API Key (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `SEPAY_WEBHOOK_SECRET`).
-6. Sau mỗi phần hoàn thành, nhớ cập nhật lại `PROGRESS.md`.
+6. Sau mỗi hạng mục đáng kể, cập nhật ngắn gọn `PROGRESS.md`: trạng thái, test, việc còn lại. Không chép lại toàn bộ lịch sử task.
 7. Khi commit Git, luôn viết commit message bằng tiếng Việt có dấu, rõ ràng nội dung đã làm.
+
+8. Khi task liên quan Cline/context hoặc stream bị ngắt, đọc runbook có điều kiện tại `.cline/rules/cline-reliability.md`. Với task khác, không nạp runbook này.
+
+9. Khi cần tra cứu quy định thi, chỉ đọc phần liên quan của `docs/CHUAN_DE_THI.md` và nguồn. Không mặc định nạp tài liệu chuẩn cho task Cline/infra/giao diện không liên quan.

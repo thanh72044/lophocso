@@ -2,8 +2,10 @@
 
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
-**Cập nhật lần cuối:** 2026-12-09
-**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Bước 1.3 đã có bản làm mới giao diện theo hướng “Bàn soạn giáo viên”. Luồng khung dựng sẵn, điền nội dung trực tiếp, sửa biểu mẫu riêng và các logic dữ liệu được giữ nguyên. Chủ dự án chưa kiểm tra lại chức năng bằng tài khoản thật; còn duyệt Word, responsive sau deploy và xác minh deploy. Bước 1.4 Ngân hàng Câu hỏi & Trợ lý AI chưa triển khai.
+**Cập nhật lần cuối:** 2026-12-10
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — tạm gác làm mới giao diện vì chủ dự án chưa hài lòng. Ưu tiên hiện tại: xử lý giới hạn context và stream bị ngắt trong Cline. Đã xác minh bản giao diện có trong commit `b6e4aed` (HEAD và remote-tracking origin/main hiện trùng nhau; chưa xác minh deploy); không tự tiếp tục chỉnh giao diện. Bước 1.3 còn chờ thử Supabase thật/duyệt Word/deploy; Bước 1.4 chưa triển khai.
+
+**Handoff ngắn:** Ưu tiên Cline reliability/context; UI Ma trận tạm gác. Đã giảm tài liệu nạp mặc định, dùng test reporter gọn và thêm `test:verbose`; lưu workflow tại `.cline/HANDOFF.md` và `.cline/rules/cline-reliability.md`. Xác minh 2026-12-10: 68/68 test, lint, TypeScript đạt; thay đổi reliability chưa commit. Chủ dự án dùng Google Antigravity và API trung gian OpenAI-compatible. Phương án an toàn để thử API trung gian: VS Code chính thức + Continue extension (`provider: openai`, `apiBase`, model và key của nhà cung cấp riêng); Continue Open VSX listing không chứng minh standalone Antigravity IDE tương thích. Antigravity Marketplace là agent plugins, và Google cấm tái dùng OAuth/credits Antigravity trực tiếp trong agent ngoài hoặc làm raw model proxy; có thể tích hợp Antigravity CLI/ACP theo supported interface nhưng vẫn dùng quota Antigravity. Chưa biết model/Base URL host/version/log; chưa chẩn đoán HTTP/2 hoặc đổi cài đặt. Nguồn/chi tiết ở `.cline/HANDOFF.md`.
 
 ---
 
@@ -67,12 +69,13 @@
 - **Kiểm tra trình duyệt bằng fixture:** Đã dùng component thật + CSS production + Chrome headless, Supabase giả lập ngoài repo, kiểm tra 14 trạng thái ở **390px và 1280px**. Kết quả: không tràn toàn trang, bảng cuộn trong vùng chứa, không trùng ID, không thiếu `aria-describedby`, không có lỗi console/runtime; đã thử mở khung, nhập/sửa, đổi biểu mẫu A4 ngang, chuyển nâng cao, lưu nháp giả lập, lọc danh sách và khung Tiểu học. Ảnh/kết quả chi tiết nằm tạm tại `C:\Users\ASUS\AppData\Local\Temp\lophocso-desk-check`.
 - **Dữ liệu thật còn chờ chủ dự án:** Chưa thử lưu/mở/bản sao trên Supabase thật, chưa duyệt bản in Word và chưa xác minh deploy. Các kiểm tra tự động/fixture không thay thế duyệt chuyên môn hoặc tài khoản thật; lỗi kết nối chat trước đây không phải kết quả kiểm thử ứng dụng.
 - **Giới hạn cần nói rõ:** Đây là bản thử trải nghiệm, **chưa hoàn thành yêu cầu thư viện chuyên môn đúng/đủ mọi môn, khối và thời điểm**. Ba mẫu Toán chưa được giáo viên bộ môn thẩm định, không phải mẫu được Bộ phê duyệt; chưa có sinh câu hỏi/đáp án, ngân hàng câu hỏi, trộn đề hay thi online. Không thêm thư viện, gọi AI, đổi quota hoặc thuật toán chấm.
-- **Trạng thái Git hiện tại:** Working tree có các thay đổi giao diện bản thử, `MatrixDeskOutline.tsx` và kiểm thử `tests/desk-interface.test.mjs`; chưa commit/push. `HEAD` và `origin/main` tại máy hiện cùng ở `12f35f2` (`cập nhật tiến độ`). Chưa xác minh deploy; không tự commit/push trong lượt này.
+- **Trạng thái Git bản thử (đã đối chiếu lại 2026-12-10):** Bản giao diện, `MatrixDeskOutline.tsx` và kiểm thử `tests/desk-interface.test.mjs` đã có trong commit `b6e4aed` (`cập nhật lại giao diện`); HEAD và remote-tracking origin/main tại máy trùng nhau. Diff chưa commit hiện là tài liệu/workflow Cline và script test gọn, không phải UI. Chưa xác minh deploy; không tự commit/push trong lượt này.
 
 ---
 
 ## ⏳ Việc cần làm tiếp theo (Giai đoạn 1 — MVP)
-- [x] **Ưu tiên mới — Thiết kế lại giao diện Ma trận:** Đã triển khai bản thử UX “Bàn soạn giáo viên” cho màn chọn khung, bàn soạn nhanh, chỉnh nâng cao, biểu mẫu, danh sách hồ sơ, header và responsive cơ bản. Không đổi logic nghiệp vụ; cần chủ dự án duyệt trực quan.
+- [ ] **Tạm gác — Thiết kế lại giao diện Ma trận:** Bản thử UX “Bàn soạn giáo viên” đã commit tại `b6e4aed` nhưng chủ dự án phản hồi chưa đạt yêu cầu. Không tiếp tục chỉnh UI hoặc hoàn nguyên cho tới khi chủ dự án yêu cầu hướng cụ thể; không tự commit/push thay đổi mới.
+- [ ] **Ưu tiên hiện tại — Cline context / stream:** Đã áp dụng workflow đọc theo phạm vi, output test gọn và handoff/compact; có prompt mở task mới thủ công khi compact lỗi. Còn xác minh extension version, provider/model và log đã che bí mật để chẩn đoán HTTP/2; chưa kết luận lỗi đã được sửa dứt điểm.
 - [ ] **Duyệt luồng khung dựng sẵn:** Cho chủ dự án thử giao diện sau deploy; kiểm tra lưu/mở/bản sao trên Supabase bằng tài khoản thật và duyệt A4 dọc/ngang bằng Word. Fixture Chrome responsive và kiểm thử tự động đã đạt nhưng chưa thay thế được kiểm tra dữ liệu thật/chuyên môn. Không coi toàn bộ Bước 1.3 đã nghiệm thu trước khi các phần này đạt.
 - [ ] **Bước 1.4:** Ngân hàng Câu hỏi & Trợ lý AI (`/exams/[id]`, `/api/ai/generate-questions`, đổi số câu tương tự).
 - [ ] **Bước 1.5:** Máy Trộn Đề & Xuất File Word chuẩn (`/api/exams/[id]/export`).

@@ -43,7 +43,7 @@
 ## 4. Quy tắc Phối hợp với Chủ Dự Án
 - Giao tiếp bằng **tiếng Việt**, ngắn gọn, rõ ràng, giải thích dễ hiểu từng bước (tránh nhồi quá nhiều lý thuyết trừu tượng).
 - Khi **commit Git**, luôn viết commit message bằng **tiếng Việt có dấu, rõ ràng**, nêu cụ thể nội dung vừa thay đổi (VD: `Cập nhật giao diện Dashboard 2 cột và bảng tra cứu CV 7991`).
-- Luôn ưu tiên đọc `PLAN.md`, `PROGRESS.md` và `docs/CHUAN_DE_THI.md` trước khi bắt đầu việc mới, và cập nhật `PROGRESS.md` sau khi hoàn thành từng hạng mục.
+- Trước task xem handoff/status đầu `PROGRESS.md`; không đọc toàn bộ lịch sử mặc định. Đọc `PLAN.md`, `docs/CHUAN_DE_THI.md` và tài liệu khác chỉ khi liên quan, chỉ mở mục cần dùng. Với task Cline/context, xem `C:\lophocso\.cline\HANDOFF.md`. Sau mỗi hạng mục đáng kể ghi kết quả/test/bước kế tiếp ngắn gọn.
 - Không tự ý để lộ hoặc ghi hardcode API keys / secrets vào mã nguồn; mọi key chỉ đọc từ biến môi trường (`.env.local` / Vercel Environment Variables).
 - Không sửa lan man ngoài phạm vi bước đang làm; hoàn thành gọn từng phần trong lộ trình `PLAN.md`.
 

@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Context-efficient workflow
+
+- Xem handoff/status đầu `C:\lophocso\PROGRESS.md`; không đọc toàn bộ lịch sử mặc định. Chỉ đọc tài liệu dự án/Next.js và source code liên quan đúng task. Với Cline/context xem `C:\lophocso\.cline\HANDOFF.md`. Tránh output/log khổng lồ nếu chưa cần.
+- Khi task dài hoặc sắp nén context, ghi trạng thái thật, file đã sửa, test pass/fail/chưa chạy, lỗi còn lại và bước kế tiếp vào `PROGRESS.md` rồi dùng `/smol` hoặc `/newtask` theo runbook `C:\lophocso\.cline\rules\cline-reliability.md`.
+- Sau gián đoạn, kiểm tra working tree/diff và kết quả lệnh trước khi tiếp tục; không giả định hành động/test đã hoàn thành.

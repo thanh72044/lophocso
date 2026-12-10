@@ -68,11 +68,11 @@ export function MatrixQuickEditor({
         reviewStatus: "draft",
         ...(next.matrix.starterTemplate
           ? {
-              starterTemplate: {
-                ...next.matrix.starterTemplate,
-                contentReviewed: false,
-              },
-            }
+            starterTemplate: {
+              ...next.matrix.starterTemplate,
+              contentReviewed: false,
+            },
+          }
           : {}),
       },
     });

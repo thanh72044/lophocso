@@ -108,6 +108,7 @@ function makeCell(
     sizeHalfPt?: number;
     widthPct?: number;
     compact?: boolean;
+    keepNext?: boolean;
   }
 ): TableCell {
   const padX = options?.compact ? 18 : 50;
@@ -132,6 +133,8 @@ function makeCell(
       (line) =>
         new Paragraph({
           alignment: options?.align ?? AlignmentType.CENTER,
+          keepNext: options?.keepNext ?? false,
+          keepLines: true,
           children: [
             new TextRun({
               text: line,
@@ -436,6 +439,7 @@ export async function buildMatrixDocxBlob(
         shading: "F8FAFC",
         widthPct: matrixLeftSpanPct,
         sizeHalfPt: 18,
+        keepNext: true,
       }),
       ...activeTypes.flatMap((qType, typeIdx) =>
         COGNITIVE_LEVELS.map((level, lvlIdx) => {
@@ -446,6 +450,7 @@ export async function buildMatrixDocxBlob(
             widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3 + lvlIdx, 1),
             sizeHalfPt: 17,
             compact: true,
+            keepNext: true,
           });
         })
       ),
@@ -456,6 +461,7 @@ export async function buildMatrixDocxBlob(
           widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
           sizeHalfPt: 17,
           compact: true,
+          keepNext: true,
         })
       ),
       makeCell(String(summary.totalQuestions), {
@@ -464,6 +470,7 @@ export async function buildMatrixDocxBlob(
         widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
         sizeHalfPt: 17,
         compact: true,
+        keepNext: true,
       }),
     ],
   });
@@ -477,6 +484,7 @@ export async function buildMatrixDocxBlob(
         shading: "F8FAFC",
         widthPct: matrixLeftSpanPct,
         sizeHalfPt: 18,
+        keepNext: true,
       }),
       ...activeTypes.map((qType, typeIdx) =>
         makeCell(formatScoreVi(summary.byType[qType].points), {
@@ -486,6 +494,7 @@ export async function buildMatrixDocxBlob(
           widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3, 3),
           sizeHalfPt: 17,
           compact: true,
+          keepNext: true,
         })
       ),
       ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
@@ -495,6 +504,7 @@ export async function buildMatrixDocxBlob(
           widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
           sizeHalfPt: 16,
           compact: true,
+          keepNext: true,
         })
       ),
       makeCell(formatScoreVi(summary.totalPoints), {
@@ -503,6 +513,7 @@ export async function buildMatrixDocxBlob(
         widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
         sizeHalfPt: 17,
         compact: true,
+        keepNext: true,
       }),
     ],
   });
@@ -811,6 +822,7 @@ export async function buildMatrixDocxBlob(
                 shading: "F8FAFC",
                 widthPct: specLeftSpanPct,
                 sizeHalfPt: 18,
+                keepNext: true,
               }),
               ...activeTypes.flatMap((qType, typeIdx) =>
                 COGNITIVE_LEVELS.map((level, lvlIdx) => {
@@ -821,6 +833,7 @@ export async function buildMatrixDocxBlob(
                     widthPct: spanPct(specPctUnits, 4 + typeIdx * 3 + lvlIdx, 1),
                     sizeHalfPt: 17,
                     compact: true,
+                    keepNext: true,
                   });
                 })
               ),
@@ -835,6 +848,7 @@ export async function buildMatrixDocxBlob(
                 shading: "F8FAFC",
                 widthPct: specLeftSpanPct,
                 sizeHalfPt: 18,
+                keepNext: true,
               }),
               ...activeTypes.map((qType, typeIdx) =>
                 makeCell(formatScoreVi(summary.byType[qType].points), {
@@ -844,6 +858,7 @@ export async function buildMatrixDocxBlob(
                   widthPct: spanPct(specPctUnits, 4 + typeIdx * 3, 3),
                   sizeHalfPt: 17,
                   compact: true,
+                  keepNext: true,
                 })
               ),
             ],
@@ -1124,6 +1139,7 @@ export async function buildMatrixDocxBlob(
                 children: [
                   new Paragraph({
                     alignment: AlignmentType.RIGHT,
+                    indent: { right: 60 },
                     children: [
                       new TextRun({
                         text: "Tạo bởi LopHocSo.vn (Bản dùng thử)",
@@ -1193,8 +1209,9 @@ export async function buildMatrixDocxBlob(
           ...(profile.sections.specification
             ? [
                 new Paragraph({
+                  pageBreakBefore: isLandscape,
                   keepNext: true,
-                  spacing: { before: 120, after: 100 },
+                  spacing: { before: isLandscape ? 0 : 120, after: 100 },
                   children: [
                     new TextRun({
                       text: profile.labels.specificationTitle,

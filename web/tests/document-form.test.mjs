@@ -307,6 +307,8 @@ test("Mọi bảng Word khóa bố cục fixed với tổng độ rộng cột k
 
     const tables = [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].map((m) => m[0]);
     assert.ok(tables.length >= 2);
+    assert.equal(xml.includes("<w:pageBreakBefore/>"), standard === "cv7991");
+    assert.ok(xml.includes("<w:keepNext/>"));
     for (const tbl of tables) {
       assert.ok(tbl.includes('w:type="fixed"'));
       assert.ok(tbl.includes('<w:tblW w:type="pct" w:w="5000"/>'));

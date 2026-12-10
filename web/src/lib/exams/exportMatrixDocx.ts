@@ -48,17 +48,9 @@ export interface MatrixExportMeta {
 
 const FONT_NAME = "Times New Roman";
 
-const OUTER_BORDER = { style: BorderStyle.SINGLE, size: 6, space: 0, color: "334155" };
+// Viền ngoài 1pt đen đậm (size=8), lưới trong 0.5pt (size=4) theo chuẩn bảng hành chính Word
+const OUTER_BORDER = { style: BorderStyle.SINGLE, size: 8, space: 0, color: "000000" };
 const INNER_BORDER = { style: BorderStyle.SINGLE, size: 4, space: 0, color: "334155" };
-
-const CELL_BORDERS = {
-  top: INNER_BORDER,
-  bottom: INNER_BORDER,
-  left: INNER_BORDER,
-  start: INNER_BORDER,
-  right: INNER_BORDER,
-  end: INNER_BORDER,
-};
 
 const TABLE_BORDERS = {
   top: OUTER_BORDER,
@@ -70,14 +62,14 @@ const TABLE_BORDERS = {
 };
 
 const TABLE_CELL_MARGINS = {
-  top: 30,
-  bottom: 30,
-  left: 20,
-  right: 20,
+  top: 35,
+  bottom: 35,
+  left: 25,
+  right: 25,
   marginUnitType: WidthType.DXA,
 };
 
-/** Chia tổng độ rộng (twips) thành mảng số nguyên khớp tuyệt đối cho tblGrid. */
+/** Chia tổng độ rộng (twips) thành mảng số nguyên khớp tuyệt đối 100% với tblW và tblGrid. */
 function allocateColumnWidths(totalTwips: number, weights: number[]): number[] {
   const sum = weights.reduce((acc, item) => acc + item, 0);
   if (sum <= 0 || weights.length === 0) return [];
@@ -91,20 +83,26 @@ function allocateColumnWidths(totalTwips: number, weights: number[]): number[] {
   return widths;
 }
 
-/**
- * Chia 5000 đơn vị (100% theo chuẩn OOXML pct = 1/50 phần trăm) thành số nguyên
- * khớp tuyệt đối 5000 để bảng tự co giãn theo mọi khổ giấy (Dọc/Ngang) và lề in trong Word.
- */
-function allocatePercentUnits(weights: number[]): number[] {
-  return allocateColumnWidths(5000, weights);
+function spanWidth(widths: number[], start: number, span: number): number {
+  let total = 0;
+  for (let i = start; i < start + span && i < widths.length; i++) {
+    total += widths[i];
+  }
+  return total;
 }
 
-function spanPct(pctUnits: number[], start: number, span: number): number {
-  let total = 0;
-  for (let i = start; i < start + span && i < pctUnits.length; i++) {
-    total += pctUnits[i];
-  }
-  return total / 50;
+function buildCellBorders(edges?: {
+  top?: boolean;
+  bottom?: boolean;
+  left?: boolean;
+  right?: boolean;
+}) {
+  return {
+    top: edges?.top ? OUTER_BORDER : INNER_BORDER,
+    bottom: edges?.bottom ? OUTER_BORDER : INNER_BORDER,
+    left: edges?.left ? OUTER_BORDER : INNER_BORDER,
+    right: edges?.right ? OUTER_BORDER : INNER_BORDER,
+  };
 }
 
 function makeCell(
@@ -117,26 +115,27 @@ function makeCell(
     rowSpan?: number;
     shading?: string;
     sizeHalfPt?: number;
-    widthPct?: number;
+    widthDxa?: number;
     compact?: boolean;
     keepNext?: boolean;
+    edges?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean };
   }
 ): TableCell {
-  const padX = options?.compact ? 18 : 45;
+  const padX = options?.compact ? 20 : 45;
   return new TableCell({
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.CENTER,
-    borders: CELL_BORDERS,
-    width: options?.widthPct
-      ? { size: options.widthPct, type: WidthType.PERCENTAGE }
+    borders: buildCellBorders(options?.edges),
+    width: options?.widthDxa
+      ? { size: options.widthDxa, type: WidthType.DXA }
       : undefined,
     shading: options?.shading
       ? { type: ShadingType.CLEAR, fill: options.shading }
       : undefined,
     margins: {
-      top: 30,
-      bottom: 30,
+      top: 35,
+      bottom: 35,
       left: padX,
       right: padX,
     },
@@ -166,23 +165,24 @@ function makeRichCell(
     colSpan?: number;
     rowSpan?: number;
     shading?: string;
-    widthPct?: number;
+    widthDxa?: number;
+    edges?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean };
   }
 ): TableCell {
   return new TableCell({
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.TOP,
-    borders: CELL_BORDERS,
-    width: options?.widthPct
-      ? { size: options.widthPct, type: WidthType.PERCENTAGE }
+    borders: buildCellBorders(options?.edges),
+    width: options?.widthDxa
+      ? { size: options.widthDxa, type: WidthType.DXA }
       : undefined,
     shading: options?.shading
       ? { type: ShadingType.CLEAR, fill: options.shading }
       : undefined,
     margins: {
-      top: 30,
-      bottom: 30,
+      top: 35,
+      bottom: 35,
       left: 50,
       right: 50,
     },
@@ -206,16 +206,15 @@ export async function buildMatrixDocxBlob(
   const hasEssay = activeTypes.includes("essay");
   const levelLabels = getCognitiveLabels(config.standard);
 
-  // Lề chuẩn gọn; bảng dùng AutoFit Window 100% (5000 pct) khớp chính xác tổng tcW=5000 và tblCellMar gọn
+  // Chuẩn file Word Bộ GD&ĐT: dùng thuần DXA (twips), bảng nhỏ hơn vùng in ~10-12mm và căn giữa để không bao giờ bị cắt hay mất viền phải
   const isLandscape = profile.orientation === "landscape";
-  const marginTopMm = 12;
-  const marginBottomMm = 12;
-  const marginLeftMm = isLandscape ? 15 : 18;
+  const marginTopMm = 14;
+  const marginBottomMm = 14;
+  const marginLeftMm = isLandscape ? 16 : 18;
   const marginRightMm = 15;
   const pageWidthMm = isLandscape ? 297 : 210;
-  const usableWidthTwips = Math.floor(
-    convertMillimetersToTwip(pageWidthMm - marginLeftMm - marginRightMm)
-  );
+  const tableWidthMm = isLandscape ? 252 : 168; // A4 ngang vùng in 266mm -> bảng 252mm (dư 14mm an toàn kể cả khi lề rộng 2.2cm)
+  const tableWidthTwips = Math.floor(convertMillimetersToTwip(tableWidthMm));
 
   // ===== BẢNG I: KHUNG MA TRẬN (THEO PHỤ LỤC 1 CV 7991 / TT 27) =====
   const matrixHeaderRowCount =
@@ -230,8 +229,7 @@ export async function buildMatrixDocxBlob(
     ...Array.from({ length: matrixNumericCols }, () => matrixNumWeight),
     6,
   ];
-  const matrixColWidths = allocateColumnWidths(usableWidthTwips, matrixWeights);
-  const matrixPctUnits = allocatePercentUnits(matrixWeights);
+  const matrixColWidths = allocateColumnWidths(tableWidthTwips, matrixWeights);
   const matrixTotalStart = 3 + matrixTypeCols;
   const matrixPctIdx = matrixTotalStart + 3;
 
@@ -246,23 +244,26 @@ export async function buildMatrixDocxBlob(
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(matrixPctUnits, 0, 1),
+          widthDxa: matrixColWidths[0],
           sizeHalfPt: 17,
           compact: true,
+          edges: { top: true, left: true },
         }),
         makeCell(profile.labels.topic, {
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(matrixPctUnits, 1, 1),
+          widthDxa: matrixColWidths[1],
           sizeHalfPt: 18,
+          edges: { top: true },
         }),
         makeCell(profile.labels.content, {
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(matrixPctUnits, 2, 1),
+          widthDxa: matrixColWidths[2],
           sizeHalfPt: 18,
+          edges: { top: true },
         }),
         ...(activeTypes.length > 0
           ? [
@@ -270,8 +271,9 @@ export async function buildMatrixDocxBlob(
                 bold: true,
                 colSpan: matrixTypeCols,
                 shading: "E2E8F0",
-                widthPct: spanPct(matrixPctUnits, 3, matrixTypeCols),
+                widthDxa: spanWidth(matrixColWidths, 3, matrixTypeCols),
                 sizeHalfPt: 18,
+                edges: { top: true },
               }),
             ]
           : []),
@@ -280,17 +282,19 @@ export async function buildMatrixDocxBlob(
           colSpan: 3,
           rowSpan: matrixHeaderRowCount - 1,
           shading: "E2E8F0",
-          widthPct: spanPct(matrixPctUnits, matrixTotalStart, 3),
+          widthDxa: spanWidth(matrixColWidths, matrixTotalStart, 3),
           sizeHalfPt: 17,
           compact: true,
+          edges: { top: true },
         }),
         makeCell("Tỉ lệ %\nđiểm", {
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
+          widthDxa: matrixColWidths[matrixPctIdx],
           sizeHalfPt: 16,
           compact: true,
+          edges: { top: true, right: true },
         }),
       ],
     })
@@ -310,7 +314,7 @@ export async function buildMatrixDocxBlob(
                   bold: true,
                   colSpan: objSpan,
                   shading: "E2E8F0",
-                  widthPct: spanPct(matrixPctUnits, 3, objSpan),
+                  widthDxa: spanWidth(matrixColWidths, 3, objSpan),
                   sizeHalfPt: 18,
                 }),
               ]
@@ -322,7 +326,7 @@ export async function buildMatrixDocxBlob(
                   colSpan: 3,
                   rowSpan: hasObjective ? 2 : 1,
                   shading: "E2E8F0",
-                  widthPct: spanPct(matrixPctUnits, essayStart, 3),
+                  widthDxa: spanWidth(matrixColWidths, essayStart, 3),
                   sizeHalfPt: 17,
                   compact: true,
                 }),
@@ -343,7 +347,7 @@ export async function buildMatrixDocxBlob(
             bold: true,
             colSpan: 3,
             shading: "EDF2F7",
-            widthPct: spanPct(matrixPctUnits, 3 + idx * 3, 3),
+            widthDxa: spanWidth(matrixColWidths, 3 + idx * 3, 3),
             sizeHalfPt: 16,
             compact: true,
           })
@@ -362,7 +366,7 @@ export async function buildMatrixDocxBlob(
             makeCell(levelLabels[level].short, {
               bold: true,
               shading: "F1F5F9",
-              widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3 + lvlIdx, 1),
+              widthDxa: matrixColWidths[3 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 15,
               compact: true,
             })
@@ -372,7 +376,7 @@ export async function buildMatrixDocxBlob(
           makeCell(levelLabels[level].short, {
             bold: true,
             shading: "E2E8F0",
-            widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
+            widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
             sizeHalfPt: 15,
             compact: true,
           })
@@ -388,19 +392,20 @@ export async function buildMatrixDocxBlob(
       cantSplit: true,
       children: [
         makeCell(String(idx + 1), {
-          widthPct: spanPct(matrixPctUnits, 0, 1),
+          widthDxa: matrixColWidths[0],
           sizeHalfPt: 17,
           compact: true,
+          edges: { left: true },
         }),
         makeCell(row.topic.trim(), {
           align: AlignmentType.LEFT,
           bold: true,
-          widthPct: spanPct(matrixPctUnits, 1, 1),
+          widthDxa: matrixColWidths[1],
           sizeHalfPt: 18,
         }),
         makeCell(row.content.trim(), {
           align: AlignmentType.LEFT,
-          widthPct: spanPct(matrixPctUnits, 2, 1),
+          widthDxa: matrixColWidths[2],
           sizeHalfPt: 18,
         }),
         ...activeTypes.flatMap((qType, typeIdx) =>
@@ -408,7 +413,7 @@ export async function buildMatrixDocxBlob(
             const count = getTopicTypeLevelStats(row, qType, config).levels[level]
               .count;
             return makeCell(count > 0 ? String(count) : "", {
-              widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3 + lvlIdx, 1),
+              widthDxa: matrixColWidths[3 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 17,
               compact: true,
             });
@@ -422,7 +427,7 @@ export async function buildMatrixDocxBlob(
             {
               bold: true,
               shading: "F8FAFC",
-              widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
+              widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
               sizeHalfPt: 17,
               compact: true,
             }
@@ -430,16 +435,17 @@ export async function buildMatrixDocxBlob(
         ),
         makeCell(`${rowSummary.percent}%`, {
           bold: true,
-          widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
+          widthDxa: matrixColWidths[matrixPctIdx],
           sizeHalfPt: 17,
           compact: true,
+          edges: { right: true },
         }),
       ],
     });
   });
 
   // 3 hàng tổng kết chuẩn Phụ lục 1: Tổng số câu / Tổng số điểm / Tỉ lệ %
-  const matrixLeftSpanPct = spanPct(matrixPctUnits, 0, 3);
+  const matrixLeftSpanWidth = spanWidth(matrixColWidths, 0, 3);
 
   const totalQuestionsRow = new TableRow({
     cantSplit: true,
@@ -448,9 +454,10 @@ export async function buildMatrixDocxBlob(
         bold: true,
         colSpan: 3,
         shading: "F8FAFC",
-        widthPct: matrixLeftSpanPct,
+        widthDxa: matrixLeftSpanWidth,
         sizeHalfPt: 18,
         keepNext: true,
+        edges: { left: true },
       }),
       ...activeTypes.flatMap((qType, typeIdx) =>
         COGNITIVE_LEVELS.map((level, lvlIdx) => {
@@ -458,7 +465,7 @@ export async function buildMatrixDocxBlob(
           return makeCell(sum > 0 ? String(sum) : "0", {
             bold: true,
             shading: "F8FAFC",
-            widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3 + lvlIdx, 1),
+            widthDxa: matrixColWidths[3 + typeIdx * 3 + lvlIdx],
             sizeHalfPt: 17,
             compact: true,
             keepNext: true,
@@ -469,7 +476,7 @@ export async function buildMatrixDocxBlob(
         makeCell(String(summary.byLevel[level].count), {
           bold: true,
           shading: "EDF2F7",
-          widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
+          widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
           sizeHalfPt: 17,
           compact: true,
           keepNext: true,
@@ -478,10 +485,11 @@ export async function buildMatrixDocxBlob(
       makeCell(String(summary.totalQuestions), {
         bold: true,
         shading: "E0E7FF",
-        widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
+        widthDxa: matrixColWidths[matrixPctIdx],
         sizeHalfPt: 17,
         compact: true,
         keepNext: true,
+        edges: { right: true },
       }),
     ],
   });
@@ -493,16 +501,17 @@ export async function buildMatrixDocxBlob(
         bold: true,
         colSpan: 3,
         shading: "F8FAFC",
-        widthPct: matrixLeftSpanPct,
+        widthDxa: matrixLeftSpanWidth,
         sizeHalfPt: 18,
         keepNext: true,
+        edges: { left: true },
       }),
       ...activeTypes.map((qType, typeIdx) =>
         makeCell(formatScoreVi(summary.byType[qType].points), {
           bold: true,
           colSpan: 3,
           shading: "F8FAFC",
-          widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3, 3),
+          widthDxa: spanWidth(matrixColWidths, 3 + typeIdx * 3, 3),
           sizeHalfPt: 17,
           compact: true,
           keepNext: true,
@@ -512,7 +521,7 @@ export async function buildMatrixDocxBlob(
         makeCell(formatScoreVi(summary.byLevel[level].points), {
           bold: true,
           shading: "EDF2F7",
-          widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
+          widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
           sizeHalfPt: 16,
           compact: true,
           keepNext: true,
@@ -521,10 +530,11 @@ export async function buildMatrixDocxBlob(
       makeCell(formatScoreVi(summary.totalPoints), {
         bold: true,
         shading: "E0E7FF",
-        widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
+        widthDxa: matrixColWidths[matrixPctIdx],
         sizeHalfPt: 17,
         compact: true,
         keepNext: true,
+        edges: { right: true },
       }),
     ],
   });
@@ -536,41 +546,46 @@ export async function buildMatrixDocxBlob(
         bold: true,
         colSpan: 3,
         shading: "F8FAFC",
-        widthPct: matrixLeftSpanPct,
+        widthDxa: matrixLeftSpanWidth,
         sizeHalfPt: 18,
+        edges: { left: true, bottom: true },
       }),
       ...activeTypes.map((qType, typeIdx) =>
         makeCell(`${summary.byType[qType].percent}%`, {
           bold: true,
           colSpan: 3,
           shading: "F8FAFC",
-          widthPct: spanPct(matrixPctUnits, 3 + typeIdx * 3, 3),
+          widthDxa: spanWidth(matrixColWidths, 3 + typeIdx * 3, 3),
           sizeHalfPt: 17,
           compact: true,
+          edges: { bottom: true },
         })
       ),
       ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
         makeCell(`${summary.byLevel[level].percent}%`, {
           bold: true,
           shading: "EDF2F7",
-          widthPct: spanPct(matrixPctUnits, matrixTotalStart + lvlIdx, 1),
+          widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
           sizeHalfPt: 16,
           compact: true,
+          edges: { bottom: true },
         })
       ),
       makeCell(summary.totalPoints > 0 ? "100%" : "0%", {
         bold: true,
         shading: "E0E7FF",
-        widthPct: spanPct(matrixPctUnits, matrixPctIdx, 1),
+        widthDxa: matrixColWidths[matrixPctIdx],
         sizeHalfPt: 17,
         compact: true,
+        edges: { right: true, bottom: true },
       }),
     ],
   });
 
   const matrixTable = new Table({
-    layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: tableWidthTwips, type: WidthType.DXA },
+    alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: matrixColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -598,8 +613,7 @@ export async function buildMatrixDocxBlob(
           ...Array.from({ length: specTypeCols }, () => 40 / specTypeCols),
         ]
       : [3, 15, 22, 60];
-  const specColWidths = allocateColumnWidths(usableWidthTwips, specWeights);
-  const specPctUnits = allocatePercentUnits(specWeights);
+  const specColWidths = allocateColumnWidths(tableWidthTwips, specWeights);
 
   const specHeaderRows: TableRow[] = [
     new TableRow({
@@ -610,30 +624,34 @@ export async function buildMatrixDocxBlob(
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(specPctUnits, 0, 1),
+          widthDxa: specColWidths[0],
           sizeHalfPt: 17,
           compact: true,
+          edges: { top: true, left: true },
         }),
         makeCell(profile.labels.topic, {
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(specPctUnits, 1, 1),
+          widthDxa: specColWidths[1],
           sizeHalfPt: 18,
+          edges: { top: true },
         }),
         makeCell(profile.labels.content, {
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(specPctUnits, 2, 1),
+          widthDxa: specColWidths[2],
           sizeHalfPt: 18,
+          edges: { top: true },
         }),
         makeCell(profile.labels.requirement, {
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: spanPct(specPctUnits, 3, 1),
+          widthDxa: specColWidths[3],
           sizeHalfPt: 18,
+          edges: { top: true, right: specTypeCols === 0 },
         }),
         ...(specTypeCols > 0
           ? [
@@ -641,8 +659,9 @@ export async function buildMatrixDocxBlob(
                 bold: true,
                 colSpan: specTypeCols,
                 shading: "E2E8F0",
-                widthPct: spanPct(specPctUnits, 4, specTypeCols),
+                widthDxa: spanWidth(specColWidths, 4, specTypeCols),
                 sizeHalfPt: 18,
+                edges: { top: true, right: true },
               }),
             ]
           : []),
@@ -664,8 +683,9 @@ export async function buildMatrixDocxBlob(
                   bold: true,
                   colSpan: objSpan,
                   shading: "E2E8F0",
-                  widthPct: spanPct(specPctUnits, 4, objSpan),
+                  widthDxa: spanWidth(specColWidths, 4, objSpan),
                   sizeHalfPt: 18,
+                  edges: { right: !hasEssay },
                 }),
               ]
             : []),
@@ -676,9 +696,10 @@ export async function buildMatrixDocxBlob(
                   colSpan: 3,
                   rowSpan: hasObjective ? 2 : 1,
                   shading: "E2E8F0",
-                  widthPct: spanPct(specPctUnits, essayStart, 3),
+                  widthDxa: spanWidth(specColWidths, essayStart, 3),
                   sizeHalfPt: 16,
                   compact: true,
+                  edges: { right: true },
                 }),
               ]
             : []),
@@ -697,9 +718,10 @@ export async function buildMatrixDocxBlob(
             bold: true,
             colSpan: 3,
             shading: "EDF2F7",
-            widthPct: spanPct(specPctUnits, 4 + idx * 3, 3),
+            widthDxa: spanWidth(specColWidths, 4 + idx * 3, 3),
             sizeHalfPt: 16,
             compact: true,
+            edges: { right: !hasEssay && idx === objectiveTypes.length - 1 },
           })
         ),
       })
@@ -716,9 +738,14 @@ export async function buildMatrixDocxBlob(
             makeCell(levelLabels[level].short, {
               bold: true,
               shading: "F1F5F9",
-              widthPct: spanPct(specPctUnits, 4 + typeIdx * 3 + lvlIdx, 1),
+              widthDxa: specColWidths[4 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 15,
               compact: true,
+              edges: {
+                right:
+                  typeIdx === activeTypes.length - 1 &&
+                  lvlIdx === COGNITIVE_LEVELS.length - 1,
+              },
             })
           )
         ),
@@ -727,6 +754,8 @@ export async function buildMatrixDocxBlob(
   }
 
   const specRows = config.topics.map((row, idx) => {
+    const isLastSpecRowWithoutFooter =
+      specTypeCols === 0 && idx === config.topics.length - 1;
     const allocated = COGNITIVE_LEVELS.filter((level) =>
       activeTypes.some(
         (type) => getTopicTypeLevelStats(row, type, config).levels[level].count > 0
@@ -740,7 +769,7 @@ export async function buildMatrixDocxBlob(
         (line, lineIdx) =>
           new Paragraph({
             alignment: AlignmentType.LEFT,
-            spacing: { after: lineIdx === lines.length - 1 ? 60 : 20 },
+            spacing: { after: lineIdx === lines.length - 1 ? 50 : 15 },
             children:
               lineIdx === 0
                 ? [
@@ -771,7 +800,7 @@ export async function buildMatrixDocxBlob(
       reqParagraphs.push(
         new Paragraph({
           alignment: AlignmentType.LEFT,
-          spacing: { before: 40 },
+          spacing: { before: 30 },
           children: [
             new TextRun({
               text: `Năng lực: ${row.competencyCodes.trim()}`,
@@ -788,32 +817,44 @@ export async function buildMatrixDocxBlob(
       cantSplit: true,
       children: [
         makeCell(String(idx + 1), {
-          widthPct: spanPct(specPctUnits, 0, 1),
+          widthDxa: specColWidths[0],
           sizeHalfPt: 17,
           compact: true,
+          edges: { left: true, bottom: isLastSpecRowWithoutFooter },
         }),
         makeCell(row.topic.trim(), {
           align: AlignmentType.LEFT,
           bold: true,
-          widthPct: spanPct(specPctUnits, 1, 1),
+          widthDxa: specColWidths[1],
           sizeHalfPt: 18,
+          edges: { bottom: isLastSpecRowWithoutFooter },
         }),
         makeCell(row.content.trim(), {
           align: AlignmentType.LEFT,
-          widthPct: spanPct(specPctUnits, 2, 1),
+          widthDxa: specColWidths[2],
           sizeHalfPt: 18,
+          edges: { bottom: isLastSpecRowWithoutFooter },
         }),
         makeRichCell(reqParagraphs, {
-          widthPct: spanPct(specPctUnits, 3, 1),
+          widthDxa: specColWidths[3],
+          edges: {
+            right: specTypeCols === 0,
+            bottom: isLastSpecRowWithoutFooter,
+          },
         }),
         ...activeTypes.flatMap((qType, typeIdx) =>
           COGNITIVE_LEVELS.map((level, lvlIdx) => {
             const count = getTopicTypeLevelStats(row, qType, config).levels[level]
               .count;
             return makeCell(count > 0 ? String(count) : "", {
-              widthPct: spanPct(specPctUnits, 4 + typeIdx * 3 + lvlIdx, 1),
+              widthDxa: specColWidths[4 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 17,
               compact: true,
+              edges: {
+                right:
+                  typeIdx === activeTypes.length - 1 &&
+                  lvlIdx === COGNITIVE_LEVELS.length - 1,
+              },
             });
           })
         ),
@@ -821,7 +862,7 @@ export async function buildMatrixDocxBlob(
     });
   });
 
-  const specLeftSpanPct = spanPct(specPctUnits, 0, 4);
+  const specLeftSpanWidth = spanWidth(specColWidths, 0, 4);
 
   const specFooterRows: TableRow[] =
     specTypeCols > 0
@@ -833,9 +874,10 @@ export async function buildMatrixDocxBlob(
                 bold: true,
                 colSpan: 4,
                 shading: "F8FAFC",
-                widthPct: specLeftSpanPct,
+                widthDxa: specLeftSpanWidth,
                 sizeHalfPt: 18,
                 keepNext: true,
+                edges: { left: true },
               }),
               ...activeTypes.flatMap((qType, typeIdx) =>
                 COGNITIVE_LEVELS.map((level, lvlIdx) => {
@@ -843,10 +885,15 @@ export async function buildMatrixDocxBlob(
                   return makeCell(sum > 0 ? String(sum) : "0", {
                     bold: true,
                     shading: "F8FAFC",
-                    widthPct: spanPct(specPctUnits, 4 + typeIdx * 3 + lvlIdx, 1),
+                    widthDxa: specColWidths[4 + typeIdx * 3 + lvlIdx],
                     sizeHalfPt: 17,
                     compact: true,
                     keepNext: true,
+                    edges: {
+                      right:
+                        typeIdx === activeTypes.length - 1 &&
+                        lvlIdx === COGNITIVE_LEVELS.length - 1,
+                    },
                   });
                 })
               ),
@@ -859,19 +906,21 @@ export async function buildMatrixDocxBlob(
                 bold: true,
                 colSpan: 4,
                 shading: "F8FAFC",
-                widthPct: specLeftSpanPct,
+                widthDxa: specLeftSpanWidth,
                 sizeHalfPt: 18,
                 keepNext: true,
+                edges: { left: true },
               }),
               ...activeTypes.map((qType, typeIdx) =>
                 makeCell(formatScoreVi(summary.byType[qType].points), {
                   bold: true,
                   colSpan: 3,
                   shading: "F8FAFC",
-                  widthPct: spanPct(specPctUnits, 4 + typeIdx * 3, 3),
+                  widthDxa: spanWidth(specColWidths, 4 + typeIdx * 3, 3),
                   sizeHalfPt: 17,
                   compact: true,
                   keepNext: true,
+                  edges: { right: typeIdx === activeTypes.length - 1 },
                 })
               ),
             ],
@@ -883,17 +932,22 @@ export async function buildMatrixDocxBlob(
                 bold: true,
                 colSpan: 4,
                 shading: "F8FAFC",
-                widthPct: specLeftSpanPct,
+                widthDxa: specLeftSpanWidth,
                 sizeHalfPt: 18,
+                edges: { left: true, bottom: true },
               }),
               ...activeTypes.map((qType, typeIdx) =>
                 makeCell(`${summary.byType[qType].percent}%`, {
                   bold: true,
                   colSpan: 3,
                   shading: "F8FAFC",
-                  widthPct: spanPct(specPctUnits, 4 + typeIdx * 3, 3),
+                  widthDxa: spanWidth(specColWidths, 4 + typeIdx * 3, 3),
                   sizeHalfPt: 17,
                   compact: true,
+                  edges: {
+                    bottom: true,
+                    right: typeIdx === activeTypes.length - 1,
+                  },
                 })
               ),
             ],
@@ -902,8 +956,9 @@ export async function buildMatrixDocxBlob(
       : [];
 
   const specTable = new Table({
-    layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: tableWidthTwips, type: WidthType.DXA },
+    alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: specColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -912,9 +967,7 @@ export async function buildMatrixDocxBlob(
   });
 
   // ===== BẢNG III (TÙY CHỌN): PHÂN BỔ CÂU HỎI VÀ ĐIỂM THÀNH PHẦN DỰ KIẾN =====
-  const detailWeights = [35, 15, 50];
-  const detailColWidths = allocateColumnWidths(usableWidthTwips, detailWeights);
-  const detailPctUnits = allocatePercentUnits(detailWeights);
+  const detailColWidths = allocateColumnWidths(tableWidthTwips, [35, 15, 50]);
   const questionDetailRows = config.topics.flatMap((row) =>
     activeTypes.flatMap((type) => {
       if (type !== "essay" && type !== "true_false_4") return [];
@@ -927,11 +980,12 @@ export async function buildMatrixDocxBlob(
                 `${row.topic}\n${row.content}\n${QUESTION_TYPE_LABELS[type].short} — câu ${index + 1}`,
                 {
                   align: AlignmentType.LEFT,
-                  widthPct: spanPct(detailPctUnits, 0, 1),
+                  widthDxa: detailColWidths[0],
+                  edges: { left: true },
                 }
               ),
               makeCell(`${formatScoreVi(plan.points)} điểm`, {
-                widthPct: spanPct(detailPctUnits, 1, 1),
+                widthDxa: detailColWidths[1],
               }),
               makeCell(
                 plan.parts.length > 0
@@ -948,7 +1002,8 @@ export async function buildMatrixDocxBlob(
                   : levelLabels[plan.level].full,
                 {
                   align: AlignmentType.LEFT,
-                  widthPct: spanPct(detailPctUnits, 2, 1),
+                  widthDxa: detailColWidths[2],
+                  edges: { right: true },
                 }
               ),
             ],
@@ -958,8 +1013,9 @@ export async function buildMatrixDocxBlob(
   );
 
   const detailTable = new Table({
-    layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: tableWidthTwips, type: WidthType.DXA },
+    alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: detailColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -971,17 +1027,20 @@ export async function buildMatrixDocxBlob(
           makeCell("Nội dung / Câu", {
             bold: true,
             shading: "E2E8F0",
-            widthPct: spanPct(detailPctUnits, 0, 1),
+            widthDxa: detailColWidths[0],
+            edges: { top: true, left: true },
           }),
           makeCell("Điểm câu", {
             bold: true,
             shading: "E2E8F0",
-            widthPct: spanPct(detailPctUnits, 1, 1),
+            widthDxa: detailColWidths[1],
+            edges: { top: true },
           }),
           makeCell("Mức độ nhận thức / Biểu điểm thành phần", {
             bold: true,
             shading: "E2E8F0",
-            widthPct: spanPct(detailPctUnits, 2, 1),
+            widthDxa: detailColWidths[2],
+            edges: { top: true, right: true },
           }),
         ],
       }),
@@ -996,12 +1055,10 @@ export async function buildMatrixDocxBlob(
     right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
   };
 
-  const sigWeights = [1, 1, 1];
-  const sigColWidths = allocateColumnWidths(usableWidthTwips, sigWeights);
-  const sigPctUnits = allocatePercentUnits(sigWeights);
+  const sigColWidths = allocateColumnWidths(tableWidthTwips, [1, 1, 1]);
 
   function makeSignatureCell(
-    widthPct: number,
+    widthDxa: number,
     lines: {
       text: string;
       bold?: boolean;
@@ -1011,7 +1068,7 @@ export async function buildMatrixDocxBlob(
   ) {
     return new TableCell({
       borders: noBorders,
-      width: { size: widthPct, type: WidthType.PERCENTAGE },
+      width: { size: widthDxa, type: WidthType.DXA },
       margins: { top: 60, bottom: 20, left: 30, right: 30 },
       children: lines.map(
         (line, idx) =>
@@ -1038,8 +1095,9 @@ export async function buildMatrixDocxBlob(
   }
 
   const signatureTable = new Table({
-    layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: tableWidthTwips, type: WidthType.DXA },
+    alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: sigColWidths,
     margins: TABLE_CELL_MARGINS,
@@ -1055,19 +1113,19 @@ export async function buildMatrixDocxBlob(
       new TableRow({
         cantSplit: true,
         children: [
-          makeSignatureCell(spanPct(sigPctUnits, 0, 1), [
+          makeSignatureCell(sigColWidths[0], [
             { text: " ", spaceBefore: 0 },
             { text: profile.signatureLabels[0], bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
             { text: " ", spaceBefore: 480 },
           ]),
-          makeSignatureCell(spanPct(sigPctUnits, 1, 1), [
+          makeSignatureCell(sigColWidths[1], [
             { text: " ", spaceBefore: 0 },
             { text: profile.signatureLabels[1], bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
             { text: " ", spaceBefore: 480 },
           ]),
-          makeSignatureCell(spanPct(sigPctUnits, 2, 1), [
+          makeSignatureCell(sigColWidths[2], [
             { text: "Ngày ..... tháng ..... năm 20.....", italics: true },
             { text: profile.signatureLabels[2], bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
@@ -1090,11 +1148,10 @@ export async function buildMatrixDocxBlob(
     ? `  —  Thời điểm: ${ASSESSMENT_PERIOD_LABELS[config.assessmentPeriod]}`
     : "";
 
-  // Chú thích ngắn chuẩn theo Phụ lục 1 CV 7991 / Điều 7 TT 27 (không in cảnh báo hệ thống/chữ cam)
   const officialFootnote =
     config.standard === "cv7991"
       ? new Paragraph({
-          spacing: { before: 100, after: 140 },
+          spacing: { before: 80, after: 120 },
           children: [
             new TextRun({
               text: "Chú thích (Phụ lục 1 — Công văn 7991/BGDĐT-GDTrH): ",
@@ -1112,7 +1169,7 @@ export async function buildMatrixDocxBlob(
           ],
         })
       : new Paragraph({
-          spacing: { before: 100, after: 140 },
+          spacing: { before: 80, after: 120 },
           children: [
             new TextRun({
               text: "Lưu ý (Điều 7 — Thông tư 27/2020/TT-BGDĐT): ",
@@ -1175,7 +1232,7 @@ export async function buildMatrixDocxBlob(
         children: [
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 80 },
+            spacing: { after: 60 },
             children: [
               new TextRun({
                 text: (
@@ -1189,7 +1246,7 @@ export async function buildMatrixDocxBlob(
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 60 },
+            spacing: { after: 50 },
             children: [
               new TextRun({
                 text: fullDocumentTitle,
@@ -1201,7 +1258,7 @@ export async function buildMatrixDocxBlob(
           }),
           new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { after: 180 },
+            spacing: { after: 140 },
             children: [
               new TextRun({
                 text: `Môn: ${meta.subject || ".............."}  —  Khối: ${meta.grade || "........"}${periodSubtitle}  —  Thời gian làm bài: ${meta.durationMinutes} phút`,
@@ -1213,7 +1270,7 @@ export async function buildMatrixDocxBlob(
           }),
           new Paragraph({
             keepNext: true,
-            spacing: { after: 100 },
+            spacing: { after: 80 },
             children: [
               new TextRun({
                 text: profile.labels.matrixTitle,
@@ -1229,7 +1286,7 @@ export async function buildMatrixDocxBlob(
             ? [
                 new Paragraph({
                   keepNext: true,
-                  spacing: { before: 100, after: 80 },
+                  spacing: { before: 80, after: 80 },
                   children: [
                     new TextRun({
                       text: profile.labels.specificationTitle,
@@ -1246,7 +1303,7 @@ export async function buildMatrixDocxBlob(
             ? [
                 new Paragraph({
                   keepNext: true,
-                  spacing: { before: 160, after: 100 },
+                  spacing: { before: 140, after: 80 },
                   children: [
                     new TextRun({
                       text: "III. PHÂN BỔ CÂU HỎI VÀ ĐIỂM THÀNH PHẦN DỰ KIẾN",
@@ -1261,7 +1318,7 @@ export async function buildMatrixDocxBlob(
             : []),
           new Paragraph({
             keepNext: true,
-            spacing: { before: 180, after: 40 },
+            spacing: { before: 140, after: 40 },
             children: [],
           }),
           ...(profile.sections.signatures ? [signatureTable] : []),
@@ -1270,5 +1327,7 @@ export async function buildMatrixDocxBlob(
     ],
   });
 
+  // Giữ tham chiếu pageWidthMm tránh unused var nếu cần kiểm tra nhanh
+  void pageWidthMm;
   return await Packer.toBlob(doc);
 }

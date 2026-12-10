@@ -310,21 +310,23 @@ test("Mọi bảng Word khóa bố cục fixed với tổng độ rộng cột k
     assert.ok(!xml.includes("<w:pageBreakBefore/>"));
     assert.ok(xml.includes("<w:keepNext/>"));
     for (const tbl of tables) {
-      assert.ok(tbl.includes('w:type="autofit"'));
-      assert.ok(tbl.includes('<w:tblW w:type="pct" w:w="5000"/>'));
+      assert.ok(tbl.includes('w:type="fixed"'));
+      assert.ok(tbl.includes('<w:jc w:val="center"/>'));
       assert.ok(tbl.includes('<w:tblInd w:type="dxa" w:w="0"/>'));
       assert.ok(tbl.includes("<w:tblCellMar>"));
+      assert.ok(!tbl.includes('w:type="pct"'));
+      const tblW = Number(tbl.match(/<w:tblW w:type="dxa" w:w="(\d+)"\/>/)?.[1]);
+      assert.ok(tblW > 0 && tblW < usableW, `${standard}: tblW=${tblW}, usableW=${usableW}`);
       const gridCols = [...tbl.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((m) => Number(m[1]));
       assert.ok(gridCols.length > 0);
-      const sumW = gridCols.reduce((a, b) => a + b, 0);
-      assert.ok(sumW <= usableW && usableW - sumW <= 5, `${standard}: sumW=${sumW}, usableW=${usableW}`);
+      assert.equal(gridCols.reduce((a, b) => a + b, 0), tblW);
       const rows = [...tbl.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].map((m) => m[0]);
       for (const row of rows) {
-        const tcPcts = [...row.matchAll(/<w:tcW w:type="pct" w:w="(\d+)"\/>/g)].map((m) => Number(m[1]));
-        assert.equal(tcPcts.reduce((a, b) => a + b, 0), 5000);
+        const tcDxa = [...row.matchAll(/<w:tcW w:type="dxa" w:w="(\d+)"\/>/g)].map((m) => Number(m[1]));
+        assert.equal(tcDxa.reduce((a, b) => a + b, 0), tblW);
       }
     }
-    assert.ok(tables[0].includes("<w:end ") && tables[0].includes("<w:right "));
-    assert.ok(tables[1].includes("<w:end ") && tables[1].includes("<w:right "));
+    assert.ok(tables[0].includes('<w:right w:val="single" w:color="000000" w:sz="8" w:space="0"/>'));
+    assert.ok(tables[1].includes('<w:right w:val="single" w:color="000000" w:sz="8" w:space="0"/>'));
   }
 });

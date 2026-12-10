@@ -2,8 +2,13 @@ import { createDocumentProfile, type DocumentProfile } from "@/lib/exams/documen
 import type { StandardType } from "@/lib/exams/matrix";
 
 const labelNames: Record<keyof DocumentProfile["labels"], string> = {
-  documentTitle: "Tiêu đề hồ sơ", matrixTitle: "Tiêu đề Ma trận", specificationTitle: "Tiêu đề Bản đặc tả",
-  topic: "Cột chủ đề / nội dung", requirement: "Cột yêu cầu cần đạt", allocation: "Cột phân bổ câu",
+  documentTitle: "Tiêu đề hồ sơ",
+  matrixTitle: "Tiêu đề Ma trận",
+  specificationTitle: "Tiêu đề Bản đặc tả",
+  topic: "Cột Chủ đề/Chương",
+  content: "Cột Nội dung/đơn vị kiến thức",
+  requirement: "Cột Yêu cầu cần đạt",
+  allocation: "Nhóm cột Số câu hỏi (Đặc tả)",
 };
 const sectionNames: Record<keyof DocumentProfile["sections"], string> = {
   specification: "Bản đặc tả", questionDetails: "Bảng chi tiết câu / điểm thành phần",

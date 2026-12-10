@@ -16,7 +16,10 @@ import {
   getCognitiveLabels,
   getCognitiveDescriptions,
   getCognitiveSelectLabels,
+  getMatrixColumnLabel,
+  getObjectiveQuestionTypes,
   getQuestionItemLabel,
+  getTopicLevelSummary,
   getTopicTypeLevelStats,
   type CognitiveLevel,
   type ExamMatrixConfig,
@@ -809,223 +812,361 @@ export function MatrixBuilder({
           </div>
 
           <div className="overflow-x-auto">
-            <table
-              className={`w-full border-collapse text-xs ${
-                activeTypes.length >= 4
-                  ? "min-w-[1140px]"
-                  : activeTypes.length === 3
-                    ? "min-w-[920px]"
-                    : "min-w-[680px]"
-              }`}
-            >
-              <thead>
-                  <tr className="bg-paper-100 text-slate-700">
-                  <th
-                    rowSpan={2}
-                    className="w-8 border border-slate-300 px-2 py-2 text-center"
-                  >
-                    TT
-                  </th>
-                  <th
-                    rowSpan={2}
-                    className="min-w-[210px] border border-slate-300 px-3 py-2 text-left"
-                  >
-                    Chủ đề / Nội dung kiến thức
-                  </th>
-                  {activeTypes.map((qType) => (
-                    <th
-                      key={qType}
-                      colSpan={3}
-                      className="border border-slate-300 px-2 py-1.5 text-center"
-                    >
-                      <div>{QUESTION_TYPE_LABELS[qType].short}</div>
-                      <div className="text-[10px] font-normal text-slate-500">
-                        {qType === "essay" || qType === "true_false_4" ? `Số ${getQuestionItemLabel(qType)} — điểm riêng từng câu` : `${formatScoreVi(matrix.pointsPerQuestion[qType])} điểm/câu`}
-                      </div>
-                    </th>
-                  ))}
-                  <th
-                    rowSpan={2}
-                    className="w-16 border border-slate-300 px-2 py-2 text-center"
-                  >
-                    Tổng câu
-                  </th>
-                  <th
-                    rowSpan={2}
-                    className="w-20 border border-slate-300 px-2 py-2 text-center"
-                  >
-                    Tổng điểm
-                  </th>
-                  <th
-                    rowSpan={2}
-                    className="w-10 border border-slate-300 px-1 py-2 text-center"
-                  >
-                    Xóa
-                  </th>
-                </tr>
-                <tr className="bg-slate-50 text-[11px] text-slate-600">
-                  {activeTypes.flatMap((qType) =>
-                    COGNITIVE_LEVELS.map((level) => (
+            {(() => {
+              const objectiveTypes = getObjectiveQuestionTypes(activeTypes);
+              const hasObjective = objectiveTypes.length > 0;
+              const hasEssay = activeTypes.includes("essay");
+              const headerRows =
+                activeTypes.length === 0 ? 2 : hasObjective ? 4 : 3;
+              const activeProfile = normalizeDocumentProfile(
+                matrix.documentProfile,
+                matrix.standard
+              );
+              return (
+                <table
+                  className={`w-full border-collapse text-xs ${
+                    activeTypes.length >= 4
+                      ? "min-w-[1320px]"
+                      : activeTypes.length === 3
+                        ? "min-w-[1080px]"
+                        : "min-w-[820px]"
+                  }`}
+                >
+                  <thead>
+                    <tr className="bg-paper-100 text-slate-700">
                       <th
-                        key={`${qType}-${level}`}
-                        title={`${getCognitiveSelectLabels(matrix.standard)[level]}: ${levelDescriptions[level]}`}
-                        className="w-16 border border-slate-300 px-1 py-1.5 text-center leading-tight font-semibold"
+                        rowSpan={headerRows}
+                        className="w-8 border border-slate-300 px-2 py-2 text-center"
                       >
-                        {levelLabels[level].short}
+                        TT
                       </th>
-                    ))
-                  )}
-                </tr>
-              </thead>
+                      <th
+                        rowSpan={headerRows}
+                        className="min-w-[170px] border border-slate-300 px-2.5 py-2 text-left"
+                      >
+                        {activeProfile.labels.topic}
+                      </th>
+                      <th
+                        rowSpan={headerRows}
+                        className="min-w-[190px] border border-slate-300 px-2.5 py-2 text-left"
+                      >
+                        {activeProfile.labels.content}
+                      </th>
+                      {activeTypes.length > 0 && (
+                        <th
+                          colSpan={activeTypes.length * 3}
+                          className="border border-slate-300 px-2 py-1.5 text-center"
+                        >
+                          Mức độ đánh giá
+                        </th>
+                      )}
+                      <th
+                        colSpan={3}
+                        rowSpan={headerRows - 1}
+                        className="border border-slate-300 px-2 py-1.5 text-center"
+                      >
+                        Tổng
+                      </th>
+                      <th
+                        rowSpan={headerRows}
+                        className="w-20 border border-slate-300 px-2 py-2 text-center"
+                      >
+                        Tỉ lệ % điểm
+                      </th>
+                      <th
+                        rowSpan={headerRows}
+                        className="w-10 border border-slate-300 px-1 py-2 text-center"
+                      >
+                        Xóa
+                      </th>
+                    </tr>
 
-              <tbody>
-                {matrix.topics.map((row, idx) => {
-                  const rowTotal = summary.topicTotals[row.id] ?? {
-                    count: 0,
-                    points: 0,
-                  };
-                  return (
-                    <tr key={row.id} className="hover:bg-chalk-50">
-                      <td className="border border-paper-300 px-2 py-2 text-center font-medium text-slate-500">
-                        {idx + 1}
-                      </td>
-                      <td className="border border-paper-300 p-1.5">
-                        <input
-                          {...matrixFieldProps(validation.issues, matrixFields.topicName(idx))}
-                          aria-label={`Tên chủ đề dòng ${idx + 1}`}
-                          type="text"
-                          value={row.topic}
-                          onChange={(e) =>
-                            handleTopicFieldChange(
-                              row.id,
-                              "topic",
-                              e.target.value
-                            )
-                          }
-                          placeholder={`Nhập tên chủ đề ${idx + 1}...`}
-                          className={`desk-field ${matrixFieldClassName}`}
-                        />
-                        <MatrixFieldError issues={validation.issues} fieldId={matrixFields.topicName(idx)} />
+                    {activeTypes.length > 0 && (
+                      <tr className="bg-paper-100 text-slate-700">
+                        {hasObjective && (
+                          <th
+                            colSpan={objectiveTypes.length * 3}
+                            className="border border-slate-300 px-2 py-1.5 text-center"
+                          >
+                            TNKQ
+                          </th>
+                        )}
+                        {hasEssay && (
+                          <th
+                            colSpan={3}
+                            rowSpan={hasObjective ? 2 : 1}
+                            className="border border-slate-300 px-2 py-1.5 text-center"
+                          >
+                            <div>{getMatrixColumnLabel("essay", matrix.standard)}</div>
+                            <div className="text-[10px] font-normal text-slate-500">
+                              Số {getQuestionItemLabel("essay")} — điểm riêng từng câu
+                            </div>
+                          </th>
+                        )}
+                      </tr>
+                    )}
+
+                    {hasObjective && (
+                      <tr className="bg-paper-100 text-slate-700">
+                        {objectiveTypes.map((qType) => (
+                          <th
+                            key={qType}
+                            colSpan={3}
+                            className="border border-slate-300 px-2 py-1.5 text-center"
+                          >
+                            <div>{getMatrixColumnLabel(qType, matrix.standard)}</div>
+                            <div className="text-[10px] font-normal text-slate-500">
+                              {qType === "true_false_4"
+                                ? `Số ${getQuestionItemLabel(qType)} — điểm riêng từng câu`
+                                : `${formatScoreVi(matrix.pointsPerQuestion[qType])} điểm/câu`}
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    )}
+
+                    <tr className="bg-slate-50 text-[11px] text-slate-600">
+                      {activeTypes.flatMap((qType) =>
+                        COGNITIVE_LEVELS.map((level) => (
+                          <th
+                            key={`${qType}-${level}`}
+                            title={`${getCognitiveSelectLabels(matrix.standard)[level]}: ${levelDescriptions[level]}`}
+                            className="w-14 border border-slate-300 px-1 py-1.5 text-center leading-tight font-semibold"
+                          >
+                            {levelLabels[level].short}
+                          </th>
+                        ))
+                      )}
+                      {COGNITIVE_LEVELS.map((level) => (
+                        <th
+                          key={`sum-head-${level}`}
+                          className="w-14 border border-slate-300 bg-paper-100 px-1 py-1.5 text-center leading-tight font-semibold"
+                        >
+                          {levelLabels[level].short}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {matrix.topics.map((row, idx) => {
+                      const rowSummary = getTopicLevelSummary(
+                        row,
+                        matrix,
+                        summary.totalPoints
+                      );
+                      return (
+                        <tr key={row.id} className="hover:bg-chalk-50">
+                          <td className="border border-paper-300 px-2 py-2 text-center font-medium text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="border border-paper-300 p-1.5">
+                            <input
+                              {...matrixFieldProps(validation.issues, matrixFields.topicName(idx))}
+                              aria-label={`Tên chủ đề dòng ${idx + 1}`}
+                              type="text"
+                              value={row.topic}
+                              onChange={(e) =>
+                                handleTopicFieldChange(
+                                  row.id,
+                                  "topic",
+                                  e.target.value
+                                )
+                              }
+                              placeholder={`Nhập chủ đề / chương ${idx + 1}...`}
+                              className={`desk-field ${matrixFieldClassName}`}
+                            />
+                            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.topicName(idx)} />
+                          </td>
+                          <td className="border border-paper-300 p-1.5">
+                            <input
+                              {...matrixFieldProps(validation.issues, matrixFields.content(idx))}
+                              aria-label={`Nội dung / đơn vị kiến thức dòng ${idx + 1}`}
+                              type="text"
+                              value={row.content}
+                              onChange={(e) =>
+                                handleTopicFieldChange(
+                                  row.id,
+                                  "content",
+                                  e.target.value
+                                )
+                              }
+                              placeholder="Đơn vị kiến thức..."
+                              className={`desk-field ${matrixFieldClassName}`}
+                            />
+                            <MatrixFieldError issues={validation.issues} fieldId={matrixFields.content(idx)} />
+                          </td>
+                          {activeTypes.flatMap((qType) =>
+                            COGNITIVE_LEVELS.map((level) => {
+                              const detailed = qType === "true_false_4" || qType === "essay";
+                              const val = getTopicTypeLevelStats(row, qType, matrix).levels[level].count;
+                              return (
+                                <td
+                                  key={`${row.id}-${qType}-${level}`}
+                                  className="border border-paper-300 p-1 text-center"
+                                >
+                                  <input
+                                    {...matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level))}
+                                    type="number"
+                                    min={0}
+                                    max={50}
+                                    readOnly={detailed}
+                                    aria-label={`${row.topic} ${QUESTION_TYPE_LABELS[qType].short} ${levelLabels[level].short}`}
+                                    title={matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level)).title ?? (detailed ? "Sửa tại Chi tiết câu Đúng/Sai và Tự luận bên dưới" : "Nhập số câu")}
+                                    value={val === 0 ? "" : val}
+                                    placeholder="0"
+                                    onChange={(e) =>
+                                      handleCountChange(
+                                        row.id,
+                                        qType,
+                                        level,
+                                        e.target.value
+                                      )
+                                    }
+                                    className={`w-11 rounded border px-1 py-1 text-center text-xs outline-none focus:border-chalk-500 ${matrixFieldClassName} ${
+                                      val > 0
+                                        ? "border-chalk-200 bg-chalk-50"
+                                        : "border-paper-300 bg-paper-100 opacity-65"
+                                    }`}
+                                  />
+                                  <MatrixFieldError issues={validation.issues} fieldId={matrixFields.count(idx, qType, level)} />
+                                </td>
+                              );
+                            })
+                          )}
+                          {COGNITIVE_LEVELS.map((level) => (
+                            <td
+                              key={`${row.id}-sum-${level}`}
+                              className="border border-paper-300 bg-paper-50/70 px-1.5 py-2 text-center font-semibold text-slate-800"
+                            >
+                              {rowSummary.levels[level].count}
+                            </td>
+                          ))}
+                          <td className="border border-paper-300 px-2 py-2 text-center font-bold text-chalk-700">
+                            <div>{rowSummary.percent}%</div>
+                            <div className="text-[10px] font-normal text-slate-500">
+                              {formatScoreVi(rowSummary.totalPoints)}đ
+                            </div>
+                          </td>
+                          <td className="border border-paper-300 px-1 py-2 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTopic(row.id)}
+                              title="Xóa chủ đề"
+                              className="min-h-9 min-w-9 rounded-sm p-1 text-slate-500 transition hover:bg-red-50 hover:text-red-700"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+
+                  <tfoot>
+                    <tr className="bg-paper-100 font-semibold text-slate-700">
+                      <td
+                        colSpan={3}
+                        className="border border-slate-300 px-3 py-2 text-right"
+                      >
+                        Tổng số câu
                       </td>
                       {activeTypes.flatMap((qType) =>
                         COGNITIVE_LEVELS.map((level) => {
-                          const detailed = qType === "true_false_4" || qType === "essay";
-                          const val = getTopicTypeLevelStats(row, qType, matrix).levels[level].count;
+                          const colSum = summary.byTypeAndLevel[qType][level].count;
                           return (
                             <td
-                              key={`${row.id}-${qType}-${level}`}
-                              className="border border-paper-300 p-1 text-center"
+                              key={`sum-${qType}-${level}`}
+                              className="border border-slate-300 px-1 py-2 text-center"
                             >
-                              <input
-                                {...matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level))}
-                                type="number"
-                                min={0}
-                                max={50}
-                                readOnly={detailed}
-                                aria-label={`${row.topic} ${QUESTION_TYPE_LABELS[qType].short} ${levelLabels[level].short}`}
-                                title={matrixFieldProps(validation.issues, matrixFields.count(idx, qType, level)).title ?? (detailed ? "Sửa tại Chi tiết câu Đúng/Sai và Tự luận bên dưới" : "Nhập số câu")}
-                                value={val === 0 ? "" : val}
-                                placeholder="0"
-                                onChange={(e) =>
-                                  handleCountChange(
-                                    row.id,
-                                    qType,
-                                    level,
-                                    e.target.value
-                                  )
-                                }
-                              className={`w-11 rounded border px-1 py-1 text-center text-xs outline-none focus:border-chalk-500 ${matrixFieldClassName} ${
-                                  val > 0
-                                    ? "border-chalk-200 bg-chalk-50"
-                                    : "border-paper-300 bg-paper-100 opacity-65"
-                                }`}
-                              />
-                              <MatrixFieldError issues={validation.issues} fieldId={matrixFields.count(idx, qType, level)} />
+                              {colSum}
                             </td>
                           );
                         })
                       )}
-                      <td className="border border-paper-300 px-2 py-2 text-center font-bold text-slate-800">
-                        {rowTotal.count}
-                      </td>
-                      <td className="border border-paper-300 px-2 py-2 text-center font-bold text-chalk-700">
-                        {formatScoreVi(rowTotal.points)}
-                      </td>
-                      <td className="border border-paper-300 px-1 py-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTopic(row.id)}
-                          title="Xóa chủ đề"
-                          className="min-h-9 min-w-9 rounded-sm p-1 text-slate-500 transition hover:bg-red-50 hover:text-red-700"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-
-              <tfoot>
-                <tr className="bg-paper-100 text-slate-700">
-                  <td
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2 text-right"
-                  >
-                    Tổng đơn vị đánh giá
-                  </td>
-                  {activeTypes.flatMap((qType) =>
-                    COGNITIVE_LEVELS.map((level) => {
-                      const colSum = summary.byTypeAndLevel[qType][level].count;
-                      return (
+                      {COGNITIVE_LEVELS.map((level) => (
                         <td
-                          key={`sum-${qType}-${level}`}
-                          className="border border-slate-300 px-1 py-2 text-center"
+                          key={`sum-lvl-${level}`}
+                          className="border border-slate-300 bg-chalk-50 px-1 py-2 text-center font-bold text-chalk-900"
                         >
-                          {colSum}
+                          {summary.byLevel[level].count}
                         </td>
-                      );
-                    })
-                  )}
-                  <td className="border border-slate-300 bg-chalk-100 px-2 py-2 text-center text-chalk-900">
-                    {summary.totalQuestions}
-                  </td>
-                  <td colSpan={2} className="border border-slate-300" />
-                </tr>
+                      ))}
+                      <td className="border border-slate-300 bg-chalk-100 px-2 py-2 text-center font-bold text-chalk-900">
+                        {summary.totalQuestions} câu
+                      </td>
+                      <td className="border border-slate-300" />
+                    </tr>
 
-                <tr className="bg-paper-50 font-semibold text-slate-800">
-                  <td
-                    colSpan={2}
-                    className="border border-slate-300 px-3 py-2 text-right"
-                  >
-                    Tổng điểm &amp; Tỷ lệ từng phần
-                  </td>
-                  {activeTypes.map((qType) => (
-                    <td
-                      key={`pts-${qType}`}
-                      colSpan={3}
-                      className="border border-slate-300 px-2 py-2 text-center text-chalk-700"
-                    >
-                      {formatScoreVi(summary.byType[qType].points)} điểm (
-                      {summary.byType[qType].percent}%)
-                    </td>
-                  ))}
-                  <td className="border border-slate-300 px-2 py-2 text-center">
-                    {summary.totalPoints > 0 ? "100%" : "0%"}
-                  </td>
-                  <td
-                    className={`border border-slate-300 px-2 py-2 text-center font-bold ${
-                      summary.isExactTen
-                        ? "bg-chalk-100 text-chalk-800"
-                        : "bg-paper-200 text-slate-700"
-                    }`}
-                  >
-                    {formatScoreVi(summary.totalPoints)}
-                  </td>
-                  <td className="border border-slate-300" />
-                </tr>
-              </tfoot>
-            </table>
+                    <tr className="bg-paper-50 font-semibold text-slate-800">
+                      <td
+                        colSpan={3}
+                        className="border border-slate-300 px-3 py-2 text-right"
+                      >
+                        Tổng số điểm
+                      </td>
+                      {activeTypes.map((qType) => (
+                        <td
+                          key={`pts-${qType}`}
+                          colSpan={3}
+                          className="border border-slate-300 px-2 py-2 text-center text-chalk-700"
+                        >
+                          {formatScoreVi(summary.byType[qType].points)}
+                        </td>
+                      ))}
+                      {COGNITIVE_LEVELS.map((level) => (
+                        <td
+                          key={`pts-lvl-${level}`}
+                          className="border border-slate-300 bg-paper-100 px-1 py-2 text-center font-bold text-slate-800"
+                        >
+                          {formatScoreVi(summary.byLevel[level].points)}
+                        </td>
+                      ))}
+                      <td
+                        className={`border border-slate-300 px-2 py-2 text-center font-bold ${
+                          summary.isExactTen
+                            ? "bg-chalk-100 text-chalk-800"
+                            : "bg-paper-200 text-slate-700"
+                        }`}
+                      >
+                        {formatScoreVi(summary.totalPoints)}
+                      </td>
+                      <td className="border border-slate-300" />
+                    </tr>
+
+                    <tr className="bg-paper-50 font-semibold text-slate-800">
+                      <td
+                        colSpan={3}
+                        className="border border-slate-300 px-3 py-2 text-right"
+                      >
+                        Tỉ lệ %
+                      </td>
+                      {activeTypes.map((qType) => (
+                        <td
+                          key={`pct-${qType}`}
+                          colSpan={3}
+                          className="border border-slate-300 px-2 py-2 text-center text-slate-700"
+                        >
+                          {summary.byType[qType].percent}%
+                        </td>
+                      ))}
+                      {COGNITIVE_LEVELS.map((level) => (
+                        <td
+                          key={`pct-lvl-${level}`}
+                          className="border border-slate-300 bg-paper-100 px-1 py-2 text-center font-bold text-slate-800"
+                        >
+                          {summary.byLevel[level].percent}%
+                        </td>
+                      ))}
+                      <td className="border border-slate-300 bg-chalk-50 px-2 py-2 text-center font-bold text-chalk-900">
+                        {summary.totalPoints > 0 ? "100%" : "0%"}
+                      </td>
+                      <td className="border border-slate-300" />
+                    </tr>
+                  </tfoot>
+                </table>
+              );
+            })()}
           </div>
         </section>
       ) : (

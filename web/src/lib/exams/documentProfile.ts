@@ -10,6 +10,7 @@ export interface DocumentProfile {
     matrixTitle: string;
     specificationTitle: string;
     topic: string;
+    content: string;
     requirement: string;
     allocation: string;
   };
@@ -24,17 +25,36 @@ export interface DocumentProfile {
 }
 
 export function createDocumentProfile(standard: StandardType): DocumentProfile {
+  if (standard === "tt27") {
+    return {
+      version: 1,
+      name: "Khung Tiểu học — tham khảo TT27",
+      orientation: "portrait",
+      labels: {
+        documentTitle: "MA TRẬN VÀ BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+        matrixTitle: "I. KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KÌ",
+        specificationTitle: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+        topic: "Mạch kiến thức / Chủ đề",
+        content: "Nội dung / Đơn vị kiến thức",
+        requirement: "Yêu cầu cần đạt",
+        allocation: "Số câu hỏi ở các mức độ đánh giá",
+      },
+      sections: { specification: true, questionDetails: true, guidance: true, signatures: true, competency: true },
+      signatureLabels: ["DUYỆT CỦA BAN GIÁM HIỆU", "TỔ TRƯỞNG CHUYÊN MÔN", "NGƯỜI RA ĐỀ"],
+    };
+  }
   return {
     version: 1,
-    name: standard === "tt27" ? "Khung Tiểu học — tham khảo TT27" : "Khung tham khảo phụ lục CV7991",
-    orientation: "portrait",
+    name: "Khung tham khảo phụ lục CV7991",
+    orientation: "landscape",
     labels: {
-      documentTitle: "MA TRẬN & BẢN ĐẶC TẢ ĐỀ KIỂM TRA",
-      matrixTitle: "I. KHUNG MA TRẬN ĐỀ KIỂM TRA",
-      specificationTitle: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA",
-      topic: "Chủ đề / Nội dung kiến thức",
-      requirement: "Yêu cầu cần đạt / Mô tả kiến thức",
-      allocation: "Phân bổ số câu theo mức độ",
+      documentTitle: "MA TRẬN VÀ BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+      matrixTitle: "I. KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KÌ",
+      specificationTitle: "II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ",
+      topic: "Chủ đề/Chương",
+      content: "Nội dung/đơn vị kiến thức",
+      requirement: "Yêu cầu cần đạt",
+      allocation: "Số câu hỏi ở các mức độ đánh giá",
     },
     sections: { specification: true, questionDetails: true, guidance: true, signatures: true, competency: true },
     signatureLabels: ["DUYỆT CỦA BAN GIÁM HIỆU", "TỔ TRƯỞNG CHUYÊN MÔN", "NGƯỜI RA ĐỀ"],
@@ -55,7 +75,7 @@ export function normalizeDocumentProfile(raw: unknown, standard: StandardType): 
   return {
     ...defaults,
     name: text(input.name, defaults.name),
-    orientation: input.orientation === "landscape" ? "landscape" : "portrait",
+    orientation: input.orientation === "landscape" || input.orientation === "portrait" ? input.orientation : defaults.orientation,
     labels: Object.fromEntries(Object.entries(defaults.labels).map(([key, value]) => [key, text(labels[key], value)])) as DocumentProfile["labels"],
     sections: Object.fromEntries(Object.entries(defaults.sections).map(([key, value]) => [key, typeof sections[key] === "boolean" ? sections[key] : value])) as DocumentProfile["sections"],
     signatureLabels: defaults.signatureLabels.map((value, index) => text(Array.isArray(input.signatureLabels) ? input.signatureLabels[index] : null, value)) as DocumentProfile["signatureLabels"],

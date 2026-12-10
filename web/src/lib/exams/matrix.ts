@@ -111,6 +111,59 @@ export function getQuestionItemLabel(type: QuestionType): string {
   return "câu";
 }
 
+export const OBJECTIVE_QUESTION_TYPES: readonly QuestionType[] = [
+  "multiple_choice",
+  "true_false_4",
+  "short_answer",
+] as const;
+
+export function getObjectiveQuestionTypes(activeTypes: readonly QuestionType[]): QuestionType[] {
+  return activeTypes.filter((type) => OBJECTIVE_QUESTION_TYPES.includes(type));
+}
+
+/** Nhãn ngắn cho tiêu đề bảng theo Phụ lục 1 & 2 CV 7991 / TT 27. */
+export function getMatrixColumnLabel(type: QuestionType, standard: StandardType): string {
+  if (type === "multiple_choice") return "Nhiều lựa chọn";
+  if (type === "true_false_4") return standard === "tt27" ? "Đúng – Sai" : "“Đúng – Sai”";
+  if (type === "short_answer") return standard === "tt27" ? "Điền khuyết / TL ngắn" : "Trả lời ngắn";
+  return "Tự luận";
+}
+
+/** Tổng hợp số câu/lệnh hỏi, điểm và tỉ lệ % theo từng mức độ cho một dòng chủ đề/nội dung. */
+export function getTopicLevelSummary(
+  row: MatrixTopicRow,
+  config: ExamMatrixConfig,
+  totalExamPoints: number
+): {
+  levels: Record<CognitiveLevel, { count: number; points: number }>;
+  totalQuestions: number;
+  totalItems: number;
+  totalPoints: number;
+  percent: number;
+} {
+  const levels: Record<CognitiveLevel, { count: number; points: number }> = {
+    nhan_biet: { count: 0, points: 0 },
+    thong_hieu: { count: 0, points: 0 },
+    van_dung: { count: 0, points: 0 },
+  };
+  let totalQuestions = 0;
+  let totalItems = 0;
+  let totalPoints = 0;
+  for (const type of getActiveQuestionTypes(config)) {
+    const stats = getTopicTypeLevelStats(row, type, config);
+    totalQuestions += stats.count;
+    totalPoints += stats.points;
+    for (const level of COGNITIVE_LEVELS) {
+      levels[level].count += stats.levels[level].count;
+      levels[level].points = round2(levels[level].points + stats.levels[level].points);
+      totalItems += stats.levels[level].count;
+    }
+  }
+  totalPoints = round2(totalPoints);
+  const percent = totalExamPoints > 0 ? round2((totalPoints / totalExamPoints) * 100) : 0;
+  return { levels, totalQuestions, totalItems, totalPoints, percent };
+}
+
 export type LevelCounts = Record<CognitiveLevel, number>;
 
 export function getCognitiveDescriptions(standard: StandardType): Record<CognitiveLevel, string> {

@@ -213,3 +213,75 @@ test("Hồ sơ tùy biến đủ dữ liệu xuất bản đã kiểm tra, khôn
   assert.ok(!xml.includes("DUYỆT CỦA BAN GIÁM HIỆU"));
   assert.equal(JSON.stringify(draft.matrix), before);
 });
+
+test("Khung CV 7991 tách cột Chủ đề/Nội dung, có tầng Mức độ đánh giá/TNKQ, 3 hàng tổng kết và Bản đặc tả theo Phụ lục 1–2", async () => {
+  const draft = templates.createTemplateDraft("secondary-math-8");
+  const profile = forms.createDocumentProfile("cv7991");
+  assert.equal(profile.orientation, "landscape");
+  assert.equal(profile.labels.topic, "Chủ đề/Chương");
+  assert.equal(profile.labels.content, "Nội dung/đơn vị kiến thức");
+  assert.equal(profile.labels.allocation, "Số câu hỏi ở các mức độ đánh giá");
+
+  const html = renderToStaticMarkup(React.createElement(MatrixQuickEditor, { draft, issues: [], onChange() {}, onAdvanced() {} }));
+  for (const phrase of [
+    "Chủ đề/Chương",
+    "Nội dung/đơn vị kiến thức",
+    "Mức độ đánh giá",
+    "TNKQ",
+    "Nhiều lựa chọn",
+    "“Đúng – Sai”",
+    "Trả lời ngắn",
+    "Tự luận",
+    "Tỉ lệ % điểm",
+    "Tổng số câu",
+    "Tổng số điểm",
+    "Tỉ lệ %",
+    "Số câu hỏi ở các mức độ đánh giá",
+  ]) {
+    assert.ok(html.includes(phrase), phrase);
+  }
+
+  const { xml } = await documentXml(draft);
+  for (const phrase of [
+    'w:orient="landscape"',
+    "Chủ đề/Chương",
+    "Nội dung/đơn vị kiến thức",
+    "Mức độ đánh giá",
+    "TNKQ",
+    "Nhiều lựa chọn",
+    "“Đúng – Sai”",
+    "Trả lời ngắn",
+    "Tự luận",
+    "Tổng số câu",
+    "Tổng số điểm",
+    "Tỉ lệ %",
+    "Số câu hỏi ở các mức độ đánh giá",
+    "Phụ lục 1 Công văn 7991/BGDĐT-GDTrH",
+  ]) {
+    assert.ok(xml.includes(phrase), phrase);
+  }
+
+  // Trường hợp biên: chỉ Tự luận, chỉ TNKQ hoặc tắt hết không bị vỡ bảng
+  for (const enabledTypes of [["essay"], ["multiple_choice"], []]) {
+    const edgeDraft = structuredClone(draft);
+    edgeDraft.matrix.enabledTypes = enabledTypes;
+    const edgeHtml = renderToStaticMarkup(React.createElement(MatrixQuickEditor, { draft: edgeDraft, issues: [], onChange() {}, onAdvanced() {} }));
+    assert.ok(edgeHtml.includes("Tổng số điểm"));
+    const edgeDoc = await documentXml(edgeDraft);
+    assert.ok(edgeDoc.xml.includes("<w:tbl>"));
+  }
+});
+
+test("Khung TT 27 Tiểu học giữ A4 dọc mặc định, tách Mạch kiến thức/Nội dung và nhắc không cho điểm thập phân", async () => {
+  const draft = templates.createTemplateDraft("primary-math-4");
+  const profile = forms.createDocumentProfile("tt27");
+  assert.equal(profile.orientation, "portrait");
+  assert.equal(profile.labels.topic, "Mạch kiến thức / Chủ đề");
+  assert.equal(profile.labels.content, "Nội dung / Đơn vị kiến thức");
+
+  const { xml } = await documentXml(draft);
+  assert.ok(!xml.includes('w:orient="landscape"'));
+  for (const phrase of ["Mạch kiến thức / Chủ đề", "Nội dung / Đơn vị kiến thức", "Mức 1", "Mức 2", "Mức 3", "không cho điểm thập phân"]) {
+    assert.ok(xml.includes(phrase), phrase);
+  }
+});

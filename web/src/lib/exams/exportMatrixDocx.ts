@@ -9,6 +9,7 @@ import {
   ShadingType,
   Table,
   TableCell,
+  TableLayoutType,
   TableRow,
   TextRun,
   VerticalAlign,
@@ -47,12 +48,49 @@ export interface MatrixExportMeta {
 
 const FONT_NAME = "Times New Roman";
 
+const SINGLE_BORDER = { style: BorderStyle.SINGLE, size: 4, color: "334155" };
+
 const CELL_BORDERS = {
-  top: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
-  bottom: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
-  left: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
-  right: { style: BorderStyle.SINGLE, size: 4, color: "334155" },
+  top: SINGLE_BORDER,
+  bottom: SINGLE_BORDER,
+  left: SINGLE_BORDER,
+  right: SINGLE_BORDER,
 };
+
+const TABLE_BORDERS = {
+  top: SINGLE_BORDER,
+  bottom: SINGLE_BORDER,
+  left: SINGLE_BORDER,
+  right: SINGLE_BORDER,
+  insideHorizontal: SINGLE_BORDER,
+  insideVertical: SINGLE_BORDER,
+};
+
+/** Chia tổng độ rộng (twips) thành mảng số nguyên khớp tuyệt đối để Word không tràn lề phải. */
+function allocateColumnWidths(totalTwips: number, weights: number[]): number[] {
+  const sum = weights.reduce((acc, item) => acc + item, 0);
+  if (sum <= 0 || weights.length === 0) return [];
+  const widths = weights.map((weight) => Math.floor((totalTwips * weight) / sum));
+  let remainder = totalTwips - widths.reduce((acc, item) => acc + item, 0);
+  // Cộng phần dư làm tròn vào các cột chữ rộng nhất (chỉ vài twips)
+  const widestIdx = widths.reduce(
+    (best, val, idx) => (val > widths[best] ? idx : best),
+    0
+  );
+  if (remainder !== 0) {
+    widths[widestIdx] += remainder;
+    remainder = 0;
+  }
+  return widths;
+}
+
+function spanWidth(widths: number[], start: number, span: number): number {
+  let total = 0;
+  for (let i = start; i < start + span && i < widths.length; i++) {
+    total += widths[i];
+  }
+  return total;
+}
 
 function makeCell(
   text: string,
@@ -64,25 +102,27 @@ function makeCell(
     rowSpan?: number;
     shading?: string;
     sizeHalfPt?: number;
-    widthPct?: number;
+    widthDxa?: number;
+    compact?: boolean;
   }
 ): TableCell {
+  const padX = options?.compact ? 25 : 55;
   return new TableCell({
     columnSpan: options?.colSpan,
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.CENTER,
     borders: CELL_BORDERS,
-    width: options?.widthPct
-      ? { size: options.widthPct, type: WidthType.PERCENTAGE }
+    width: options?.widthDxa
+      ? { size: options.widthDxa, type: WidthType.DXA }
       : undefined,
     shading: options?.shading
       ? { type: ShadingType.CLEAR, fill: options.shading }
       : undefined,
     margins: {
-      top: 50,
-      bottom: 50,
-      left: 55,
-      right: 55,
+      top: 45,
+      bottom: 45,
+      left: padX,
+      right: padX,
     },
     children: text.split("\n").map(
       (line) =>
@@ -92,7 +132,7 @@ function makeCell(
             new TextRun({
               text: line,
               font: FONT_NAME,
-              size: options?.sizeHalfPt ?? 19,
+              size: options?.sizeHalfPt ?? 18,
               bold: options?.bold ?? false,
               italics: options?.italics ?? false,
             }),
@@ -108,7 +148,7 @@ function makeRichCell(
     colSpan?: number;
     rowSpan?: number;
     shading?: string;
-    widthPct?: number;
+    widthDxa?: number;
   }
 ): TableCell {
   return new TableCell({
@@ -116,17 +156,17 @@ function makeRichCell(
     rowSpan: options?.rowSpan,
     verticalAlign: VerticalAlign.TOP,
     borders: CELL_BORDERS,
-    width: options?.widthPct
-      ? { size: options.widthPct, type: WidthType.PERCENTAGE }
+    width: options?.widthDxa
+      ? { size: options.widthDxa, type: WidthType.DXA }
       : undefined,
     shading: options?.shading
       ? { type: ShadingType.CLEAR, fill: options.shading }
       : undefined,
     margins: {
-      top: 50,
-      bottom: 50,
-      left: 65,
-      right: 65,
+      top: 45,
+      bottom: 45,
+      left: 60,
+      right: 60,
     },
     children: paragraphs.length > 0 ? paragraphs : [new Paragraph("")],
   });
@@ -148,11 +188,33 @@ export async function buildMatrixDocxBlob(
   const hasEssay = activeTypes.includes("essay");
   const levelLabels = getCognitiveLabels(config.standard);
 
+  // Kích thước lề & vùng in chính xác theo đơn vị twips (DXA) để tuyệt đối không tràn/cắt viền phải
+  const isLandscape = profile.orientation === "landscape";
+  const marginTopMm = isLandscape ? 16 : 18;
+  const marginBottomMm = isLandscape ? 16 : 18;
+  const marginLeftMm = isLandscape ? 15 : 18;
+  const marginRightMm = 15;
+  const pageWidthMm = isLandscape ? 297 : 210;
+  const usableWidthTwips = Math.floor(
+    convertMillimetersToTwip(pageWidthMm - marginLeftMm - marginRightMm)
+  );
+
   // ===== BẢNG I: KHUNG MA TRẬN (THEO PHỤ LỤC 1 CV 7991 / TT 27) =====
   const matrixHeaderRowCount =
     activeTypes.length === 0 ? 2 : hasObjective ? 4 : 3;
-  const matrixNumericCols = activeTypes.length * 3 + 3;
-  const matrixNumColPct = 58 / Math.max(1, matrixNumericCols);
+  const matrixTypeCols = activeTypes.length * 3;
+  const matrixNumericCols = matrixTypeCols + 3;
+  const matrixNumWeight = 59 / Math.max(1, matrixNumericCols);
+  const matrixColWidths = allocateColumnWidths(usableWidthTwips, [
+    3,
+    14,
+    18,
+    ...Array.from({ length: matrixNumericCols }, () => matrixNumWeight),
+    6,
+  ]);
+  const matrixTotalStart = 3 + matrixTypeCols;
+  const matrixPctIdx = matrixTotalStart + 3;
+
   const matrixHeaderRows: TableRow[] = [];
 
   matrixHeaderRows.push(
@@ -164,54 +226,59 @@ export async function buildMatrixDocxBlob(
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 3,
+          widthDxa: matrixColWidths[0],
           sizeHalfPt: 18,
+          compact: true,
         }),
         makeCell(profile.labels.topic, {
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 14,
+          widthDxa: matrixColWidths[1],
           sizeHalfPt: 18,
         }),
         makeCell(profile.labels.content, {
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 19,
+          widthDxa: matrixColWidths[2],
           sizeHalfPt: 18,
         }),
         ...(activeTypes.length > 0
           ? [
-            makeCell("Mức độ đánh giá", {
-              bold: true,
-              colSpan: activeTypes.length * 3,
-              shading: "E2E8F0",
-              widthPct: matrixNumColPct * activeTypes.length * 3,
-              sizeHalfPt: 18,
-            }),
-          ]
+              makeCell("Mức độ đánh giá", {
+                bold: true,
+                colSpan: matrixTypeCols,
+                shading: "E2E8F0",
+                widthDxa: spanWidth(matrixColWidths, 3, matrixTypeCols),
+                sizeHalfPt: 18,
+              }),
+            ]
           : []),
         makeCell("Tổng", {
           bold: true,
           colSpan: 3,
           rowSpan: matrixHeaderRowCount - 1,
           shading: "E2E8F0",
-          widthPct: matrixNumColPct * 3,
+          widthDxa: spanWidth(matrixColWidths, matrixTotalStart, 3),
           sizeHalfPt: 18,
+          compact: true,
         }),
         makeCell("Tỉ lệ %\nđiểm", {
           bold: true,
           rowSpan: matrixHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 6,
-          sizeHalfPt: 18,
+          widthDxa: matrixColWidths[matrixPctIdx],
+          sizeHalfPt: 17,
+          compact: true,
         }),
       ],
     })
   );
 
   if (activeTypes.length > 0) {
+    const objSpan = objectiveTypes.length * 3;
+    const essayStart = 3 + objSpan;
     matrixHeaderRows.push(
       new TableRow({
         tableHeader: true,
@@ -219,14 +286,14 @@ export async function buildMatrixDocxBlob(
         children: [
           ...(hasObjective
             ? [
-              makeCell("TNKQ", {
-                bold: true,
-                colSpan: objectiveTypes.length * 3,
-                shading: "E2E8F0",
-                widthPct: matrixNumColPct * objectiveTypes.length * 3,
-                sizeHalfPt: 18,
-              }),
-            ]
+                makeCell("TNKQ", {
+                  bold: true,
+                  colSpan: objSpan,
+                  shading: "E2E8F0",
+                  widthDxa: spanWidth(matrixColWidths, 3, objSpan),
+                  sizeHalfPt: 18,
+                }),
+              ]
             : []),
           ...(hasEssay
             ? [
@@ -235,8 +302,9 @@ export async function buildMatrixDocxBlob(
                   colSpan: 3,
                   rowSpan: hasObjective ? 2 : 1,
                   shading: "E2E8F0",
-                  widthPct: matrixNumColPct * 3,
+                  widthDxa: spanWidth(matrixColWidths, essayStart, 3),
                   sizeHalfPt: 18,
+                  compact: true,
                 }),
               ]
             : []),
@@ -250,13 +318,14 @@ export async function buildMatrixDocxBlob(
       new TableRow({
         tableHeader: true,
         cantSplit: true,
-        children: objectiveTypes.map((qType) =>
+        children: objectiveTypes.map((qType, idx) =>
           makeCell(getMatrixColumnLabel(qType, config.standard), {
             bold: true,
             colSpan: 3,
             shading: "EDF2F7",
-            widthPct: matrixNumColPct * 3,
+            widthDxa: spanWidth(matrixColWidths, 3 + idx * 3, 3),
             sizeHalfPt: 17,
+            compact: true,
           })
         ),
       })
@@ -268,22 +337,24 @@ export async function buildMatrixDocxBlob(
       tableHeader: true,
       cantSplit: true,
       children: [
-        ...activeTypes.flatMap(() =>
-          COGNITIVE_LEVELS.map((level) =>
+        ...activeTypes.flatMap((_, typeIdx) =>
+          COGNITIVE_LEVELS.map((level, lvlIdx) =>
             makeCell(levelLabels[level].short, {
               bold: true,
               shading: "F1F5F9",
-              widthPct: matrixNumColPct,
+              widthDxa: matrixColWidths[3 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 16,
+              compact: true,
             })
           )
         ),
-        ...COGNITIVE_LEVELS.map((level) =>
+        ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
           makeCell(levelLabels[level].short, {
             bold: true,
             shading: "E2E8F0",
-            widthPct: matrixNumColPct,
+            widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
             sizeHalfPt: 16,
+            compact: true,
           })
         ),
       ],
@@ -296,29 +367,34 @@ export async function buildMatrixDocxBlob(
     return new TableRow({
       cantSplit: true,
       children: [
-        makeCell(String(idx + 1), { widthPct: 3, sizeHalfPt: 18 }),
+        makeCell(String(idx + 1), {
+          widthDxa: matrixColWidths[0],
+          sizeHalfPt: 18,
+          compact: true,
+        }),
         makeCell(row.topic.trim(), {
           align: AlignmentType.LEFT,
           bold: true,
-          widthPct: 14,
+          widthDxa: matrixColWidths[1],
           sizeHalfPt: 18,
         }),
         makeCell(row.content.trim(), {
           align: AlignmentType.LEFT,
-          widthPct: 19,
+          widthDxa: matrixColWidths[2],
           sizeHalfPt: 18,
         }),
-        ...activeTypes.flatMap((qType) =>
-          COGNITIVE_LEVELS.map((level) => {
+        ...activeTypes.flatMap((qType, typeIdx) =>
+          COGNITIVE_LEVELS.map((level, lvlIdx) => {
             const count = getTopicTypeLevelStats(row, qType, config).levels[level]
               .count;
             return makeCell(count > 0 ? String(count) : "", {
-              widthPct: matrixNumColPct,
+              widthDxa: matrixColWidths[3 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 18,
+              compact: true,
             });
           })
         ),
-        ...COGNITIVE_LEVELS.map((level) =>
+        ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
           makeCell(
             rowSummary.levels[level].count > 0
               ? String(rowSummary.levels[level].count)
@@ -326,21 +402,25 @@ export async function buildMatrixDocxBlob(
             {
               bold: true,
               shading: "F8FAFC",
-              widthPct: matrixNumColPct,
+              widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
               sizeHalfPt: 18,
+              compact: true,
             }
           )
         ),
         makeCell(`${rowSummary.percent}%`, {
           bold: true,
-          widthPct: 6,
+          widthDxa: matrixColWidths[matrixPctIdx],
           sizeHalfPt: 18,
+          compact: true,
         }),
       ],
     });
   });
 
   // 3 hàng tổng kết chuẩn Phụ lục 1: Tổng số câu / Tổng số điểm / Tỉ lệ %
+  const matrixLeftSpanWidth = spanWidth(matrixColWidths, 0, 3);
+
   const totalQuestionsRow = new TableRow({
     cantSplit: true,
     children: [
@@ -348,29 +428,36 @@ export async function buildMatrixDocxBlob(
         bold: true,
         colSpan: 3,
         shading: "F8FAFC",
+        widthDxa: matrixLeftSpanWidth,
         sizeHalfPt: 18,
       }),
-      ...activeTypes.flatMap((qType) =>
-        COGNITIVE_LEVELS.map((level) => {
+      ...activeTypes.flatMap((qType, typeIdx) =>
+        COGNITIVE_LEVELS.map((level, lvlIdx) => {
           const sum = summary.byTypeAndLevel[qType][level].count;
           return makeCell(sum > 0 ? String(sum) : "0", {
             bold: true,
             shading: "F8FAFC",
+            widthDxa: matrixColWidths[3 + typeIdx * 3 + lvlIdx],
             sizeHalfPt: 18,
+            compact: true,
           });
         })
       ),
-      ...COGNITIVE_LEVELS.map((level) =>
+      ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
         makeCell(String(summary.byLevel[level].count), {
           bold: true,
           shading: "EDF2F7",
+          widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
           sizeHalfPt: 18,
+          compact: true,
         })
       ),
       makeCell(String(summary.totalQuestions), {
         bold: true,
         shading: "E0E7FF",
+        widthDxa: matrixColWidths[matrixPctIdx],
         sizeHalfPt: 18,
+        compact: true,
       }),
     ],
   });
@@ -382,27 +469,34 @@ export async function buildMatrixDocxBlob(
         bold: true,
         colSpan: 3,
         shading: "F8FAFC",
+        widthDxa: matrixLeftSpanWidth,
         sizeHalfPt: 18,
       }),
-      ...activeTypes.map((qType) =>
+      ...activeTypes.map((qType, typeIdx) =>
         makeCell(formatScoreVi(summary.byType[qType].points), {
           bold: true,
           colSpan: 3,
           shading: "F8FAFC",
+          widthDxa: spanWidth(matrixColWidths, 3 + typeIdx * 3, 3),
           sizeHalfPt: 18,
+          compact: true,
         })
       ),
-      ...COGNITIVE_LEVELS.map((level) =>
+      ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
         makeCell(formatScoreVi(summary.byLevel[level].points), {
           bold: true,
           shading: "EDF2F7",
-          sizeHalfPt: 18,
+          widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
+          sizeHalfPt: 17,
+          compact: true,
         })
       ),
       makeCell(formatScoreVi(summary.totalPoints), {
         bold: true,
         shading: "E0E7FF",
+        widthDxa: matrixColWidths[matrixPctIdx],
         sizeHalfPt: 18,
+        compact: true,
       }),
     ],
   });
@@ -414,33 +508,43 @@ export async function buildMatrixDocxBlob(
         bold: true,
         colSpan: 3,
         shading: "F8FAFC",
+        widthDxa: matrixLeftSpanWidth,
         sizeHalfPt: 18,
       }),
-      ...activeTypes.map((qType) =>
+      ...activeTypes.map((qType, typeIdx) =>
         makeCell(`${summary.byType[qType].percent}%`, {
           bold: true,
           colSpan: 3,
           shading: "F8FAFC",
+          widthDxa: spanWidth(matrixColWidths, 3 + typeIdx * 3, 3),
           sizeHalfPt: 18,
+          compact: true,
         })
       ),
-      ...COGNITIVE_LEVELS.map((level) =>
+      ...COGNITIVE_LEVELS.map((level, lvlIdx) =>
         makeCell(`${summary.byLevel[level].percent}%`, {
           bold: true,
           shading: "EDF2F7",
-          sizeHalfPt: 18,
+          widthDxa: matrixColWidths[matrixTotalStart + lvlIdx],
+          sizeHalfPt: 17,
+          compact: true,
         })
       ),
       makeCell(summary.totalPoints > 0 ? "100%" : "0%", {
         bold: true,
         shading: "E0E7FF",
+        widthDxa: matrixColWidths[matrixPctIdx],
         sizeHalfPt: 18,
+        compact: true,
       }),
     ],
   });
 
   const matrixTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: usableWidthTwips, type: WidthType.DXA },
+    columnWidths: matrixColWidths,
+    borders: TABLE_BORDERS,
     rows: [
       ...matrixHeaderRows,
       ...topicRows,
@@ -453,10 +557,18 @@ export async function buildMatrixDocxBlob(
   // ===== BẢNG II: BẢN ĐẶC TẢ ĐỀ KIỂM TRA ĐỊNH KÌ (THEO PHỤ LỤC 2 CV 7991 / TT 27) =====
   const specHeaderRowCount =
     activeTypes.length === 0 ? 1 : hasObjective ? 4 : 3;
-  const specGridPct = activeTypes.length > 0 ? 36 : 0;
-  const specReqPct = activeTypes.length > 0 ? 34 : 70;
-  const specNumColPct =
-    activeTypes.length > 0 ? specGridPct / (activeTypes.length * 3) : 0;
+  const specTypeCols = activeTypes.length * 3;
+  const specWeights =
+    specTypeCols > 0
+      ? [
+          3,
+          12,
+          15,
+          32,
+          ...Array.from({ length: specTypeCols }, () => 38 / specTypeCols),
+        ]
+      : [3, 15, 22, 60];
+  const specColWidths = allocateColumnWidths(usableWidthTwips, specWeights);
 
   const specHeaderRows: TableRow[] = [
     new TableRow({
@@ -467,46 +579,49 @@ export async function buildMatrixDocxBlob(
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 3,
+          widthDxa: specColWidths[0],
           sizeHalfPt: 18,
+          compact: true,
         }),
         makeCell(profile.labels.topic, {
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 12,
+          widthDxa: specColWidths[1],
           sizeHalfPt: 18,
         }),
         makeCell(profile.labels.content, {
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: 15,
+          widthDxa: specColWidths[2],
           sizeHalfPt: 18,
         }),
         makeCell(profile.labels.requirement, {
           bold: true,
           rowSpan: specHeaderRowCount,
           shading: "E2E8F0",
-          widthPct: specReqPct,
+          widthDxa: specColWidths[3],
           sizeHalfPt: 18,
         }),
-        ...(activeTypes.length > 0
+        ...(specTypeCols > 0
           ? [
-            makeCell(profile.labels.allocation, {
-              bold: true,
-              colSpan: activeTypes.length * 3,
-              shading: "E2E8F0",
-              widthPct: specGridPct,
-              sizeHalfPt: 18,
-            }),
-          ]
+              makeCell(profile.labels.allocation, {
+                bold: true,
+                colSpan: specTypeCols,
+                shading: "E2E8F0",
+                widthDxa: spanWidth(specColWidths, 4, specTypeCols),
+                sizeHalfPt: 18,
+              }),
+            ]
           : []),
       ],
     }),
   ];
 
-  if (activeTypes.length > 0) {
+  if (specTypeCols > 0) {
+    const objSpan = objectiveTypes.length * 3;
+    const essayStart = 4 + objSpan;
     specHeaderRows.push(
       new TableRow({
         tableHeader: true,
@@ -514,26 +629,27 @@ export async function buildMatrixDocxBlob(
         children: [
           ...(hasObjective
             ? [
-              makeCell("TNKQ", {
-                bold: true,
-                colSpan: objectiveTypes.length * 3,
-                shading: "E2E8F0",
-                widthPct: specNumColPct * objectiveTypes.length * 3,
-                sizeHalfPt: 18,
-              }),
-            ]
+                makeCell("TNKQ", {
+                  bold: true,
+                  colSpan: objSpan,
+                  shading: "E2E8F0",
+                  widthDxa: spanWidth(specColWidths, 4, objSpan),
+                  sizeHalfPt: 18,
+                }),
+              ]
             : []),
           ...(hasEssay
             ? [
-              makeCell(getMatrixColumnLabel("essay", config.standard), {
-                bold: true,
-                colSpan: 3,
-                rowSpan: hasObjective ? 2 : 1,
-                shading: "E2E8F0",
-                widthPct: specNumColPct * 3,
-                sizeHalfPt: 17,
-              }),
-            ]
+                makeCell(getMatrixColumnLabel("essay", config.standard), {
+                  bold: true,
+                  colSpan: 3,
+                  rowSpan: hasObjective ? 2 : 1,
+                  shading: "E2E8F0",
+                  widthDxa: spanWidth(specColWidths, essayStart, 3),
+                  sizeHalfPt: 17,
+                  compact: true,
+                }),
+              ]
             : []),
         ],
       })
@@ -545,31 +661,33 @@ export async function buildMatrixDocxBlob(
       new TableRow({
         tableHeader: true,
         cantSplit: true,
-        children: objectiveTypes.map((qType) =>
+        children: objectiveTypes.map((qType, idx) =>
           makeCell(getMatrixColumnLabel(qType, config.standard), {
             bold: true,
             colSpan: 3,
             shading: "EDF2F7",
-            widthPct: specNumColPct * 3,
+            widthDxa: spanWidth(specColWidths, 4 + idx * 3, 3),
             sizeHalfPt: 17,
+            compact: true,
           })
         ),
       })
     );
   }
 
-  if (activeTypes.length > 0) {
+  if (specTypeCols > 0) {
     specHeaderRows.push(
       new TableRow({
         tableHeader: true,
         cantSplit: true,
-        children: activeTypes.flatMap(() =>
-          COGNITIVE_LEVELS.map((level) =>
+        children: activeTypes.flatMap((_, typeIdx) =>
+          COGNITIVE_LEVELS.map((level, lvlIdx) =>
             makeCell(levelLabels[level].short, {
               bold: true,
               shading: "F1F5F9",
-              widthPct: specNumColPct,
+              widthDxa: specColWidths[4 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 16,
+              compact: true,
             })
           )
         ),
@@ -595,25 +713,25 @@ export async function buildMatrixDocxBlob(
             children:
               lineIdx === 0
                 ? [
-                  new TextRun({
-                    text: `${levelLabels[level].full}: `,
-                    font: FONT_NAME,
-                    size: 18,
-                    bold: true,
-                  }),
-                  new TextRun({
-                    text: line,
-                    font: FONT_NAME,
-                    size: 18,
-                  }),
-                ]
+                    new TextRun({
+                      text: `${levelLabels[level].full}: `,
+                      font: FONT_NAME,
+                      size: 18,
+                      bold: true,
+                    }),
+                    new TextRun({
+                      text: line,
+                      font: FONT_NAME,
+                      size: 18,
+                    }),
+                  ]
                 : [
-                  new TextRun({
-                    text: line,
-                    font: FONT_NAME,
-                    size: 18,
-                  }),
-                ],
+                    new TextRun({
+                      text: line,
+                      font: FONT_NAME,
+                      size: 18,
+                    }),
+                  ],
           })
       );
     });
@@ -638,26 +756,31 @@ export async function buildMatrixDocxBlob(
     return new TableRow({
       cantSplit: true,
       children: [
-        makeCell(String(idx + 1), { widthPct: 3, sizeHalfPt: 18 }),
+        makeCell(String(idx + 1), {
+          widthDxa: specColWidths[0],
+          sizeHalfPt: 18,
+          compact: true,
+        }),
         makeCell(row.topic.trim(), {
           align: AlignmentType.LEFT,
           bold: true,
-          widthPct: 12,
+          widthDxa: specColWidths[1],
           sizeHalfPt: 18,
         }),
         makeCell(row.content.trim(), {
           align: AlignmentType.LEFT,
-          widthPct: 15,
+          widthDxa: specColWidths[2],
           sizeHalfPt: 18,
         }),
-        makeRichCell(reqParagraphs, { widthPct: specReqPct }),
-        ...activeTypes.flatMap((qType) =>
-          COGNITIVE_LEVELS.map((level) => {
+        makeRichCell(reqParagraphs, { widthDxa: specColWidths[3] }),
+        ...activeTypes.flatMap((qType, typeIdx) =>
+          COGNITIVE_LEVELS.map((level, lvlIdx) => {
             const count = getTopicTypeLevelStats(row, qType, config).levels[level]
               .count;
             return makeCell(count > 0 ? String(count) : "", {
-              widthPct: specNumColPct,
+              widthDxa: specColWidths[4 + typeIdx * 3 + lvlIdx],
               sizeHalfPt: 18,
+              compact: true,
             });
           })
         ),
@@ -665,77 +788,92 @@ export async function buildMatrixDocxBlob(
     });
   });
 
+  const specLeftSpanWidth = spanWidth(specColWidths, 0, 4);
+
   const specFooterRows: TableRow[] =
-    activeTypes.length > 0
+    specTypeCols > 0
       ? [
-        new TableRow({
-          cantSplit: true,
-          children: [
-            makeCell("Tổng số câu", {
-              bold: true,
-              colSpan: 4,
-              shading: "F8FAFC",
-              sizeHalfPt: 18,
-            }),
-            ...activeTypes.flatMap((qType) =>
-              COGNITIVE_LEVELS.map((level) => {
-                const sum = summary.byTypeAndLevel[qType][level].count;
-                return makeCell(sum > 0 ? String(sum) : "0", {
+          new TableRow({
+            cantSplit: true,
+            children: [
+              makeCell("Tổng số câu", {
+                bold: true,
+                colSpan: 4,
+                shading: "F8FAFC",
+                widthDxa: specLeftSpanWidth,
+                sizeHalfPt: 18,
+              }),
+              ...activeTypes.flatMap((qType, typeIdx) =>
+                COGNITIVE_LEVELS.map((level, lvlIdx) => {
+                  const sum = summary.byTypeAndLevel[qType][level].count;
+                  return makeCell(sum > 0 ? String(sum) : "0", {
+                    bold: true,
+                    shading: "F8FAFC",
+                    widthDxa: specColWidths[4 + typeIdx * 3 + lvlIdx],
+                    sizeHalfPt: 18,
+                    compact: true,
+                  });
+                })
+              ),
+            ],
+          }),
+          new TableRow({
+            cantSplit: true,
+            children: [
+              makeCell("Tổng số điểm", {
+                bold: true,
+                colSpan: 4,
+                shading: "F8FAFC",
+                widthDxa: specLeftSpanWidth,
+                sizeHalfPt: 18,
+              }),
+              ...activeTypes.map((qType, typeIdx) =>
+                makeCell(formatScoreVi(summary.byType[qType].points), {
                   bold: true,
+                  colSpan: 3,
                   shading: "F8FAFC",
+                  widthDxa: spanWidth(specColWidths, 4 + typeIdx * 3, 3),
                   sizeHalfPt: 18,
-                });
-              })
-            ),
-          ],
-        }),
-        new TableRow({
-          cantSplit: true,
-          children: [
-            makeCell("Tổng số điểm", {
-              bold: true,
-              colSpan: 4,
-              shading: "F8FAFC",
-              sizeHalfPt: 18,
-            }),
-            ...activeTypes.map((qType) =>
-              makeCell(formatScoreVi(summary.byType[qType].points), {
+                  compact: true,
+                })
+              ),
+            ],
+          }),
+          new TableRow({
+            cantSplit: true,
+            children: [
+              makeCell("Tỉ lệ %", {
                 bold: true,
-                colSpan: 3,
+                colSpan: 4,
                 shading: "F8FAFC",
+                widthDxa: specLeftSpanWidth,
                 sizeHalfPt: 18,
-              })
-            ),
-          ],
-        }),
-        new TableRow({
-          cantSplit: true,
-          children: [
-            makeCell("Tỉ lệ %", {
-              bold: true,
-              colSpan: 4,
-              shading: "F8FAFC",
-              sizeHalfPt: 18,
-            }),
-            ...activeTypes.map((qType) =>
-              makeCell(`${summary.byType[qType].percent}%`, {
-                bold: true,
-                colSpan: 3,
-                shading: "F8FAFC",
-                sizeHalfPt: 18,
-              })
-            ),
-          ],
-        }),
-      ]
+              }),
+              ...activeTypes.map((qType, typeIdx) =>
+                makeCell(`${summary.byType[qType].percent}%`, {
+                  bold: true,
+                  colSpan: 3,
+                  shading: "F8FAFC",
+                  widthDxa: spanWidth(specColWidths, 4 + typeIdx * 3, 3),
+                  sizeHalfPt: 18,
+                  compact: true,
+                })
+              ),
+            ],
+          }),
+        ]
       : [];
 
   const specTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: usableWidthTwips, type: WidthType.DXA },
+    columnWidths: specColWidths,
+    borders: TABLE_BORDERS,
     rows: [...specHeaderRows, ...specRows, ...specFooterRows],
   });
 
   // ===== BẢNG III (TÙY CHỌN): PHÂN BỔ CÂU HỎI VÀ ĐIỂM THÀNH PHẦN DỰ KIẾN =====
+  const detailColWidths = allocateColumnWidths(usableWidthTwips, [35, 15, 50]);
   const questionDetailRows = config.topics.flatMap((row) =>
     activeTypes.flatMap((type) => {
       if (type !== "essay" && type !== "true_false_4") return [];
@@ -746,22 +884,25 @@ export async function buildMatrixDocxBlob(
             children: [
               makeCell(
                 `${row.topic}\n${row.content}\n${QUESTION_TYPE_LABELS[type].short} — câu ${index + 1}`,
-                { align: AlignmentType.LEFT }
+                { align: AlignmentType.LEFT, widthDxa: detailColWidths[0] }
               ),
-              makeCell(`${formatScoreVi(plan.points)} điểm`),
+              makeCell(`${formatScoreVi(plan.points)} điểm`, {
+                widthDxa: detailColWidths[1],
+              }),
               makeCell(
                 plan.parts.length > 0
                   ? plan.parts
-                    .map(
-                      (part) =>
-                        `${getQuestionPartLabel(type)} ${part.label}: ${levelLabels[part.level].full}${type === "essay" || config.trueFalseScoring === "per_statement"
-                          ? ` — ${formatScoreVi(part.points)} điểm`
-                          : ""
-                        }`
-                    )
-                    .join("\n")
+                      .map(
+                        (part) =>
+                          `${getQuestionPartLabel(type)} ${part.label}: ${levelLabels[part.level].full}${
+                            type === "essay" || config.trueFalseScoring === "per_statement"
+                              ? ` — ${formatScoreVi(part.points)} điểm`
+                              : ""
+                          }`
+                      )
+                      .join("\n")
                   : levelLabels[plan.level].full,
-                { align: AlignmentType.LEFT }
+                { align: AlignmentType.LEFT, widthDxa: detailColWidths[2] }
               ),
             ],
           })
@@ -770,16 +911,28 @@ export async function buildMatrixDocxBlob(
   );
 
   const detailTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: usableWidthTwips, type: WidthType.DXA },
+    columnWidths: detailColWidths,
+    borders: TABLE_BORDERS,
     rows: [
       new TableRow({
         tableHeader: true,
         children: [
-          makeCell("Nội dung / Câu", { bold: true, shading: "E2E8F0" }),
-          makeCell("Điểm câu", { bold: true, shading: "E2E8F0" }),
+          makeCell("Nội dung / Câu", {
+            bold: true,
+            shading: "E2E8F0",
+            widthDxa: detailColWidths[0],
+          }),
+          makeCell("Điểm câu", {
+            bold: true,
+            shading: "E2E8F0",
+            widthDxa: detailColWidths[1],
+          }),
           makeCell("Mức độ nhận thức / Biểu điểm thành phần", {
             bold: true,
             shading: "E2E8F0",
+            widthDxa: detailColWidths[2],
           }),
         ],
       }),
@@ -794,7 +947,10 @@ export async function buildMatrixDocxBlob(
     right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
   };
 
+  const sigColWidths = allocateColumnWidths(usableWidthTwips, [1, 1, 1]);
+
   function makeSignatureCell(
+    widthDxa: number,
     lines: {
       text: string;
       bold?: boolean;
@@ -804,7 +960,7 @@ export async function buildMatrixDocxBlob(
   ) {
     return new TableCell({
       borders: noBorders,
-      width: { size: 33.33, type: WidthType.PERCENTAGE },
+      width: { size: widthDxa, type: WidthType.DXA },
       margins: { top: 60, bottom: 20, left: 40, right: 40 },
       children: lines.map(
         (line, idx) =>
@@ -831,7 +987,9 @@ export async function buildMatrixDocxBlob(
   }
 
   const signatureTable = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    width: { size: usableWidthTwips, type: WidthType.DXA },
+    columnWidths: sigColWidths,
     borders: {
       top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
       bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
@@ -844,19 +1002,19 @@ export async function buildMatrixDocxBlob(
       new TableRow({
         cantSplit: true,
         children: [
-          makeSignatureCell([
+          makeSignatureCell(sigColWidths[0], [
             { text: " ", spaceBefore: 0 },
             { text: profile.signatureLabels[0], bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
             { text: " ", spaceBefore: 480 },
           ]),
-          makeSignatureCell([
+          makeSignatureCell(sigColWidths[1], [
             { text: " ", spaceBefore: 0 },
             { text: profile.signatureLabels[1], bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
             { text: " ", spaceBefore: 480 },
           ]),
-          makeSignatureCell([
+          makeSignatureCell(sigColWidths[2], [
             { text: "Ngày ..... tháng ..... năm 20.....", italics: true },
             { text: profile.signatureLabels[2], bold: true },
             { text: "(Ký, ghi rõ họ tên)", italics: true },
@@ -928,39 +1086,38 @@ export async function buildMatrixDocxBlob(
               // docx tự đảo chiều rộng/cao khi orientation=landscape.
               width: convertMillimetersToTwip(210),
               height: convertMillimetersToTwip(297),
-              orientation:
-                profile.orientation === "landscape"
-                  ? PageOrientation.LANDSCAPE
-                  : PageOrientation.PORTRAIT,
+              orientation: isLandscape
+                ? PageOrientation.LANDSCAPE
+                : PageOrientation.PORTRAIT,
             },
             margin: {
-              top: convertMillimetersToTwip(18),
-              bottom: convertMillimetersToTwip(18),
-              left: convertMillimetersToTwip(20),
-              right: convertMillimetersToTwip(15),
+              top: convertMillimetersToTwip(marginTopMm),
+              bottom: convertMillimetersToTwip(marginBottomMm),
+              left: convertMillimetersToTwip(marginLeftMm),
+              right: convertMillimetersToTwip(marginRightMm),
             },
           },
         },
         footers: meta.isPro
           ? undefined
           : {
-            default: new Footer({
-              children: [
-                new Paragraph({
-                  alignment: AlignmentType.RIGHT,
-                  children: [
-                    new TextRun({
-                      text: "Tạo bởi LopHocSo.vn (Bản dùng thử)",
-                      font: FONT_NAME,
-                      size: 18,
-                      italics: true,
-                      color: "64748B",
-                    }),
-                  ],
-                }),
-              ],
-            }),
-          },
+              default: new Footer({
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.RIGHT,
+                    children: [
+                      new TextRun({
+                        text: "Tạo bởi LopHocSo.vn (Bản dùng thử)",
+                        font: FONT_NAME,
+                        size: 18,
+                        italics: true,
+                        color: "64748B",
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            },
         children: [
           new Paragraph({
             alignment: AlignmentType.CENTER,
@@ -1033,20 +1190,20 @@ export async function buildMatrixDocxBlob(
             : []),
           ...(profile.sections.questionDetails && questionDetailRows.length > 0
             ? [
-              new Paragraph({
-                keepNext: true,
-                spacing: { before: 160, after: 100 },
-                children: [
-                  new TextRun({
-                    text: "III. PHÂN BỔ CÂU HỎI VÀ ĐIỂM THÀNH PHẦN DỰ KIẾN",
-                    font: FONT_NAME,
-                    size: 24,
-                    bold: true,
-                  }),
-                ],
-              }),
-              detailTable,
-            ]
+                new Paragraph({
+                  keepNext: true,
+                  spacing: { before: 160, after: 100 },
+                  children: [
+                    new TextRun({
+                      text: "III. PHÂN BỔ CÂU HỎI VÀ ĐIỂM THÀNH PHẦN DỰ KIẾN",
+                      font: FONT_NAME,
+                      size: 24,
+                      bold: true,
+                    }),
+                  ],
+                }),
+                detailTable,
+              ]
             : []),
           new Paragraph({
             keepNext: true,

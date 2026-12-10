@@ -290,3 +290,29 @@ test("Khung TT 27 Tiểu học giữ A4 dọc mặc định, tách Mạch kiến
     assert.ok(xml.includes(phrase), phrase);
   }
 });
+
+test("Mọi bảng Word khóa bố cục fixed với tổng độ rộng cột khớp chính xác vùng in, không tràn cắt viền phải", async () => {
+  for (const standard of ["cv7991", "tt27"]) {
+    const draft = templates.createFormDraft(standard);
+    draft.title = "";
+    const { xml } = await documentXml(draft);
+    assert.ok(!xml.includes(": ĐỀ KIỂM TRA"));
+    const pgSz = xml.match(/<w:pgSz[^>]+>/)?.[0];
+    const pgMar = xml.match(/<w:pgMar[^>]+>/)?.[0];
+    assert.ok(pgSz && pgMar);
+    const pageW = Number(pgSz.match(/w:w="(\d+)"/)[1]);
+    const leftM = Number(pgMar.match(/w:left="(\d+)"/)[1]);
+    const rightM = Number(pgMar.match(/w:right="(\d+)"/)[1]);
+    const usableW = pageW - leftM - rightM;
+
+    const tables = [...xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].map((m) => m[0]);
+    assert.ok(tables.length >= 2);
+    for (const tbl of tables) {
+      assert.ok(tbl.includes('w:type="fixed"'));
+      const gridCols = [...tbl.matchAll(/<w:gridCol w:w="(\d+)"\/>/g)].map((m) => Number(m[1]));
+      assert.ok(gridCols.length > 0);
+      const sumW = gridCols.reduce((a, b) => a + b, 0);
+      assert.ok(sumW <= usableW && usableW - sumW <= 5, `${standard}: sumW=${sumW}, usableW=${usableW}`);
+    }
+  }
+});

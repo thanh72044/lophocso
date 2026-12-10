@@ -340,7 +340,7 @@ export function MatrixBuilder({
     setExportingDocx(true);
     try {
       const blob = await buildMatrixDocxBlob(matrix, {
-        title: title.trim() || "Đề kiểm tra",
+        title: title.trim(),
         subject: subject.trim(),
         grade: grade.trim(),
         schoolName,

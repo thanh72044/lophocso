@@ -1,113 +1,151 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f7f8fa;
+  --foreground: #111827;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+    Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
 }
 
 @theme {
-  --color-chalk-50: #edf4ef;
-  --color-chalk-100: #dcebe0;
-  --color-chalk-200: #bed7c7;
-  --color-chalk-300: #98bba6;
-  --color-chalk-400: #729b85;
-  --color-chalk-500: #4d7b63;
-  --color-chalk-600: #37634d;
-  --color-chalk-700: #28513e;
-  --color-chalk-800: #203f32;
-  --color-chalk-900: #19372c;
-  --color-chalk-950: #10271f;
-  --color-paper-50: #fdfcf9;
-  --color-paper-100: #f5f2ea;
-  --color-paper-200: #ebe6da;
-  --color-paper-300: #d7d0c0;
-  --color-paper-400: #b5ac98;
-  --color-ochre-100: #f8edcf;
-  --color-ochre-300: #e7c476;
-  --color-ochre-400: #dbb15c;
-  --color-ochre-800: #79561b;
-  --font-editorial: Georgia, "Times New Roman", serif;
+  /* Bảng màu chính: Xanh Ngọc Lam (Teal) hiện đại + Đen than (Charcoal) */
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-300: #5eead4;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0d9488;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #115e59;
+  --color-brand-900: #134e4a;
+  --color-brand-950: #042f2e;
+
+  /* Giữ alias tương thích ngược cho các module Ma trận nhưng ánh xạ sang palette Bento mới */
+  --color-chalk-50: #f0fdfa;
+  --color-chalk-100: #ccfbf1;
+  --color-chalk-200: #99f6e4;
+  --color-chalk-300: #5eead4;
+  --color-chalk-400: #2dd4bf;
+  --color-chalk-500: #14b8a6;
+  --color-chalk-600: #0d9488;
+  --color-chalk-700: #0f766e;
+  --color-chalk-800: #111827;
+  --color-chalk-900: #111827;
+  --color-chalk-950: #090d16;
+
+  /* Nền sáng mịn kiểu Apple / Notion */
+  --color-paper-50: #ffffff;
+  --color-paper-100: #f7f8fa;
+  --color-paper-200: #f1f3f5;
+  --color-paper-300: #e5e7eb;
+  --color-paper-400: #d1d5db;
+
+  /* Điểm nhấn ấm (Cam san hô nhẹ) cho lượt AI / Xuất bản */
+  --color-ochre-100: #fff7ed;
+  --color-ochre-300: #fed7aa;
+  --color-ochre-400: #fb923c;
+  --color-ochre-800: #c2410c;
+
+  /* Dùng font Sans hiện đại đồng nhất cho tiêu đề UI */
+  --font-editorial: "Inter", "Segoe UI", system-ui, -apple-system,
+    BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 @layer components {
+  .bento-card {
+    @apply rounded-2xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.03),0_8px_24px_-16px_rgba(17,24,39,0.08)] transition-all;
+  }
+
+  .bento-card-hover {
+    @apply rounded-2xl border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(17,24,39,0.03),0_8px_24px_-16px_rgba(17,24,39,0.08)] transition-all hover:border-teal-300/80 hover:shadow-[0_4px_20px_-8px_rgba(13,148,136,0.14)];
+  }
+
   .exam-workspace {
-    background: var(--color-paper-100);
-    color: var(--color-chalk-950);
+    background: var(--background);
+    color: var(--foreground);
   }
 
   .desk-kicker {
-    @apply text-xs font-semibold uppercase tracking-[0.16em] text-chalk-600;
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-teal-700;
   }
 
   .desk-title {
-    @apply font-editorial text-3xl leading-tight tracking-tight text-chalk-900 sm:text-4xl;
+    @apply font-sans text-2xl font-bold leading-tight tracking-tight text-zinc-900 sm:text-3xl;
   }
 
   .desk-button {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-paper-300 bg-paper-50 px-4 py-2 text-sm font-semibold text-chalk-800 transition-colors hover:border-chalk-400 hover:bg-chalk-50 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-all hover:border-zinc-300 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .desk-button-primary {
-    @apply border-chalk-800 bg-chalk-800 text-white hover:border-chalk-950 hover:bg-chalk-950;
+    @apply border-zinc-900 bg-zinc-900 text-white hover:border-zinc-800 hover:bg-zinc-800;
+  }
+
+  .desk-button-teal {
+    @apply border-teal-600 bg-teal-600 text-white hover:border-teal-700 hover:bg-teal-700;
   }
 
   .desk-button-export {
-    @apply border-ochre-300 bg-ochre-300 text-chalk-950 hover:border-ochre-400 hover:bg-ochre-400;
+    @apply border-teal-200 bg-teal-50 text-teal-800 hover:border-teal-300 hover:bg-teal-100;
   }
 
   .desk-fold {
-    @apply min-w-0 rounded-md border border-paper-300 bg-paper-50 p-4 text-sm text-slate-600 sm:p-5;
+    @apply min-w-0 rounded-2xl border border-zinc-200/80 bg-white p-4 text-sm text-zinc-600 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-5;
   }
 
   .desk-fold > summary {
-    @apply cursor-pointer font-semibold text-chalk-800;
+    @apply cursor-pointer font-semibold text-zinc-900;
   }
 
   .desk-field {
-    @apply mt-1 min-h-11 w-full min-w-0 rounded-md border border-paper-300 bg-white px-3 py-2 text-sm text-slate-900;
+    @apply mt-1 min-h-10 w-full min-w-0 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15;
   }
 
   .desk-mode {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:border-paper-400 hover:text-chalk-800;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900;
   }
 
   .desk-mode[aria-pressed="true"],
   .desk-mode[aria-expanded="true"] {
-    @apply border-chalk-700 text-chalk-800;
+    @apply bg-teal-50 text-teal-800;
   }
 
   .document-scroll {
     overscroll-behavior-inline: contain;
-    scrollbar-color: var(--color-paper-400) var(--color-paper-100);
+    scrollbar-color: #d4d4d8 #f4f4f5;
     scrollbar-width: thin;
   }
 
   .document-paper {
-    box-shadow: 0 2px 4px #19372c08, 0 12px 36px #19372c08;
+    @apply rounded-2xl border border-zinc-200/90 bg-white;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04),
+      0 16px 40px -20px rgba(17, 24, 39, 0.12);
   }
 
   .exam-workspace :where([id]) {
-    scroll-margin-top: 7rem;
+    scroll-margin-top: 6rem;
   }
 
   .exam-workspace :where(input[type="checkbox"]),
-  .app-header :where(input[type="checkbox"]) {
-    accent-color: var(--color-chalk-700);
+  .app-header :where(input[type="checkbox"]),
+  .app-shell :where(input[type="checkbox"]) {
+    accent-color: #0d9488;
   }
 
-  .exam-workspace :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible,
-  .app-header :where(button, a, summary):focus-visible {
-    outline: 2px solid var(--color-chalk-600);
-    outline-offset: 3px;
+  .exam-workspace
+    :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible,
+  .app-header :where(button, a, summary):focus-visible,
+  .app-shell :where(button, a, summary):focus-visible {
+    outline: 2px solid #0d9488;
+    outline-offset: 2px;
   }
 
   .document-input:focus-visible {

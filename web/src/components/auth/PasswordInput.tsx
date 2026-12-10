@@ -26,7 +26,7 @@ export function PasswordInput({
 
   return (
     <div className="relative">
-      <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
       <input
         id={id}
         type={visible ? "text" : "password"}
@@ -36,14 +36,14 @@ export function PasswordInput({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-xl border border-slate-300 py-2.5 pr-10 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+        className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-10 pl-10 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
       />
       <button
         type="button"
         onClick={() => setVisible((prev) => !prev)}
         aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
         title={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
       >
         {visible ? (
           <EyeOff className="h-4 w-4" />
@@ -54,4 +54,3 @@ export function PasswordInput({
     </div>
   );
 }
-

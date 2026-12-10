@@ -148,36 +148,36 @@ export function LoginForm() {
   }
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-      <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
+    <div className="bento-card w-full max-w-md p-7 sm:p-8">
+      <div className="mb-6">
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-700">
           <Sparkles className="h-3.5 w-3.5" />
           Tặng ngay 5 lượt AI miễn phí khi tạo tài khoản
         </div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
           {mode === "login"
             ? "Đăng nhập Giáo viên"
             : mode === "register"
               ? "Tạo tài khoản LớpHọcSố"
               : "Khôi phục mật khẩu"}
         </h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-zinc-500">
           {mode === "forgot"
             ? "Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu mới"
-            : "Soạn ma trận đề 7991/TT27, trộn đề Word & dạy học tương tác"}
+            : "Soạn ma trận đề 7991/TT27, quản lý lớp & dạy học tương tác"}
         </p>
       </div>
 
       {/* Tab chuyển Đăng nhập / Đăng ký */}
       {mode !== "forgot" ? (
-        <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-medium">
+        <div className="mb-5 grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-semibold">
           <button
             type="button"
             onClick={() => switchMode("login")}
             className={`rounded-lg py-2 transition ${
               mode === "login"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-white text-zinc-900 shadow-xs"
+                : "text-zinc-500 hover:text-zinc-900"
             }`}
           >
             Đăng nhập
@@ -187,8 +187,8 @@ export function LoginForm() {
             onClick={() => switchMode("register")}
             className={`rounded-lg py-2 transition ${
               mode === "register"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-white text-zinc-900 shadow-xs"
+                : "text-zinc-500 hover:text-zinc-900"
             }`}
           >
             Đăng ký mới
@@ -198,7 +198,7 @@ export function LoginForm() {
         <button
           type="button"
           onClick={() => switchMode("login")}
-          className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-700"
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:text-teal-800"
         >
           <ArrowLeft className="h-4 w-4" />
           Quay lại đăng nhập
@@ -212,7 +212,7 @@ export function LoginForm() {
       )}
 
       {successMsg && (
-        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700">
+        <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-800">
           {successMsg}
         </div>
       )}
@@ -222,12 +222,12 @@ export function LoginForm() {
           <div>
             <label
               htmlFor="fullName"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
+              className="mb-1.5 block text-xs font-semibold text-zinc-700"
             >
               Họ và tên giáo viên
             </label>
             <div className="relative">
-              <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
                 id="fullName"
                 type="text"
@@ -235,7 +235,7 @@ export function LoginForm() {
                 placeholder="VD: Nguyễn Thị Minh Anh"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-3 pl-10 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
               />
             </div>
           </div>
@@ -244,12 +244,12 @@ export function LoginForm() {
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-sm font-medium text-slate-700"
+            className="mb-1.5 block text-xs font-semibold text-zinc-700"
           >
             Email
           </label>
           <div className="relative">
-            <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               id="email"
               type="email"
@@ -258,7 +258,7 @@ export function LoginForm() {
               placeholder="giaovien@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 py-2.5 pr-3 pl-9 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+              className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-3 pl-10 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
             />
           </div>
         </div>
@@ -268,7 +268,7 @@ export function LoginForm() {
             <div className="mb-1.5 flex items-center justify-between">
               <label
                 htmlFor="password"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-xs font-semibold text-zinc-700"
               >
                 Mật khẩu
               </label>
@@ -276,7 +276,7 @@ export function LoginForm() {
                 <button
                   type="button"
                   onClick={() => switchMode("forgot")}
-                  className="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline"
                 >
                   Quên mật khẩu?
                 </button>
@@ -296,7 +296,7 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={loading || googleLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}
           {mode === "login"
@@ -309,17 +309,17 @@ export function LoginForm() {
 
       {mode !== "forgot" && (
         <>
-          <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-            <div className="h-px flex-1 bg-slate-200" />
+          <div className="my-5 flex items-center gap-3 text-xs text-zinc-400">
+            <div className="h-px flex-1 bg-zinc-200" />
             <span>hoặc</span>
-            <div className="h-px flex-1 bg-slate-200" />
+            <div className="h-px flex-1 bg-zinc-200" />
           </div>
 
           <button
             type="button"
             onClick={handleGoogleLogin}
             disabled={loading || googleLoading}
-            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {googleLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />

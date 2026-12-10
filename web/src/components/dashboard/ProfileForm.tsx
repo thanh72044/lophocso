@@ -61,7 +61,7 @@ export function ProfileForm({
         <div>
           <label
             htmlFor="profile-fullname"
-            className="mb-1 block text-xs font-medium text-slate-700"
+            className="mb-1 block text-xs font-semibold text-zinc-700"
           >
             Họ và tên giáo viên
           </label>
@@ -74,14 +74,14 @@ export function ProfileForm({
               setSaved(false);
             }}
             placeholder="VD: Thầy Nguyễn Văn A"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
           />
         </div>
 
         <div>
           <label
             htmlFor="profile-school"
-            className="mb-1 block text-xs font-medium text-slate-700"
+            className="mb-1 block text-xs font-semibold text-zinc-700"
           >
             Trường học (in trên tiêu đề đề thi)
           </label>
@@ -94,16 +94,16 @@ export function ProfileForm({
               setSaved(false);
             }}
             placeholder="VD: Trường THCS Lê Quý Đôn"
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+            className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
         <span className="truncate">{email}</span>
         <Link
           href="/reset-password"
-          className="inline-flex shrink-0 items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+          className="inline-flex shrink-0 items-center gap-1 font-semibold text-teal-700 hover:text-teal-800 hover:underline"
         >
           <KeyRound className="h-3.5 w-3.5" />
           Đổi mật khẩu
@@ -113,7 +113,7 @@ export function ProfileForm({
       <div className="flex items-center justify-between gap-2">
         <div className="min-h-5">
           {saved && (
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
               <CheckCircle2 className="h-4 w-4" />
               Đã lưu hồ sơ
             </span>
@@ -123,7 +123,7 @@ export function ProfileForm({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-60"
         >
           {saving ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -136,4 +136,3 @@ export function ProfileForm({
     </form>
   );
 }
-

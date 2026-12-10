@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { AppHeader } from "@/components/layout/AppHeader";
+import { AppShell } from "@/components/layout/AppShell";
 import {
   MatrixBuilder,
   type InitialExamPayload,
@@ -70,7 +70,12 @@ async function MatrixPageContent({
   let copiedFromTitle: string | undefined;
 
   if (requestedId) {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedId)) notFound();
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        requestedId
+      )
+    )
+      notFound();
     const { data: examRow, error } = await supabase
       .from("exams")
       .select(
@@ -80,7 +85,8 @@ async function MatrixPageContent({
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (error) throw new Error("Không tải được hồ sơ ma trận. Vui lòng thử lại.");
+    if (error)
+      throw new Error("Không tải được hồ sơ ma trận. Vui lòng thử lại.");
     if (!examRow) notFound();
 
     if (examRow) {
@@ -98,25 +104,38 @@ async function MatrixPageContent({
       };
       if (isCopy) {
         copiedFromTitle = typed.title;
-        const copy = copyMatrixDraft({ title: initialExam.title, subject: initialExam.subject, grade: initialExam.grade,
-          durationMinutes: initialExam.duration_minutes, matrix: initialExam.matrix });
-        initialExam = { ...initialExam, id: null, title: copy.title, matrix: copy.matrix };
+        const copy = copyMatrixDraft({
+          title: initialExam.title,
+          subject: initialExam.subject,
+          grade: initialExam.grade,
+          durationMinutes: initialExam.duration_minutes,
+          matrix: initialExam.matrix,
+        });
+        initialExam = {
+          ...initialExam,
+          id: null,
+          title: copy.title,
+          matrix: copy.matrix,
+        };
       }
     }
   }
 
   return (
-    <div className="exam-workspace flex min-h-screen flex-col">
-      <AppHeader
-        fullName={profile.full_name ?? ""}
-        email={profile.email ?? user.email ?? ""}
-        role={profile.role ?? "teacher"}
-        plan={profile.plan}
-        aiCredits={profile.ai_credits}
-        activePath="/exams"
-      />
-
-      <main id="main-content" className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <AppShell
+      fullName={profile.full_name ?? ""}
+      email={profile.email ?? user.email ?? ""}
+      role={profile.role ?? "teacher"}
+      plan={profile.plan}
+      aiCredits={profile.ai_credits}
+      activePath="/exams"
+      pageTitle="Soạn Ma trận & Bản đặc tả"
+      focusMode
+    >
+      <main
+        id="main-content"
+        className="exam-workspace mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
+      >
         <MatrixBuilder
           key={`${isCopy ? "copy" : "edit"}-${requestedId ?? "new"}`}
           userId={user.id}
@@ -124,11 +143,17 @@ async function MatrixPageContent({
           teacherName={profile.full_name ?? ""}
           isPro={hasProAccess(profile)}
           initialExam={initialExam}
-          initialView={initialExam ? "quick" : resolvedParams.mode === "advanced" ? "advanced" : "start"}
+          initialView={
+            initialExam
+              ? "quick"
+              : resolvedParams.mode === "advanced"
+                ? "advanced"
+                : "start"
+          }
           copiedFromTitle={copiedFromTitle}
         />
       </main>
-    </div>
+    </AppShell>
   );
 }
 
@@ -140,7 +165,7 @@ export default function ExamMatrixPage({
   return (
     <Suspense
       fallback={
-        <div className="exam-workspace flex min-h-screen items-center justify-center text-sm text-chalk-700">
+        <div className="flex min-h-screen items-center justify-center bg-[#f7f8fa] text-sm text-zinc-500">
           Đang mở công cụ dựng Ma trận &amp; Đặc tả...
         </div>
       }
@@ -149,4 +174,3 @@ export default function ExamMatrixPage({
     </Suspense>
   );
 }
-

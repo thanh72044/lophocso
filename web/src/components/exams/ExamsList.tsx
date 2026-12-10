@@ -73,19 +73,22 @@ export function ExamsList({ initialExams }: ExamsListProps) {
 
   return (
     <div className="min-w-0 space-y-6">
-      <Link href="/dashboard" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-chalk-700 hover:underline"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Về trang chủ</Link>
-      <div className="flex flex-wrap items-end justify-between gap-5 border-b border-paper-300 pb-7">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="desk-kicker mb-3">Bàn soạn giáo viên / Thư mục cá nhân</p>
-          <h1 className="desk-title">Hồ sơ của thầy cô</h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600">Ma trận &amp; Bản đặc tả đã lưu, sẵn sàng để tiếp tục soạn hoặc tạo bản sao cho lần kiểm tra tới.</p>
+          <p className="desk-kicker">Thư mục cá nhân</p>
+          <h1 className="desk-title mt-1">Hồ sơ Ma trận &amp; Đề thi</h1>
+          <p className="mt-1.5 max-w-xl text-sm text-zinc-500">
+            Quản lý các bản Ma trận &amp; Bản đặc tả đã lưu, tiếp tục chỉnh sửa
+            hoặc tạo bản sao cho kỳ kiểm tra mới.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/exams/matrix"
-            className="desk-button desk-button-primary"
-          >
+          <Link href="/dashboard" className="desk-button text-xs">
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            Về trang chủ
+          </Link>
+          <Link href="/exams/matrix" className="desk-button desk-button-primary">
             <Plus className="h-4 w-4" />
             Mở khung mới
           </Link>
@@ -93,23 +96,29 @@ export function ExamsList({ initialExams }: ExamsListProps) {
       </div>
 
       {errorMsg && (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* Bộ lọc */}
-      <section aria-label="Tìm và lọc hồ sơ" className="flex flex-wrap items-center justify-between gap-4">
+      {/* Bộ lọc Bento */}
+      <section
+        aria-label="Tìm và lọc hồ sơ"
+        className="bento-card flex flex-wrap items-center justify-between gap-3 p-4"
+      >
         <div className="relative w-full min-w-0 sm:max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
           <input
             type="text"
             aria-label="Tìm hồ sơ theo tên, môn học hoặc khối lớp"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm theo tên đề, môn học, khối lớp..."
-            className="min-h-11 w-full rounded-md border border-paper-300 bg-paper-50 py-2 pr-3 pl-9 text-sm text-slate-800 placeholder:text-slate-500"
+            className="min-h-10 w-full rounded-xl border border-zinc-200 bg-[#f7f8fa] py-2 pr-3 pl-10 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-500/15"
           />
         </div>
 
@@ -136,15 +145,19 @@ export function ExamsList({ initialExams }: ExamsListProps) {
 
       {/* Danh sách */}
       {filtered.length === 0 ? (
-        <section className="border-y border-paper-300 bg-paper-50 px-5 py-14 text-center">
-          <FileSpreadsheet aria-hidden="true" className="mx-auto h-10 w-10 text-chalk-600" strokeWidth={1.25} />
-          <h2 className="mt-3 text-base font-bold text-slate-900">
+        <section className="bento-card border-dashed px-6 py-14 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+            <FileSpreadsheet aria-hidden="true" className="h-6 w-6" />
+          </span>
+          <h2 className="mt-4 text-base font-bold text-zinc-900">
             {exams.length === 0
               ? "Chưa có Ma trận / Đề thi nào"
               : "Không tìm thấy đề thi phù hợp"}
           </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
-            {exams.length === 0 ? "Mở khung theo cấp học rồi điền nội dung. Không cần kẻ bảng lại và không tốn lượt AI." : "Thử từ khóa khác hoặc chọn lại bộ lọc để xem hồ sơ đã lưu."}
+          <p className="mx-auto mt-1.5 max-w-md text-sm leading-6 text-zinc-500">
+            {exams.length === 0
+              ? "Mở khung theo cấp học rồi điền nội dung. Không cần kẻ bảng lại và không tốn lượt AI."
+              : "Thử từ khóa khác hoặc chọn lại bộ lọc để xem hồ sơ đã lưu."}
           </p>
           <Link
             href="/exams/matrix"
@@ -155,31 +168,89 @@ export function ExamsList({ initialExams }: ExamsListProps) {
           </Link>
         </section>
       ) : (
-        <section aria-label="Hồ sơ đã lưu" className="border border-paper-300 bg-paper-50">
-          <div className="flex flex-wrap justify-between gap-2 border-b border-paper-300 px-5 py-3 text-xs text-slate-600"><span>{filtered.length} hồ sơ</span><span>Cập nhật gần nhất ở trên</span></div>
-          <ul className="divide-y divide-paper-300">
-            {filtered.map((exam) => <li key={exam.id} className="flex min-w-0 flex-wrap items-center gap-4 p-5 sm:p-6">
-              <span aria-hidden="true" className="hidden h-14 w-11 shrink-0 items-center justify-center border border-paper-300 bg-white text-chalk-600 sm:flex"><FileSpreadsheet className="h-5 w-5" strokeWidth={1.25} /></span>
-              <div className="min-w-0 flex-1 basis-52">
-                <p className="text-xs font-semibold text-chalk-600">{exam.standard_type === "tt27" ? "TT 27 · Tiểu học" : "CV 7991 · THCS / THPT"}</p>
-                <h2 className="mt-1.5 text-base font-semibold text-chalk-950"><Link href={`/exams/matrix?examId=${exam.id}`} className="break-words hover:underline">{exam.title}</Link></h2>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                  <span>{[exam.subject, exam.grade].filter(Boolean).join(" · ") || "Chưa ghi môn / khối"}</span>
-                  <span className="inline-flex items-center gap-1"><Clock aria-hidden="true" className="h-3.5 w-3.5" />{exam.duration_minutes} phút</span>
-                  <span>{formatScoreVi(Number(exam.total_points))} điểm</span>
+        <section aria-label="Hồ sơ đã lưu" className="bento-card overflow-hidden">
+          <div className="flex flex-wrap justify-between gap-2 border-b border-zinc-100 bg-[#f7f8fa]/60 px-5 py-3 text-xs font-medium text-zinc-500">
+            <span>{filtered.length} hồ sơ</span>
+            <span>Cập nhật gần nhất ở trên</span>
+          </div>
+          <ul className="divide-y divide-zinc-100">
+            {filtered.map((exam) => (
+              <li
+                key={exam.id}
+                className="flex min-w-0 flex-wrap items-center gap-4 p-5 transition-colors hover:bg-[#f7f8fa]/60"
+              >
+                <span
+                  aria-hidden="true"
+                  className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 sm:flex"
+                >
+                  <FileSpreadsheet className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1 basis-52">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                      {exam.standard_type === "tt27"
+                        ? "TT 27 · Tiểu học"
+                        : "CV 7991 · THCS / THPT"}
+                    </span>
+                    <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
+                      {formatScoreVi(Number(exam.total_points))} điểm
+                    </span>
+                  </div>
+                  <h2 className="mt-1.5 text-base font-bold text-zinc-900">
+                    <Link
+                      href={`/exams/matrix?examId=${exam.id}`}
+                      className="break-words hover:text-teal-700 hover:underline"
+                    >
+                      {exam.title}
+                    </Link>
+                  </h2>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
+                    <span>
+                      {[exam.subject, exam.grade].filter(Boolean).join(" · ") ||
+                        "Chưa ghi môn / khối"}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+                      {exam.duration_minutes} phút
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/exams/matrix?examId=${exam.id}`} className="desk-button text-xs"><Pencil aria-hidden="true" className="h-3.5 w-3.5" />Mở &amp; chỉnh</Link>
-                <Link href={`/exams/matrix?copyFrom=${encodeURIComponent(exam.id)}`} title="Tạo bản nháp mới từ hồ sơ ma trận; giữ nguyên bản gốc, chưa sao chép câu hỏi/đáp án" className="desk-button text-xs"><Copy aria-hidden="true" className="h-3.5 w-3.5" />Tạo bản sao</Link>
-                <button type="button" onClick={() => handleDelete(exam)} aria-label={`Xóa hồ sơ ${exam.title}`} title="Xóa đề thi" className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700"><Trash2 aria-hidden="true" className="h-4 w-4" /></button>
-              </div>
-            </li>)}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/exams/matrix?examId=${exam.id}`}
+                    className="desk-button text-xs"
+                  >
+                    <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                    Mở &amp; chỉnh
+                  </Link>
+                  <Link
+                    href={`/exams/matrix?copyFrom=${encodeURIComponent(exam.id)}`}
+                    title="Tạo bản nháp mới từ hồ sơ ma trận; giữ nguyên bản gốc, chưa sao chép câu hỏi/đáp án"
+                    className="desk-button text-xs"
+                  >
+                    <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                    Tạo bản sao
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(exam)}
+                    aria-label={`Xóa hồ sơ ${exam.title}`}
+                    title="Xóa đề thi"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 aria-hidden="true" className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       )}
-      <p className="flex items-start gap-2 text-xs leading-5 text-slate-600"><Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />Soạn câu hỏi và trộn đề sẽ được bổ sung ở bước tiếp theo. Khung hiện tại là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên môn.</p>
+      <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
+        <Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        Soạn câu hỏi và trộn đề sẽ được bổ sung ở bước tiếp theo. Khung hiện tại
+        là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên môn.
+      </p>
     </div>
   );
 }
-

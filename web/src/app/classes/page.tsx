@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { AppHeader } from "@/components/layout/AppHeader";
+import { AppShell } from "@/components/layout/AppShell";
 import {
   ClassesManager,
   type ClassRecord,
@@ -98,32 +98,29 @@ async function ClassesContent({
   const isAdmin = isAdminUser(profile);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
-      <AppHeader
-        fullName={profile.full_name ?? ""}
-        email={profile.email ?? user.email ?? ""}
-        role={profile.role ?? "teacher"}
-        plan={profile.plan}
-        aiCredits={profile.ai_credits}
-        activePath="/classes"
-      />
-
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <AppShell
+      fullName={profile.full_name ?? ""}
+      email={profile.email ?? user.email ?? ""}
+      role={profile.role ?? "teacher"}
+      plan={profile.plan}
+      aiCredits={profile.ai_credits}
+      activePath="/classes"
+      pageTitle="Lớp học & Học sinh"
+    >
+      <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Quản lý Lớp học &amp; Học sinh
+            <p className="desk-kicker">Quản lý danh bạ lớp</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900">
+              Lớp học &amp; Học sinh
             </h1>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Tạo lớp, chia Tổ 1–4 và dán nhanh danh sách từ Excel chỉ trong 5
+            <p className="mt-0.5 text-sm text-zinc-500">
+              Tạo lớp, tùy chọn chia Tổ 1–4 và import danh sách từ Excel trong 5
               giây.
             </p>
           </div>
 
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100"
-          >
+          <Link href="/dashboard" className="desk-button text-xs">
             <ArrowLeft className="h-4 w-4" />
             Về trang chủ
           </Link>
@@ -138,7 +135,7 @@ async function ClassesContent({
           isAdmin={isAdmin}
         />
       </main>
-    </div>
+    </AppShell>
   );
 }
 
@@ -150,7 +147,7 @@ export default function ClassesPage({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        <div className="flex min-h-screen items-center justify-center bg-[#f7f8fa] text-sm text-zinc-500">
           Đang tải danh sách lớp học...
         </div>
       }
@@ -159,4 +156,3 @@ export default function ClassesPage({
     </Suspense>
   );
 }
-

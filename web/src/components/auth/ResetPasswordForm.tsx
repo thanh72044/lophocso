@@ -49,15 +49,15 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+    <div className="bento-card w-full max-w-md p-7 sm:p-8">
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
           <KeyRound className="h-5 w-5" />
         </div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
           Cập nhật mật khẩu mới
         </h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-zinc-500">
           Nhập mật khẩu mới cho tài khoản LớpHọcSố của bạn
         </p>
       </div>
@@ -69,10 +69,10 @@ export function ResetPasswordForm() {
       )}
 
       {done ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center text-sm text-emerald-800">
-          <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 p-5 text-center text-sm text-teal-800">
+          <CheckCircle2 className="h-6 w-6 text-teal-600" />
           <p className="font-semibold">Đổi mật khẩu thành công!</p>
-          <p className="text-xs text-emerald-700">
+          <p className="text-xs text-teal-700">
             Đang chuyển về Bảng điều khiển...
           </p>
         </div>
@@ -81,7 +81,7 @@ export function ResetPasswordForm() {
           <div>
             <label
               htmlFor="new-password"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
+              className="mb-1.5 block text-xs font-semibold text-zinc-700"
             >
               Mật khẩu mới
             </label>
@@ -97,7 +97,7 @@ export function ResetPasswordForm() {
           <div>
             <label
               htmlFor="confirm-password"
-              className="mb-1.5 block text-sm font-medium text-slate-700"
+              className="mb-1.5 block text-xs font-semibold text-zinc-700"
             >
               Xác nhận mật khẩu mới
             </label>
@@ -113,7 +113,7 @@ export function ResetPasswordForm() {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-60"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             Lưu mật khẩu mới
@@ -123,4 +123,3 @@ export function ResetPasswordForm() {
     </div>
   );
 }
-

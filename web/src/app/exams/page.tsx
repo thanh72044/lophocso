@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { AppHeader } from "@/components/layout/AppHeader";
+import { AppShell } from "@/components/layout/AppShell";
 import { ExamsList, type ExamListItem } from "@/components/exams/ExamsList";
 
 interface ProfileRow {
@@ -46,20 +46,22 @@ async function ExamsContent() {
   };
 
   return (
-    <div className="exam-workspace flex min-h-screen flex-col">
-      <AppHeader
-        fullName={profile.full_name ?? ""}
-        email={profile.email ?? user.email ?? ""}
-        role={profile.role ?? "teacher"}
-        plan={profile.plan}
-        aiCredits={profile.ai_credits}
-        activePath="/exams"
-      />
-
-      <main id="main-content" className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:py-10">
+    <AppShell
+      fullName={profile.full_name ?? ""}
+      email={profile.email ?? user.email ?? ""}
+      role={profile.role ?? "teacher"}
+      plan={profile.plan}
+      aiCredits={profile.ai_credits}
+      activePath="/exams"
+      pageTitle="Đề thi & Ma trận"
+    >
+      <main
+        id="main-content"
+        className="exam-workspace mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
+      >
         <ExamsList initialExams={(examsData as ExamListItem[] | null) ?? []} />
       </main>
-    </div>
+    </AppShell>
   );
 }
 
@@ -67,7 +69,7 @@ export default function ExamsPage() {
   return (
     <Suspense
       fallback={
-        <div className="exam-workspace flex min-h-screen items-center justify-center text-sm text-chalk-700">
+        <div className="flex min-h-screen items-center justify-center bg-[#f7f8fa] text-sm text-zinc-500">
           Đang tải danh sách đề thi &amp; ma trận...
         </div>
       }
@@ -76,4 +78,3 @@ export default function ExamsPage() {
     </Suspense>
   );
 }
-

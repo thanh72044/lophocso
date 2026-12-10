@@ -410,13 +410,15 @@ export function MatrixBuilder({
   return (
     <div className="min-w-0 space-y-5">
       {/* Header hành động */}
-      <div className="flex flex-wrap items-end justify-between gap-5 border-b border-paper-300 pb-6">
+      <div className="bento-card flex flex-wrap items-center justify-between gap-4 p-5 sm:px-6">
         <div className="min-w-0">
-          <p className="desk-kicker mb-3">Bàn soạn giáo viên / {matrix.standard === "tt27" ? "Tiểu học" : "THCS – THPT"}</p>
-          <h1 className="font-editorial text-2xl leading-tight text-chalk-900 sm:text-3xl">
+          <p className="desk-kicker mb-1">
+            Hồ sơ kiểm tra · {matrix.standard === "tt27" ? "Tiểu học (TT 27)" : "THCS – THPT (CV 7991)"}
+          </p>
+          <h1 className="text-xl font-bold leading-tight tracking-tight text-zinc-900 sm:text-2xl">
             {view === "quick" ? "Điền Ma trận & Bản đặc tả" : "Dựng Ma trận & Bản Đặc tả Đề thi"}
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-1 text-xs text-zinc-500">
             {view === "quick" ? "Nhập ngay trên tài liệu. Khung và phần trình bày đã sẵn sàng." : "Điều chỉnh cấu trúc chuyên môn; nội dung đã nhập vẫn được giữ."}
           </p>
         </div>
@@ -424,7 +426,7 @@ export function MatrixBuilder({
         <div aria-label="Lưu và xuất hồ sơ" className="flex flex-wrap items-center gap-2">
           <Link
             href="/exams"
-            className="desk-button"
+            className="desk-button text-xs"
           >
             <ArrowLeft className="h-4 w-4" />
             Danh sách đề thi
@@ -434,7 +436,7 @@ export function MatrixBuilder({
             type="button"
             disabled={exportingDocx}
             onClick={() => handleExportDocx(true)}
-            className="desk-button desk-button-export"
+            className="desk-button desk-button-export text-xs"
           >
             {exportingDocx ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -444,13 +446,13 @@ export function MatrixBuilder({
             Word bản nháp
           </button>
 
-          {view === "advanced" && <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="desk-button">Xuất Word đã kiểm tra</button>}
+          {view === "advanced" && <button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} title={validation.canFinalize ? "Xuất sau kiểm tra cấu hình; vẫn cần duyệt chuyên môn" : "Bổ sung các mục cần sửa bên dưới trước khi xuất"} className="desk-button text-xs">Xuất Word đã kiểm tra</button>}
 
           <button
             type="button"
             disabled={saving}
             onClick={() => handleSaveExam("draft")}
-            className="desk-button desk-button-primary"
+            className="desk-button desk-button-primary text-xs"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -459,34 +461,34 @@ export function MatrixBuilder({
             )}
             {examId ? "Cập nhật bản nháp" : "Lưu bản nháp"}
           </button>
-          {view === "advanced" && <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="desk-button">Lưu đã kiểm tra</button>}
+          {view === "advanced" && <button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="desk-button text-xs">Lưu đã kiểm tra</button>}
         </div>
       </div>
 
-      {copiedFromTitle && !examId && <p role="status" className="rounded-md border border-chalk-200 bg-chalk-50 p-3 text-sm text-chalk-800">Đang tạo bản sao từ “{copiedFromTitle}”. Chỉ lưu thành bản mới khi thầy cô bấm Lưu; bản gốc không thay đổi. Hiện sao chép hồ sơ ma trận, không sao chép câu hỏi/đáp án.</p>}
-      <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-paper-300">
-        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className="desk-mode">Điền nội dung</button>
-        <button type="button" aria-expanded={editingForm} aria-controls="document-form-settings" onClick={() => setEditingForm(!editingForm)} className="desk-mode"><SlidersHorizontal aria-hidden="true" className="h-4 w-4" />Sửa biểu mẫu</button>
-        <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className="desk-mode">Chỉnh nâng cao</button>
-        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto min-h-11 px-3 text-xs font-semibold text-chalk-700 hover:underline">Chọn mẫu khác</button>
+      {copiedFromTitle && !examId && <p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3.5 text-sm text-teal-900">Đang tạo bản sao từ “{copiedFromTitle}”. Chỉ lưu thành bản mới khi thầy cô bấm Lưu; bản gốc không thay đổi. Hiện sao chép hồ sơ ma trận, không sao chép câu hỏi/đáp án.</p>}
+      <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-200/80 bg-white p-1.5 shadow-2xs">
+        <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className="desk-mode text-xs">Điền nội dung</button>
+        <button type="button" aria-expanded={editingForm} aria-controls="document-form-settings" onClick={() => setEditingForm(!editingForm)} className="desk-mode text-xs"><SlidersHorizontal aria-hidden="true" className="h-4 w-4" />Sửa biểu mẫu</button>
+        <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className="desk-mode text-xs">Chỉnh nâng cao</button>
+        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto min-h-9 rounded-xl px-3 text-xs font-semibold text-teal-700 transition hover:bg-teal-50">Chọn mẫu khác</button>
       </nav>
       <div id="document-form-settings" hidden={!editingForm}>{editingForm && <DocumentFormSettings profile={matrix.documentProfile ?? createDocumentProfile(matrix.standard)} standard={matrix.standard} onChange={changeDocumentProfile} onSaveDefault={saveDefaultForm} onLoadDefault={loadDefaultForm} />}</div>
 
       {errorMsg && (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div role="status" className="flex items-start gap-2 rounded-md border border-chalk-200 bg-chalk-50 px-4 py-3 text-sm text-chalk-800">
+        <div role="status" className="flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {view === "quick" ? <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[208px_minmax(0,1fr)]">
+      {view === "quick" ? <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[224px_minmax(0,1fr)]">
         <MatrixDeskOutline config={matrix} />
         <div className="min-w-0 space-y-4">
         <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} schoolName={schoolName} teacherName={teacherName} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
@@ -495,7 +497,7 @@ export function MatrixBuilder({
         </div>
       </div> : <>
       {/* Thông tin đề thi & chọn chuẩn */}
-      <section className="rounded-md border border-paper-300 bg-paper-50 p-5">
+      <section className="bento-card p-5">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
             <label

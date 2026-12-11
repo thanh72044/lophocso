@@ -593,7 +593,7 @@ export async function buildMatrixDocxBlob(
 
   const matrixTable = new Table({
     layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 95, type: WidthType.PERCENTAGE },
     alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: matrixColWidths,
@@ -967,7 +967,7 @@ export async function buildMatrixDocxBlob(
 
   const specTable = new Table({
     layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 95, type: WidthType.PERCENTAGE },
     alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: specColWidths,
@@ -1026,7 +1026,7 @@ export async function buildMatrixDocxBlob(
 
   const detailTable = new Table({
     layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 95, type: WidthType.PERCENTAGE },
     alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: detailColWidths,
@@ -1110,7 +1110,7 @@ export async function buildMatrixDocxBlob(
 
   const signatureTable = new Table({
     layout: TableLayoutType.AUTOFIT,
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    width: { size: 95, type: WidthType.PERCENTAGE },
     alignment: AlignmentType.CENTER,
     indent: { size: 0, type: WidthType.DXA },
     columnWidths: sigColWidths,

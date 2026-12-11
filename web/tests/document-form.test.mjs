@@ -311,7 +311,7 @@ test("Mọi bảng Word khóa bố cục fixed với tổng độ rộng cột k
     assert.ok(xml.includes("<w:keepNext/>"));
     for (const tbl of tables) {
       assert.ok(tbl.includes('w:type="autofit"'));
-      assert.ok(tbl.includes('<w:tblW w:type="pct" w:w="5000"/>'));
+      assert.ok(tbl.includes('<w:tblW w:type="pct" w:w="4750"/>'));
       assert.ok(tbl.includes('<w:jc w:val="center"/>'));
       assert.ok(tbl.includes('<w:tblInd w:type="dxa" w:w="0"/>'));
       assert.ok(tbl.includes("<w:tblCellMar>"));

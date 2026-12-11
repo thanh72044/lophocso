@@ -2,10 +2,10 @@
 
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
-**Cập nhật lần cuối:** 2026-12-10
-**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Đã chuẩn hóa lại khung bảng **Ma trận & Bản đặc tả** trên cả giao diện web và file **Word (`.docx`)** khớp chặt **Phụ lục 1 & Phụ lục 2 Công văn 7991/BGDĐT-GDTrH (17/12/2024)** (THCS/THPT) và **Điều 7 Thông tư 27/2020/TT-BGDĐT** (Tiểu học). Bước 1.3 chờ chủ dự án kiểm tra giao diện & duyệt bản in Word sau deploy; Bước 1.4 chưa triển khai.
+**Cập nhật lần cuối:** 2026-12-11
+**Giai đoạn hiện tại:** Giai đoạn 1 (MVP) — Đã hoàn tất **Bước 1.3 (Ma trận, Bản đặc tả & Xuất Word chuẩn CV 7991 / TT 27)** và xác minh trực quan bản in PDF xuất trực tiếp từ Microsoft Word trên Windows (đủ 4 cạnh viền ngoài 1pt, sạch hoàn toàn không có chú thích thừa/chữ cam). Sẵn sàng sang **Bước 1.4 (Ngân hàng Câu hỏi & Trợ lý AI — `/exams/[id]`)**.
 
-**Handoff ngắn:** Đã chuẩn hóa khung Ma trận & Bản đặc tả theo Phụ lục 1–2 CV 7991 và Điều 7 TT 27, dọn sạch file Word (`exportMatrixDocx.ts`, `documentProfile.ts`) không in chữ cam/cảnh báo rác, bỏ ngắt trang ép buộc giữa 2 bảng, và viết lại toàn bộ bảng Word theo chuẩn thuần `DXA` giống file Word Công văn gốc (bỏ hẳn `pct` gây rơi viền phải, đặt bảng `252mm` căn giữa trên vùng in `266mm` A4 ngang / `168mm` trên `177mm` A4 dọc, khóa viền ngoài `1pt` màu đen trên mọi cạnh và mọi ô mép phải, `tblCellMar` gọn, `keepNext` giữ liền khối 3 hàng tổng kết); trên web có hộp thoại nhắc ô thiếu trước khi tải Word (`MatrixBuilder.tsx`). Xác minh 2026-12-10: `npm test` 71/71 đạt, `npm run lint` (0 lỗi, 0 cảnh báo), `npm run build` (14/14 route) và `npx tsc --noEmit --incremental false` đều đạt. Workflow Cline/context vẫn giữ tại `.cline/HANDOFF.md` và `.cline/rules/cline-reliability.md`.
+**Handoff ngắn:** Đã chuẩn hóa khung Ma trận & Bản đặc tả theo Phụ lục 1–2 CV 7991 và Điều 7 TT 27, bỏ dòng chú thích hướng dẫn của Bộ khỏi file Word xuất ra (chỉ giữ trên web), dùng bảng thuần `DXA` căn giữa dư lề an toàn (`252mm` trên A4 ngang / `168mm` trên A4 dọc) với viền ngoài `1pt` màu đen trên mọi cạnh/ô mép phải, `keepNext` giữ liền khối 3 hàng tổng kết, và thêm hộp thoại nhắc ô thiếu trên web trước khi tải Word (`MatrixBuilder.tsx`). Xác minh 2026-12-11: `npm test` 71/71 đạt, `npm run lint` (0 lỗi, 0 cảnh báo), `npm run build` (14/14 route), `npx tsc --noEmit --incremental false` đều đạt và đã kiểm tra trực quan PDF xuất qua Microsoft Word COM cho cả CV 7991 (A4 ngang) và TT 27 (A4 dọc). Workflow Cline/context vẫn giữ tại `.cline/HANDOFF.md` và `.cline/rules/cline-reliability.md`.
 
 ---
 

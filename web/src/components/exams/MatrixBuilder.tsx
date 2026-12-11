@@ -46,6 +46,13 @@ import {
 } from "@/lib/constants/grades";
 import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
 import {
+  applyTeachingDefaultsToDraft,
+  getRecommendedStandard,
+  hasTeachingDefaults,
+  isGradeCompatibleWithStandard,
+  type TeacherTeachingDefaults,
+} from "@/lib/profile/teachingDefaults";
+import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
@@ -78,6 +85,7 @@ interface MatrixBuilderProps {
   initialExam: InitialExamPayload | null;
   initialView?: "start" | "quick" | "advanced";
   copiedFromTitle?: string;
+  teachingDefaults?: TeacherTeachingDefaults;
 }
 
 export function MatrixBuilder({
@@ -88,19 +96,44 @@ export function MatrixBuilder({
   initialExam,
   initialView,
   copiedFromTitle,
+  teachingDefaults,
 }: MatrixBuilderProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
+  const defaultBlankDraft = useMemo(() => {
+    if (initialExam || !hasTeachingDefaults(teachingDefaults)) return null;
+    const standard = getRecommendedStandard(teachingDefaults);
+    return applyTeachingDefaultsToDraft(
+      {
+        title: "",
+        subject: "",
+        grade: "",
+        durationMinutes: standard === "tt27" ? 40 : 45,
+        matrix: createPresetMatrix(standard),
+      },
+      teachingDefaults
+    );
+  }, [initialExam, teachingDefaults]);
+
   const [examId, setExamId] = useState<string | null>(initialExam?.id ?? null);
-  const [title, setTitle] = useState(initialExam?.title ?? "");
-  const [subject, setSubject] = useState(initialExam?.subject ?? "");
-  const [grade, setGrade] = useState(initialExam?.grade ?? "");
+  const [title, setTitle] = useState(
+    initialExam?.title ?? defaultBlankDraft?.title ?? ""
+  );
+  const [subject, setSubject] = useState(
+    initialExam?.subject ?? defaultBlankDraft?.subject ?? ""
+  );
+  const [grade, setGrade] = useState(
+    initialExam?.grade ?? defaultBlankDraft?.grade ?? ""
+  );
   const [durationMinutes, setDurationMinutes] = useState<number>(
-    initialExam?.duration_minutes ?? 45
+    initialExam?.duration_minutes ?? defaultBlankDraft?.durationMinutes ?? 45
   );
   const [matrix, setMatrixState] = useState<ExamMatrixConfig>(
-    () => initialExam?.matrix ?? createPresetMatrix("cv7991")
+    () =>
+      initialExam?.matrix ??
+      defaultBlankDraft?.matrix ??
+      createPresetMatrix("cv7991")
   );
   const [view, setView] = useState<"start" | "quick" | "advanced">(initialView ?? (initialExam ? "quick" : "start"));
   const [editingForm, setEditingForm] = useState(false);
@@ -415,13 +448,25 @@ export function MatrixBuilder({
     setSuccessMsg("Đã áp dụng biểu mẫu đã lưu; nội dung và phân bổ không thay đổi.");
   }
 
-  if (view === "start") return <MatrixStart onAdvanced={() => setView("advanced")} onStart={(draft) => {
+  if (view === "start") return <MatrixStart teachingDefaults={teachingDefaults} onAdvanced={() => setView("advanced")} onStart={(draft) => {
     let profile: DocumentProfile | null = null;
     try { profile = loadDefaultDocumentProfile(window.localStorage, userId, draft.matrix.standard); } catch { /* Dùng khung gốc khi bộ nhớ trình duyệt bị chặn. */ }
     applyDraft(profile ? { ...draft, matrix: { ...draft.matrix, documentProfile: profile } } : draft);
     setEditingForm(false);
     setView("quick");
   }} />;
+
+  const linkedClassBadge =
+    teachingDefaults?.defaultClassName &&
+    (!teachingDefaults.defaultGrade ||
+      (grade
+        ? grade === teachingDefaults.defaultGrade
+        : isGradeCompatibleWithStandard(
+            teachingDefaults.defaultGrade,
+            matrix.standard
+          )))
+      ? teachingDefaults.defaultClassName
+      : "";
 
   return (
     <div className="min-w-0 space-y-5">
@@ -436,6 +481,17 @@ export function MatrixBuilder({
           </h1>
           <p className="mt-1 text-xs text-zinc-500">
             {view === "quick" ? "Nhập ngay trên tài liệu. Khung và phần trình bày đã sẵn sàng." : "Điều chỉnh cấu trúc chuyên môn; nội dung đã nhập vẫn được giữ."}
+            {linkedClassBadge && (
+              <>
+                {" · "}
+                <Link
+                  href="/dashboard#profile-settings"
+                  className="font-semibold text-teal-700 hover:underline"
+                >
+                  Lớp liên kết: {linkedClassBadge}
+                </Link>
+              </>
+            )}
           </p>
         </div>
 

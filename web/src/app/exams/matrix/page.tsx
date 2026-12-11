@@ -9,6 +9,11 @@ import {
 import { hasProAccess } from "@/lib/auth/permissions";
 import { normalizeLoadedMatrix, type StandardType } from "@/lib/exams/matrix";
 import { copyMatrixDraft } from "@/lib/exams/matrixTemplates";
+import {
+  extractTeachingDefaults,
+  resolveTeachingDefaultsWithClasses,
+  type TeacherClassOption,
+} from "@/lib/profile/teachingDefaults";
 
 type MatrixSearchParams = { examId?: string; copyFrom?: string; mode?: string };
 
@@ -46,10 +51,26 @@ async function MatrixPageContent({
     redirect("/login");
   }
 
-  const [{ data: profileData }, resolvedParams] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    searchParams,
-  ]);
+  const rawTeachingDefaults = extractTeachingDefaults(user.user_metadata);
+
+  const [{ data: profileData }, { data: linkedClassData }, resolvedParams] =
+    await Promise.all([
+      supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+      rawTeachingDefaults.defaultClassId
+        ? supabase
+            .from("classes")
+            .select("id, name, grade")
+            .eq("id", rawTeachingDefaults.defaultClassId)
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      searchParams,
+    ]);
+
+  const teachingDefaults = resolveTeachingDefaultsWithClasses(
+    rawTeachingDefaults,
+    linkedClassData ? [linkedClassData as TeacherClassOption] : []
+  );
 
   const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
@@ -143,6 +164,7 @@ async function MatrixPageContent({
           teacherName={profile.full_name ?? ""}
           isPro={hasProAccess(profile)}
           initialExam={initialExam}
+          teachingDefaults={teachingDefaults}
           initialView={
             initialExam
               ? "quick"

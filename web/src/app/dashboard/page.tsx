@@ -6,6 +6,11 @@ import { AppShell } from "@/components/layout/AppShell";
 import { ProfileForm } from "@/components/dashboard/ProfileForm";
 import { hasProAccess, isAdminUser } from "@/lib/auth/permissions";
 import {
+  extractTeachingDefaults,
+  formatTeachingDefaultsSummary,
+  resolveTeachingDefaultsWithClasses,
+} from "@/lib/profile/teachingDefaults";
+import {
   ArrowRight,
   Award,
   BookOpen,
@@ -58,21 +63,28 @@ async function DashboardContent() {
 
   const [
     { data: profileData },
-    { data: recentClasses, count: classesCount },
+    { data: allClassesData, count: classesCount },
     { data: recentExams, count: examsCount },
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("classes")
       .select("id, name, grade, school_year", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .limit(4),
+      .order("created_at", { ascending: false }),
     supabase
       .from("exams")
       .select("id, title, subject, grade, standard_type", { count: "exact" })
       .order("created_at", { ascending: false })
       .limit(4),
   ]);
+
+  const allClasses = (allClassesData as RecentClass[] | null) ?? [];
+  const recentClasses = allClasses.slice(0, 4);
+  const teachingDefaults = resolveTeachingDefaultsWithClasses(
+    extractTeachingDefaults(user.user_metadata),
+    allClasses
+  );
+  const teachingSummary = formatTeachingDefaultsSummary(teachingDefaults);
 
   const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
@@ -101,8 +113,8 @@ async function DashboardContent() {
   const onboardingSteps = [
     {
       done: hasSchool,
-      title: "1. Cập nhật Tên giáo viên & Tên trường",
-      desc: "Tự động điền sẵn vào tiêu đề và khung ký duyệt khi xuất Word (.docx).",
+      title: "1. Cập nhật Hồ sơ, Trường & Khối / Lớp / Môn mặc định",
+      desc: "Tự động điền sẵn tiêu đề, Khối, Lớp, Môn học cho bản nháp Ma trận và file Word (.docx).",
       badge: hasSchool ? "Đã xong" : "Điền ở cột phải",
     },
     {
@@ -153,8 +165,10 @@ async function DashboardContent() {
                   </h1>
                   <p className="mt-1.5 text-sm text-zinc-400">
                     {hasSchool
-                      ? `Đơn vị công tác: ${schoolName}`
-                      : "Cập nhật tên trường bên phải để tự động điền lên tiêu đề hồ sơ Word."}
+                      ? `Đơn vị công tác: ${schoolName}${teachingSummary ? ` · ${teachingSummary}` : ""}`
+                      : teachingSummary
+                        ? `Mặc định giảng dạy: ${teachingSummary}`
+                        : "Cập nhật tên trường, khối, lớp và môn học bên phải để tự động điền khi soạn nháp Ma trận."}
                   </p>
                 </div>
 
@@ -445,7 +459,7 @@ async function DashboardContent() {
 
           {/* CỘT PHỤ (4/12): Hồ sơ, Tra cứu CV 7991 & Quyền lợi gói */}
           <div className="space-y-6 xl:col-span-4">
-            <section className="bento-card p-5">
+            <section id="profile-settings" className="bento-card p-5">
               <h2 className="mb-3.5 text-base font-bold tracking-tight text-zinc-900">
                 Thông tin Giáo viên &amp; Đơn vị
               </h2>
@@ -454,6 +468,12 @@ async function DashboardContent() {
                 initialFullName={fullName}
                 initialSchoolName={schoolName}
                 email={email}
+                initialDefaults={teachingDefaults}
+                classes={allClasses.map((cls) => ({
+                  id: cls.id,
+                  name: cls.name,
+                  grade: cls.grade,
+                }))}
               />
             </section>
 

@@ -22,21 +22,53 @@ import {
   ASSESSMENT_PERIOD_LABELS,
   type AssessmentPeriod,
 } from "@/lib/exams/matrix";
-import { getPrimaryPeriodicSubjects } from "@/lib/exams/assessmentRules";
+import {
+  getGradeNumber,
+  getPrimaryPeriodicSubjects,
+} from "@/lib/exams/assessmentRules";
 import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
+import {
+  applyTeachingDefaultsToDraft,
+  formatTeachingDefaultsSummary,
+  getRecommendedStandard,
+  hasTeachingDefaults,
+  type TeacherTeachingDefaults,
+} from "@/lib/profile/teachingDefaults";
 
 export function MatrixStart({
   onStart,
   onAdvanced,
+  teachingDefaults,
 }: {
   onStart: (draft: MatrixDraft) => void;
   onAdvanced: () => void;
+  teachingDefaults?: TeacherTeachingDefaults;
 }) {
+  const hasDefaults = hasTeachingDefaults(teachingDefaults);
+  const recommendedStandard = getRecommendedStandard(teachingDefaults);
+  const defaultsSummary = formatTeachingDefaultsSummary(teachingDefaults);
+
+  const initialStructureGrade = (() => {
+    const num = getGradeNumber(teachingDefaults?.defaultGrade ?? "");
+    return num >= 1 && num <= 12 ? teachingDefaults!.defaultGrade : "Lớp 4";
+  })();
+  const initialPrimary = getPrimaryPeriodicSubjects(initialStructureGrade);
+  const initialSubjects = initialPrimary.length
+    ? initialPrimary
+    : STANDARD_SUBJECTS.filter((item) => !item.includes("Tiểu học"));
+  const initialStructureSubject =
+    teachingDefaults?.defaultSubject &&
+    initialSubjects.includes(teachingDefaults.defaultSubject)
+      ? teachingDefaults.defaultSubject
+      : initialSubjects[0] ?? "Toán";
+
   const [stage, setStage] = useState("Tất cả");
-  const [grade, setGrade] = useState("Lớp 4");
-  const [subject, setSubject] = useState("Toán");
+  const [grade, setGrade] = useState(initialStructureGrade);
+  const [subject, setSubject] = useState(initialStructureSubject);
   const [period, setPeriod] = useState<AssessmentPeriod>("endterm_1");
-  const [duration, setDuration] = useState(40);
+  const [duration, setDuration] = useState(
+    getGradeNumber(initialStructureGrade) <= 5 ? 40 : 45
+  );
   const [scope, setScope] = useState("");
   const [error, setError] = useState("");
   const primarySubjects = getPrimaryPeriodicSubjects(grade);
@@ -134,6 +166,50 @@ export function MatrixStart({
         </aside>
       </section>
 
+      {/* Liên kết nhanh từ Hồ sơ giáo viên */}
+      {hasDefaults && (
+        <section
+          aria-label="Hồ sơ giảng dạy đang liên kết"
+          className="bento-card flex flex-wrap items-center justify-between gap-4 border-teal-200/80 bg-teal-50/40 p-4 sm:px-5"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-teal-800">
+              Liên kết từ hồ sơ giáo viên
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-zinc-900">
+              {defaultsSummary}
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-600">
+              Bản nháp mới cùng cấp học sẽ tự điền sẵn Khối, Lớp &amp; Môn học —
+              không cần chọn lại mỗi lần soạn.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                onStart(
+                  applyTeachingDefaultsToDraft(
+                    createFormDraft(recommendedStandard),
+                    teachingDefaults
+                  )
+                )
+              }
+              className="desk-button desk-button-primary text-xs"
+            >
+              Mở nháp ngay theo hồ sơ
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
+            </button>
+            <Link
+              href="/dashboard#profile-settings"
+              className="desk-button text-xs"
+            >
+              Đổi mặc định
+            </Link>
+          </div>
+        </section>
+      )}
+
       {/* Chọn cấp học (Bento 2 cột) */}
       <section aria-label="Mở khung trống cho mọi môn" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -152,11 +228,18 @@ export function MatrixStart({
               className="bento-card-hover flex min-w-0 flex-col p-6"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-teal-50 px-3 py-1 text-[11px] font-semibold text-teal-800">
-                  {standard === "tt27"
-                    ? "Thông tư 27 · Mức 1–2–3"
-                    : "Công văn 7991 · Biết–Hiểu–Vận dụng"}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-teal-50 px-3 py-1 text-[11px] font-semibold text-teal-800">
+                    {standard === "tt27"
+                      ? "Thông tư 27 · Mức 1–2–3"
+                      : "Công văn 7991 · Biết–Hiểu–Vận dụng"}
+                  </span>
+                  {hasDefaults && recommendedStandard === standard && (
+                    <span className="rounded-full bg-zinc-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                      Khớp hồ sơ
+                    </span>
+                  )}
+                </div>
                 <span
                   aria-hidden="true"
                   className="font-mono text-sm font-bold text-zinc-300"
@@ -175,7 +258,14 @@ export function MatrixStart({
               </p>
               <button
                 type="button"
-                onClick={() => onStart(createFormDraft(standard))}
+                onClick={() =>
+                  onStart(
+                    applyTeachingDefaultsToDraft(
+                      createFormDraft(standard),
+                      teachingDefaults
+                    )
+                  )
+                }
                 className="desk-button desk-button-primary mt-auto w-full justify-between"
               >
                 {standard === "tt27"

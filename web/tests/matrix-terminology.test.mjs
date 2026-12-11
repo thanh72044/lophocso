@@ -130,8 +130,9 @@ test("Word đồng bộ thuật ngữ mới khi bật bảng chi tiết câu và
   const blob = await buildMatrixDocxBlob(config, { title: "Test", subject: "Toán", grade: "Lớp 8", durationMinutes: 45, isPro: true, draft: true });
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
   const xml = await zip.file("word/document.xml").async("string");
-  for (const text of ["Nhận định a:", "Phần trả lời a:", "Mức độ nhận thức / Biểu điểm thành phần", "Công văn 7991/BGDĐT-GDTrH"]) assert.ok(xml.includes(text), text);
+  for (const text of ["Nhận định a:", "Phần trả lời a:", "Mức độ nhận thức / Biểu điểm thành phần", "KHUNG MA TRẬN ĐỀ KIỂM TRA ĐỊNH KÌ"]) assert.ok(xml.includes(text), text);
   assert.ok(!xml.includes("Ý a:"));
   assert.ok(!xml.includes("Cần bổ sung:"));
+  assert.ok(!xml.includes("Chú thích (Phụ lục 1"));
   assert.equal(JSON.stringify(config), before);
 });

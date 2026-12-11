@@ -258,11 +258,10 @@ test("Khung CV 7991 tách cột Chủ đề/Nội dung, có tầng Mức độ �
     "Tổng số điểm",
     "Tỉ lệ %",
     "Số câu hỏi ở các mức độ đánh giá",
-    "Công văn 7991/BGDĐT-GDTrH",
   ]) {
     assert.ok(xml.includes(phrase), phrase);
   }
-  for (const unwanted of ["BẢN NHÁP", "Cần bổ sung:", "Vị trí:", "B45309"]) {
+  for (const unwanted of ["BẢN NHÁP", "Cần bổ sung:", "Vị trí:", "B45309", "Chú thích (Phụ lục 1"]) {
     assert.ok(!xml.includes(unwanted), unwanted);
   }
 
@@ -277,7 +276,7 @@ test("Khung CV 7991 tách cột Chủ đề/Nội dung, có tầng Mức độ �
   }
 });
 
-test("Khung TT 27 Tiểu học giữ A4 dọc mặc định, tách Mạch kiến thức/Nội dung và nhắc không cho điểm thập phân", async () => {
+test("Khung TT 27 Tiểu học giữ A4 dọc mặc định, tách Mạch kiến thức/Nội dung và không in dòng Lưu ý hướng dẫn trong Word", async () => {
   const draft = templates.createTemplateDraft("primary-math-4");
   const profile = forms.createDocumentProfile("tt27");
   assert.equal(profile.orientation, "portrait");
@@ -286,9 +285,10 @@ test("Khung TT 27 Tiểu học giữ A4 dọc mặc định, tách Mạch kiến
 
   const { xml } = await documentXml(draft);
   assert.ok(!xml.includes('w:orient="landscape"'));
-  for (const phrase of ["Mạch kiến thức / Chủ đề", "Nội dung / Đơn vị kiến thức", "Mức 1", "Mức 2", "Mức 3", "không cho điểm thập phân"]) {
+  for (const phrase of ["Mạch kiến thức / Chủ đề", "Nội dung / Đơn vị kiến thức", "Mức 1", "Mức 2", "Mức 3"]) {
     assert.ok(xml.includes(phrase), phrase);
   }
+  assert.ok(!xml.includes("Lưu ý (Điều 7"));
 });
 
 test("Mọi bảng Word khóa bố cục fixed với tổng độ rộng cột khớp chính xác vùng in, không tràn cắt viền phải", async () => {

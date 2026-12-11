@@ -1148,45 +1148,6 @@ export async function buildMatrixDocxBlob(
     ? `  —  Thời điểm: ${ASSESSMENT_PERIOD_LABELS[config.assessmentPeriod]}`
     : "";
 
-  const officialFootnote =
-    config.standard === "cv7991"
-      ? new Paragraph({
-          spacing: { before: 80, after: 120 },
-          children: [
-            new TextRun({
-              text: "Chú thích (Phụ lục 1 — Công văn 7991/BGDĐT-GDTrH): ",
-              font: FONT_NAME,
-              size: 19,
-              bold: true,
-              italics: true,
-            }),
-            new TextRun({
-              text: "Dạng “Đúng – Sai” mỗi câu gồm 4 ý (nhận định), học sinh chọn đúng hoặc sai cho từng ý. Đối với môn học không sử dụng dạng câu hỏi Trả lời ngắn thì chuyển toàn bộ số điểm sang dạng “Đúng – Sai”.",
-              font: FONT_NAME,
-              size: 19,
-              italics: true,
-            }),
-          ],
-        })
-      : new Paragraph({
-          spacing: { before: 80, after: 120 },
-          children: [
-            new TextRun({
-              text: "Lưu ý (Điều 7 — Thông tư 27/2020/TT-BGDĐT): ",
-              font: FONT_NAME,
-              size: 19,
-              bold: true,
-              italics: true,
-            }),
-            new TextRun({
-              text: "Bài kiểm tra định kì gồm 3 mức (Mức 1, Mức 2, Mức 3); chấm theo thang điểm 10, không cho điểm thập phân trên tổng điểm bài kiểm tra.",
-              font: FONT_NAME,
-              size: 19,
-              italics: true,
-            }),
-          ],
-        });
-
   const doc = new Document({
     sections: [
       {
@@ -1281,12 +1242,11 @@ export async function buildMatrixDocxBlob(
             ],
           }),
           matrixTable,
-          officialFootnote,
           ...(profile.sections.specification
             ? [
                 new Paragraph({
                   keepNext: true,
-                  spacing: { before: 80, after: 80 },
+                  spacing: { before: 160, after: 80 },
                   children: [
                     new TextRun({
                       text: profile.labels.specificationTitle,

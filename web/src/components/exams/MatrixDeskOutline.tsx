@@ -23,11 +23,6 @@ export function MatrixDeskOutline({ config }: { config: ExamMatrixConfig }) {
       label: "Bản đặc tả",
       visible: profile.sections.specification,
     },
-    {
-      id: "document-guidance",
-      label: "Căn cứ áp dụng",
-      visible: profile.sections.guidance,
-    },
     { id: "document-review", label: "Rà soát hồ sơ", visible: true },
   ].filter((section) => section.visible);
 

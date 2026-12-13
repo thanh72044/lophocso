@@ -10,9 +10,9 @@ const labelNames: Record<keyof DocumentProfile["labels"], string> = {
   requirement: "Cột Yêu cầu cần đạt",
   allocation: "Nhóm cột Số câu hỏi (Đặc tả)",
 };
-const sectionNames: Record<keyof DocumentProfile["sections"], string> = {
+const sectionNames: Partial<Record<keyof DocumentProfile["sections"], string>> = {
   specification: "Bản đặc tả", questionDetails: "Bảng chi tiết câu / điểm thành phần",
-  guidance: "Căn cứ áp dụng", signatures: "Khung ký duyệt", competency: "Năng lực / mã năng lực",
+  signatures: "Khung ký duyệt", competency: "Năng lực / mã năng lực",
 };
 
 export function DocumentFormSettings({ profile, standard, onChange, onSaveDefault, onLoadDefault }: {

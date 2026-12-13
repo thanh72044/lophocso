@@ -181,9 +181,9 @@ export function MatrixBuilder({
 
   function handleNavigateIssue(issue: MatrixValidationIssue) {
     const field = issue.target.fieldId;
-    const quickFields: string[] = [matrixFields.title, matrixFields.subject, matrixFields.grade, matrixFields.duration, matrixFields.period, matrixFields.guidance, matrixFields.trueFalseScoring, matrixFields.templateReview];
+    const quickFields: string[] = [matrixFields.title, matrixFields.subject, matrixFields.grade, matrixFields.duration, matrixFields.period, matrixFields.trueFalseScoring, matrixFields.templateReview];
     const profile = normalizeDocumentProfile(matrix.documentProfile, matrix.standard);
-    const hiddenInQuick = (field === matrixFields.guidance && !profile.sections.guidance) || (field.includes("-requirement-") && !profile.sections.specification);
+    const hiddenInQuick = field.includes("-requirement-") && !profile.sections.specification;
     const existsInQuick = !hiddenInQuick && (quickFields.includes(field) || /^matrix-row-\d+-(?:topic|content|requirement-\w+)$/.test(field) || field === matrixFields.table || field === matrixFields.addTopic || /-count$/.test(field));
     if (field === matrixFields.templateReview || (view === "quick" && existsInQuick)) setView("quick");
     else setView("advanced");

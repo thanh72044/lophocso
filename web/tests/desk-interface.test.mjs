@@ -12,20 +12,20 @@ const { calculateMatrixSummary, formatScoreVi } = loadTypeScript("src/lib/exams/
 
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 
-test("Mục lục bàn soạn chỉ dẫn đến phần tồn tại, kể cả khi ẩn đặc tả và căn cứ", () => {
+test("Mục lục bàn soạn chỉ dẫn đến phần tồn tại, kể cả khi ẩn đặc tả và không hiện mục Căn cứ không in ra Word", () => {
   for (const standard of ["cv7991", "tt27"]) {
     for (const visible of [true, false]) {
       const draft = createFormDraft(standard);
       draft.matrix.documentProfile.sections.specification = visible;
-      draft.matrix.documentProfile.sections.guidance = visible;
       const before = JSON.stringify(draft);
       const outline = render(MatrixDeskOutline, { config: draft.matrix });
       const document = render(MatrixQuickEditor, { draft, issues: [], onChange() {}, onAdvanced() {} });
       const links = [...outline.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-      assert.equal(links.length, visible ? 5 : 3);
+      assert.equal(links.length, visible ? 4 : 3);
       for (const id of links) assert.ok(document.includes(`id="${id}"`), `${standard}: ${id}`);
       assert.equal(links.includes("document-specification"), visible);
-      assert.equal(links.includes("document-guidance"), visible);
+      assert.equal(links.includes("document-guidance"), false);
+      assert.equal(document.includes("document-guidance"), false);
       const ids = [...document.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
       assert.equal(ids.length, new Set(ids).size);
       assert.equal(JSON.stringify(draft), before);

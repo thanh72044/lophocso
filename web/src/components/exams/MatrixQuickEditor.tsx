@@ -581,28 +581,6 @@ export function MatrixQuickEditor({
           </p>
         )}
 
-        {profile.sections.guidance && (
-          <details id="document-guidance" className="text-sm text-slate-600">
-            <summary className="cursor-pointer font-semibold">
-              Căn cứ / hướng dẫn áp dụng
-            </summary>
-            <textarea
-              {...matrixFieldProps(issues, matrixFields.guidance)}
-              aria-label="Căn cứ áp dụng"
-              rows={4}
-              value={matrix.guidanceReference}
-              onChange={(e) =>
-                change({
-                  ...draft,
-                  matrix: { ...matrix, guidanceReference: e.target.value },
-                })
-              }
-              className={`${inputClass} mt-2`}
-            />
-            <MatrixFieldError issues={issues} fieldId={matrixFields.guidance} />
-          </details>
-        )}
-
         {profile.sections.signatures && (
           <div className="grid grid-cols-1 gap-6 border-t border-paper-300 pt-5 text-center text-sm sm:grid-cols-3">
             {profile.signatureLabels.map((label, index) => (

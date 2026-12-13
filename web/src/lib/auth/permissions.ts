@@ -15,6 +15,25 @@ export interface PlanLimits {
 }
 
 /**
+ * Xác định quyền người dùng từ cả cột `profiles.role` lẫn `user.app_metadata.role`
+ * (chỉ Service Role trên server mới ghi được `app_metadata`, người dùng không tự sửa được).
+ */
+export function resolveUserRole(
+  profileRole: string | null | undefined,
+  appMetadata: unknown
+): UserRole {
+  if (profileRole === "admin") return "admin";
+  if (
+    appMetadata &&
+    typeof appMetadata === "object" &&
+    (appMetadata as Record<string, unknown>).role === "admin"
+  ) {
+    return "admin";
+  }
+  return "teacher";
+}
+
+/**
  * Tài khoản admin hoặc gói Pro đang hoạt động có toàn quyền tính năng
  * (không bị giới hạn 1 lớp, 20 HS, 15 HS vào game, 2 mã đề có watermark).
  */

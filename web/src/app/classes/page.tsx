@@ -9,7 +9,11 @@ import {
   type ClassRecord,
   type StudentRecord,
 } from "@/components/classes/ClassesManager";
-import { getPlanLimits, isAdminUser } from "@/lib/auth/permissions";
+import {
+  getPlanLimits,
+  isAdminUser,
+  resolveUserRole,
+} from "@/lib/auth/permissions";
 
 interface ProfileRow {
   id: string;
@@ -53,7 +57,7 @@ async function ClassesContent({
       searchParams,
     ]);
 
-  const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
+  const rawProfile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
     full_name:
       (user.user_metadata?.full_name as string | undefined) ??
@@ -63,6 +67,10 @@ async function ClassesContent({
     role: "teacher",
     plan: "free",
     ai_credits: 5,
+  };
+  const profile: ProfileRow = {
+    ...rawProfile,
+    role: resolveUserRole(rawProfile.role, user.app_metadata),
   };
 
   const classes: ClassRecord[] = ((rawClasses as RawClassRow[] | null) ?? []).map(

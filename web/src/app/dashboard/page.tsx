@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/AppShell";
 import { ProfileForm } from "@/components/dashboard/ProfileForm";
-import { hasProAccess, isAdminUser } from "@/lib/auth/permissions";
+import {
+  hasProAccess,
+  isAdminUser,
+  resolveUserRole,
+} from "@/lib/auth/permissions";
 import {
   extractTeachingDefaults,
   formatTeachingDefaultsSummary,
@@ -86,7 +90,7 @@ async function DashboardContent() {
   );
   const teachingSummary = formatTeachingDefaultsSummary(teachingDefaults);
 
-  const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
+  const rawProfile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
     full_name:
       (user.user_metadata?.full_name as string | undefined) ??
@@ -98,6 +102,10 @@ async function DashboardContent() {
     plan: "free",
     ai_credits: 5,
     export_credits: 3,
+  };
+  const profile: ProfileRow = {
+    ...rawProfile,
+    role: resolveUserRole(rawProfile.role, user.app_metadata),
   };
 
   const fullName = profile.full_name ?? "";

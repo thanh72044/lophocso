@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/AppShell";
 import { ExamsList, type ExamListItem } from "@/components/exams/ExamsList";
+import { resolveUserRole } from "@/lib/auth/permissions";
 import {
   extractLinkedClassFromMatrixJson,
   type TeacherClassOption,
@@ -77,7 +78,7 @@ async function ExamsContent() {
     };
   });
 
-  const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
+  const rawProfile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
     full_name:
       (user.user_metadata?.full_name as string | undefined) ??
@@ -87,6 +88,10 @@ async function ExamsContent() {
     role: "teacher",
     plan: "free",
     ai_credits: 5,
+  };
+  const profile: ProfileRow = {
+    ...rawProfile,
+    role: resolveUserRole(rawProfile.role, user.app_metadata),
   };
 
   return (

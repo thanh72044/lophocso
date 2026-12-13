@@ -6,7 +6,7 @@ import {
   MatrixBuilder,
   type InitialExamPayload,
 } from "@/components/exams/MatrixBuilder";
-import { hasProAccess } from "@/lib/auth/permissions";
+import { hasProAccess, resolveUserRole } from "@/lib/auth/permissions";
 import { normalizeLoadedMatrix, type StandardType } from "@/lib/exams/matrix";
 import { copyMatrixDraft, createFormDraft } from "@/lib/exams/matrixTemplates";
 import {
@@ -79,7 +79,7 @@ async function MatrixPageContent({
     classes
   );
 
-  const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
+  const rawProfile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
     full_name:
       (user.user_metadata?.full_name as string | undefined) ??
@@ -90,6 +90,10 @@ async function MatrixPageContent({
     role: "teacher",
     plan: "free",
     ai_credits: 5,
+  };
+  const profile: ProfileRow = {
+    ...rawProfile,
+    role: resolveUserRole(rawProfile.role, user.app_metadata),
   };
 
   let initialExam: InitialExamPayload | null = null;

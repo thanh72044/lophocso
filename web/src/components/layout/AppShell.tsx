@@ -347,7 +347,6 @@ export function AppShell({
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{isAdmin ? "AI không giới hạn" : `${aiCredits} lượt AI`}</span>
             </span>
-            <SignOutButton variant="topbar" />
           </div>
         </header>
 

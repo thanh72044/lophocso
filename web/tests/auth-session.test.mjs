@@ -52,7 +52,7 @@ test("SignOutButton hiển thị form POST /auth/signout và nhãn Đăng xuất
   }
 });
 
-test("AppShell hiển thị nút Đăng xuất trên Topbar cả ở chế độ thường lẫn Focus Mode (Soạn Ma trận)", () => {
+test("AppShell hiển thị nút Đăng xuất ở đáy Sidebar và không lặp lại trên Topbar", () => {
   const router = {
     back() {},
     forward() {},
@@ -61,32 +61,31 @@ test("AppShell hiển thị nút Đăng xuất trên Topbar cả ở chế độ
     replace() {},
     prefetch() {},
   };
-  for (const focusMode of [false, true]) {
-    const html = renderToStaticMarkup(
+  const htmlNormal = renderToStaticMarkup(
+    React.createElement(
+      routerContext.AppRouterContext.Provider,
+      { value: router },
       React.createElement(
-        routerContext.AppRouterContext.Provider,
-        { value: router },
-        React.createElement(
-          AppShell,
-          {
-            fullName: "Quản trị viên",
-            email: "admin@lophocso.vn",
-            role: "admin",
-            plan: "pro",
-            aiCredits: 9999,
-            activePath: "/exams",
-            pageTitle: "Soạn Ma trận",
-            focusMode,
-          },
-          React.createElement("div", null, "Nội dung")
-        )
+        AppShell,
+        {
+          fullName: "Quản trị viên",
+          email: "admin@lophocso.vn",
+          role: "admin",
+          plan: "pro",
+          aiCredits: 9999,
+          activePath: "/dashboard",
+          pageTitle: "Tổng quan",
+          focusMode: false,
+        },
+        React.createElement("div", null, "Nội dung")
       )
-    );
-    assert.ok(html.includes('action="/auth/signout"'));
-    assert.ok(html.includes("Đăng xuất"));
-    assert.ok(html.includes("Quản trị viên"));
-    assert.ok(html.includes("AI không giới hạn"));
-  }
+    )
+  );
+  // Chỉ có duy nhất 1 form Đăng xuất (nằm ở đáy Sidebar, không lặp trên Topbar)
+  assert.equal((htmlNormal.match(/action="\/auth\/signout"/g) ?? []).length, 1);
+  assert.ok(htmlNormal.includes("Đăng xuất"));
+  assert.ok(htmlNormal.includes("Quản trị viên"));
+  assert.ok(htmlNormal.includes("AI không giới hạn"));
 });
 
 test("Proxy và Signout route bảo vệ session, dọn cookie sb-* và gắn Cache-Control no-store", () => {

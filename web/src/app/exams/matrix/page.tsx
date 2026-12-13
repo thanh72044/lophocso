@@ -8,14 +8,23 @@ import {
 } from "@/components/exams/MatrixBuilder";
 import { hasProAccess } from "@/lib/auth/permissions";
 import { normalizeLoadedMatrix, type StandardType } from "@/lib/exams/matrix";
-import { copyMatrixDraft } from "@/lib/exams/matrixTemplates";
+import { copyMatrixDraft, createFormDraft } from "@/lib/exams/matrixTemplates";
 import {
+  applyTeachingDefaultsToDraft,
+  createDraftForClass,
   extractTeachingDefaults,
+  getRecommendedStandard,
+  hasTeachingDefaults,
   resolveTeachingDefaultsWithClasses,
   type TeacherClassOption,
 } from "@/lib/profile/teachingDefaults";
 
-type MatrixSearchParams = { examId?: string; copyFrom?: string; mode?: string };
+type MatrixSearchParams = {
+  examId?: string;
+  copyFrom?: string;
+  classId?: string;
+  mode?: string;
+};
 
 interface ProfileRow {
   id: string;
@@ -53,23 +62,21 @@ async function MatrixPageContent({
 
   const rawTeachingDefaults = extractTeachingDefaults(user.user_metadata);
 
-  const [{ data: profileData }, { data: linkedClassData }, resolvedParams] =
+  const [{ data: profileData }, { data: classesData }, resolvedParams] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-      rawTeachingDefaults.defaultClassId
-        ? supabase
-            .from("classes")
-            .select("id, name, grade")
-            .eq("id", rawTeachingDefaults.defaultClassId)
-            .eq("user_id", user.id)
-            .maybeSingle()
-        : Promise.resolve({ data: null }),
+      supabase
+        .from("classes")
+        .select("id, name, grade")
+        .order("created_at", { ascending: false }),
       searchParams,
     ]);
 
+  const classes: TeacherClassOption[] =
+    (classesData as TeacherClassOption[] | null) ?? [];
   const teachingDefaults = resolveTeachingDefaultsWithClasses(
     rawTeachingDefaults,
-    linkedClassData ? [linkedClassData as TeacherClassOption] : []
+    classes
   );
 
   const profile: ProfileRow = (profileData as ProfileRow | null) ?? {
@@ -87,6 +94,7 @@ async function MatrixPageContent({
 
   let initialExam: InitialExamPayload | null = null;
   const requestedId = resolvedParams?.examId || resolvedParams?.copyFrom;
+  const requestedClassId = resolvedParams?.classId;
   const isCopy = !resolvedParams?.examId && Boolean(resolvedParams?.copyFrom);
   let copiedFromTitle: string | undefined;
 
@@ -140,7 +148,52 @@ async function MatrixPageContent({
         };
       }
     }
+  } else if (requestedClassId) {
+    const matchedClass = classes.find((cls) => cls.id === requestedClassId);
+    if (matchedClass) {
+      const classDraft = createDraftForClass(matchedClass, teachingDefaults);
+      initialExam = {
+        id: null,
+        title: classDraft.title,
+        subject: classDraft.subject,
+        grade: classDraft.grade,
+        standard_type: classDraft.matrix.standard,
+        duration_minutes: classDraft.durationMinutes,
+        matrix: classDraft.matrix,
+      };
+    }
+  } else if (
+    resolvedParams?.mode !== "start" &&
+    resolvedParams?.mode !== "advanced" &&
+    hasTeachingDefaults(teachingDefaults)
+  ) {
+    // Giáo viên đã lưu hồ sơ mặc định -> vào thẳng tờ soạn đã điền sẵn, bỏ bước chọn cấp thừa
+    const recommendedStandard = getRecommendedStandard(teachingDefaults);
+    const base = createFormDraft(recommendedStandard);
+    base.durationMinutes = recommendedStandard === "tt27" ? 40 : 45;
+    const prefilled = applyTeachingDefaultsToDraft(base, teachingDefaults);
+    initialExam = {
+      id: null,
+      title: prefilled.title,
+      subject: prefilled.subject,
+      grade: prefilled.grade,
+      standard_type: prefilled.matrix.standard,
+      duration_minutes: prefilled.durationMinutes,
+      matrix: prefilled.matrix,
+    };
   }
+
+  const initialView: "start" | "quick" | "advanced" = initialExam
+    ? "quick"
+    : resolvedParams?.mode === "advanced"
+      ? "advanced"
+      : "start";
+
+  const builderKeySuffix =
+    requestedId ??
+    (requestedClassId
+      ? `class-${requestedClassId}`
+      : `new-${resolvedParams?.mode ?? "auto"}`);
 
   return (
     <AppShell
@@ -158,20 +211,15 @@ async function MatrixPageContent({
         className="exam-workspace mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
       >
         <MatrixBuilder
-          key={`${isCopy ? "copy" : "edit"}-${requestedId ?? "new"}`}
+          key={`${isCopy ? "copy" : "edit"}-${builderKeySuffix}`}
           userId={user.id}
           schoolName={profile.school_name ?? ""}
           teacherName={profile.full_name ?? ""}
           isPro={hasProAccess(profile)}
           initialExam={initialExam}
+          classes={classes}
           teachingDefaults={teachingDefaults}
-          initialView={
-            initialExam
-              ? "quick"
-              : resolvedParams.mode === "advanced"
-                ? "advanced"
-                : "start"
-          }
+          initialView={initialView}
           copiedFromTitle={copiedFromTitle}
         />
       </main>

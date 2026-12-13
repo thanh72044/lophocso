@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { formatScoreVi } from "@/lib/exams/matrix";
+import type { TeacherClassOption } from "@/lib/profile/teachingDefaults";
 import {
   FileSpreadsheet,
   Plus,
@@ -15,6 +16,7 @@ import {
   ArrowLeft,
   AlertCircle,
   Copy,
+  Users,
 } from "lucide-react";
 
 export interface ExamListItem {
@@ -26,34 +28,66 @@ export interface ExamListItem {
   duration_minutes: number;
   total_points: number;
   updated_at: string;
+  linked_class_id?: string | null;
+  linked_class_name?: string | null;
 }
 
 interface ExamsListProps {
   initialExams: ExamListItem[];
+  classes?: readonly TeacherClassOption[];
 }
 
-export function ExamsList({ initialExams }: ExamsListProps) {
+export function ExamsList({ initialExams, classes = [] }: ExamsListProps) {
   const supabase = useMemo(() => createClient(), []);
   const [exams, setExams] = useState<ExamListItem[]>(initialExams);
   const [searchQuery, setSearchQuery] = useState("");
   const [standardFilter, setStandardFilter] = useState<
     "ALL" | "cv7991" | "tt27"
   >("ALL");
+  const [classFilter, setClassFilter] = useState<string>("ALL");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const classFilterOptions = useMemo(() => {
+    const byKey = new Map<string, { key: string; label: string }>();
+    for (const cls of classes) {
+      byKey.set(cls.id, {
+        key: cls.id,
+        label: cls.grade ? `${cls.name} (${cls.grade})` : cls.name,
+      });
+    }
+    for (const exam of exams) {
+      if (exam.linked_class_name) {
+        const key = exam.linked_class_id || `name:${exam.linked_class_name}`;
+        if (!byKey.has(key)) {
+          byKey.set(key, { key, label: exam.linked_class_name });
+        }
+      }
+    }
+    return Array.from(byKey.values());
+  }, [classes, exams]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return exams.filter((exam) => {
       const matchStd =
         standardFilter === "ALL" || exam.standard_type === standardFilter;
+      const examClassKey = exam.linked_class_name
+        ? exam.linked_class_id || `name:${exam.linked_class_name}`
+        : "";
+      const matchClass =
+        classFilter === "ALL" ||
+        (classFilter === "UNASSIGNED"
+          ? !exam.linked_class_name
+          : examClassKey === classFilter);
       const matchQ =
         !q ||
         exam.title.toLowerCase().includes(q) ||
         (exam.subject ?? "").toLowerCase().includes(q) ||
-        (exam.grade ?? "").toLowerCase().includes(q);
-      return matchStd && matchQ;
+        (exam.grade ?? "").toLowerCase().includes(q) ||
+        (exam.linked_class_name ?? "").toLowerCase().includes(q);
+      return matchStd && matchClass && matchQ;
     });
-  }, [exams, searchQuery, standardFilter]);
+  }, [exams, searchQuery, standardFilter, classFilter]);
 
   async function handleDelete(exam: ExamListItem) {
     setErrorMsg(null);
@@ -122,7 +156,23 @@ export function ExamsList({ initialExams }: ExamsListProps) {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+          {classFilterOptions.length > 0 && (
+            <select
+              aria-label="Lọc hồ sơ theo lớp"
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="min-h-9 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
+            >
+              <option value="ALL">Tất cả lớp</option>
+              {classFilterOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  Lớp {opt.label}
+                </option>
+              ))}
+              <option value="UNASSIGNED">Dùng chung cả khối</option>
+            </select>
+          )}
           {(
             [
               { id: "ALL", label: `Tất cả (${exams.length})` },
@@ -195,6 +245,12 @@ export function ExamsList({ initialExams }: ExamsListProps) {
                     <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
                       {formatScoreVi(Number(exam.total_points))} điểm
                     </span>
+                    {exam.linked_class_name && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+                        <Users aria-hidden="true" className="h-3 w-3 text-teal-400" />
+                        Lớp {exam.linked_class_name}
+                      </span>
+                    )}
                   </div>
                   <h2 className="mt-1.5 text-base font-bold text-zinc-900">
                     <Link

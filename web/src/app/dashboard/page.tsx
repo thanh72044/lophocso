@@ -343,17 +343,27 @@ async function DashboardContent() {
                 {recentClasses && recentClasses.length > 0 ? (
                   <ul className="space-y-2">
                     {(recentClasses as RecentClass[]).map((cls) => (
-                      <li key={cls.id}>
+                      <li
+                        key={cls.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-[#f7f8fa] px-3.5 py-2 transition hover:border-teal-200 hover:bg-teal-50/40"
+                      >
                         <Link
                           href={`/classes?classId=${cls.id}`}
-                          className="flex items-center justify-between rounded-xl border border-zinc-100 bg-[#f7f8fa] px-3.5 py-2.5 text-sm transition hover:border-teal-200 hover:bg-teal-50/40"
+                          className="flex min-w-0 flex-1 items-center justify-between gap-2 py-0.5 text-sm"
                         >
-                          <span className="font-semibold text-zinc-900">
+                          <span className="truncate font-semibold text-zinc-900">
                             {cls.name}
                           </span>
-                          <span className="text-xs text-zinc-500">
+                          <span className="shrink-0 text-xs text-zinc-500">
                             {cls.grade || cls.school_year || ""}
                           </span>
+                        </Link>
+                        <Link
+                          href={`/exams/matrix?classId=${encodeURIComponent(cls.id)}`}
+                          title={`Soạn Ma trận cho lớp ${cls.name}`}
+                          className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 ring-1 ring-zinc-200 transition hover:bg-teal-600 hover:text-white hover:ring-teal-600"
+                        >
+                          Soạn Ma trận
                         </Link>
                       </li>
                     ))}

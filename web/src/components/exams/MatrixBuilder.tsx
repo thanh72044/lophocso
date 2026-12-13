@@ -44,12 +44,16 @@ import {
   ALL_STANDARD_GRADES,
   GRADE_GROUPS,
 } from "@/lib/constants/grades";
-import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
 import {
   applyTeachingDefaultsToDraft,
+  getClassEffectiveGrade,
+  getClassesForStandard,
+  getGradeOptionsForMatrix,
   getRecommendedStandard,
+  getSubjectOptionsForMatrix,
   hasTeachingDefaults,
   isGradeCompatibleWithStandard,
+  type TeacherClassOption,
   type TeacherTeachingDefaults,
 } from "@/lib/profile/teachingDefaults";
 import {
@@ -65,6 +69,7 @@ import {
   SlidersHorizontal,
   TableProperties,
   Trash2,
+  UserRoundPen,
 } from "lucide-react";
 
 export interface InitialExamPayload {
@@ -86,6 +91,7 @@ interface MatrixBuilderProps {
   initialView?: "start" | "quick" | "advanced";
   copiedFromTitle?: string;
   teachingDefaults?: TeacherTeachingDefaults;
+  classes?: readonly TeacherClassOption[];
 }
 
 export function MatrixBuilder({
@@ -97,9 +103,18 @@ export function MatrixBuilder({
   initialView,
   copiedFromTitle,
   teachingDefaults,
+  classes = [],
 }: MatrixBuilderProps) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+
+  const [localSchoolName, setLocalSchoolName] = useState(schoolName);
+  const [localTeacherName, setLocalTeacherName] = useState(teacherName);
+  const [editingTeacherInfo, setEditingTeacherInfo] = useState(false);
+  const [draftSchoolInput, setDraftSchoolInput] = useState(schoolName);
+  const [draftTeacherInput, setDraftTeacherInput] = useState(teacherName);
+  const [syncTeacherInfoToProfile, setSyncTeacherInfoToProfile] = useState(true);
+  const [savingTeacherInfo, setSavingTeacherInfo] = useState(false);
 
   const defaultBlankDraft = useMemo(() => {
     if (initialExam || !hasTeachingDefaults(teachingDefaults)) return null;
@@ -376,8 +391,8 @@ export function MatrixBuilder({
         title: title.trim(),
         subject: subject.trim(),
         grade: grade.trim(),
-        schoolName,
-        teacherName,
+        schoolName: localSchoolName,
+        teacherName: localTeacherName,
         durationMinutes,
         isPro,
         draft,
@@ -448,7 +463,62 @@ export function MatrixBuilder({
     setSuccessMsg("Đã áp dụng biểu mẫu đã lưu; nội dung và phân bổ không thay đổi.");
   }
 
-  if (view === "start") return <MatrixStart teachingDefaults={teachingDefaults} onAdvanced={() => setView("advanced")} onStart={(draft) => {
+  async function handleSaveTeacherInfo(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    const nextSchool = draftSchoolInput.trim();
+    const nextTeacher = draftTeacherInput.trim();
+    setLocalSchoolName(nextSchool);
+    setLocalTeacherName(nextTeacher);
+
+    if (!syncTeacherInfoToProfile) {
+      setEditingTeacherInfo(false);
+      setSuccessMsg("Đã cập nhật Trường và Người ra đề cho bản nháp hiện tại.");
+      return;
+    }
+
+    setSavingTeacherInfo(true);
+    try {
+      const [{ error: profileErr }, { error: authErr }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .update({
+            full_name: nextTeacher,
+            school_name: nextSchool,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", userId),
+        supabase.auth.updateUser({
+          data: { full_name: nextTeacher },
+        }),
+      ]);
+
+      if (profileErr || authErr) {
+        setErrorMsg(
+          "Đã áp dụng cho bản nháp nhưng chưa lưu được vào hồ sơ: " +
+            (profileErr?.message ?? authErr?.message ?? "")
+        );
+        return;
+      }
+
+      setEditingTeacherInfo(false);
+      setSuccessMsg("Đã cập nhật Trường & Người ra đề và đồng bộ về Hồ sơ mặc định.");
+      router.refresh();
+    } finally {
+      setSavingTeacherInfo(false);
+    }
+  }
+
+  function handleToggleTeacherInfo() {
+    if (!editingTeacherInfo) {
+      setDraftSchoolInput(localSchoolName);
+      setDraftTeacherInput(localTeacherName);
+    }
+    setEditingTeacherInfo((prev) => !prev);
+  }
+
+  if (view === "start") return <MatrixStart teachingDefaults={teachingDefaults} classes={classes} onAdvanced={() => setView("advanced")} onStart={(draft) => {
     let profile: DocumentProfile | null = null;
     try { profile = loadDefaultDocumentProfile(window.localStorage, userId, draft.matrix.standard); } catch { /* Dùng khung gốc khi bộ nhớ trình duyệt bị chặn. */ }
     applyDraft(profile ? { ...draft, matrix: { ...draft.matrix, documentProfile: profile } } : draft);
@@ -456,8 +526,85 @@ export function MatrixBuilder({
     setView("quick");
   }} />;
 
+  const standardClasses = getClassesForStandard(classes, matrix.standard);
+  const { grades: matrixGrades, restrictedToClasses } = getGradeOptionsForMatrix(
+    matrix.standard,
+    classes,
+    grade
+  );
+  const matrixSubjects = getSubjectOptionsForMatrix(
+    matrix.standard,
+    grade,
+    subject
+  );
+  const showAdvancedClassSelector =
+    standardClasses.length > 0 || Boolean(matrix.linkedClass?.name);
+  const selectedAdvancedClassValue = (() => {
+    if (!matrix.linkedClass?.name) return "";
+    const matched = standardClasses.find(
+      (cls) =>
+        (matrix.linkedClass?.id && cls.id === matrix.linkedClass.id) ||
+        cls.name.trim().toLowerCase() ===
+          matrix.linkedClass!.name.trim().toLowerCase()
+    );
+    return matched ? matched.id : `legacy:${matrix.linkedClass.name}`;
+  })();
+
+  function handleAdvancedClassChange(nextVal: string) {
+    if (!nextVal) {
+      setMatrix((prev) => {
+        const rest = { ...prev };
+        delete rest.linkedClass;
+        return rest;
+      });
+      return;
+    }
+    const picked = standardClasses.find((cls) => cls.id === nextVal);
+    if (!picked) return;
+    const effectiveGrade = getClassEffectiveGrade(picked);
+    if (effectiveGrade) setGrade(effectiveGrade);
+    setMatrix((prev) => ({
+      ...prev,
+      linkedClass: { id: picked.id, name: picked.name.trim() },
+    }));
+  }
+
+  function handleAdvancedGradeChange(nextGrade: string) {
+    setGrade(nextGrade);
+    if (!standardClasses.length) {
+      markMetadataChanged();
+      return;
+    }
+    const matching = nextGrade
+      ? standardClasses.filter((cls) => {
+          const g = getClassEffectiveGrade(cls);
+          return !g || g === nextGrade;
+        })
+      : [];
+    const currentStillMatches =
+      matrix.linkedClass?.id &&
+      matching.some((cls) => cls.id === matrix.linkedClass?.id);
+    if (!currentStillMatches) {
+      if (matching.length === 1) {
+        setMatrix((prev) => ({
+          ...prev,
+          linkedClass: { id: matching[0].id, name: matching[0].name.trim() },
+        }));
+      } else {
+        setMatrix((prev) => {
+          const rest = { ...prev };
+          delete rest.linkedClass;
+          return rest;
+        });
+      }
+      return;
+    }
+    markMetadataChanged();
+  }
+
   const linkedClassBadge =
-    teachingDefaults?.defaultClassName &&
+    matrix.linkedClass?.name ||
+    (teachingDefaults?.defaultClassName &&
     (!teachingDefaults.defaultGrade ||
       (grade
         ? grade === teachingDefaults.defaultGrade
@@ -466,7 +613,7 @@ export function MatrixBuilder({
             matrix.standard
           )))
       ? teachingDefaults.defaultClassName
-      : "";
+      : "");
 
   return (
     <div className="min-w-0 space-y-5">
@@ -541,9 +688,71 @@ export function MatrixBuilder({
       <nav aria-label="Chế độ chỉnh sửa" className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-zinc-200/80 bg-white p-1.5 shadow-2xs">
         <button type="button" aria-pressed={view === "quick"} onClick={() => setView("quick")} className="desk-mode text-xs">Điền nội dung</button>
         <button type="button" aria-expanded={editingForm} aria-controls="document-form-settings" onClick={() => setEditingForm(!editingForm)} className="desk-mode text-xs"><SlidersHorizontal aria-hidden="true" className="h-4 w-4" />Sửa biểu mẫu</button>
+        <button type="button" aria-expanded={editingTeacherInfo} aria-controls="teacher-info-quick-edit" onClick={handleToggleTeacherInfo} className="desk-mode text-xs"><UserRoundPen aria-hidden="true" className="h-4 w-4" />Trường &amp; GV</button>
         <button type="button" aria-pressed={view === "advanced"} onClick={() => setView("advanced")} className="desk-mode text-xs">Chỉnh nâng cao</button>
-        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix"); }} className="ml-auto min-h-9 rounded-xl px-3 text-xs font-semibold text-teal-700 transition hover:bg-teal-50">Chọn mẫu khác</button>
+        <button type="button" onClick={() => { if (!window.confirm("Mở màn chọn mẫu mới? Thay đổi chưa lưu sẽ không được giữ.")) return; setExamId(null); setView("start"); router.replace("/exams/matrix?mode=start"); }} className="ml-auto min-h-9 rounded-xl px-3 text-xs font-semibold text-teal-700 transition hover:bg-teal-50">Chọn mẫu khác</button>
       </nav>
+      <div id="teacher-info-quick-edit" hidden={!editingTeacherInfo}>
+        {editingTeacherInfo && (
+          <form
+            onSubmit={handleSaveTeacherInfo}
+            className="bento-card grid gap-3 border-teal-200/80 bg-teal-50/30 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]"
+          >
+            <label className="text-xs font-semibold text-zinc-700">
+              Trường học (in trên tiêu đề Word)
+              <input
+                type="text"
+                value={draftSchoolInput}
+                onChange={(e) => setDraftSchoolInput(e.target.value)}
+                placeholder="VD: Trường THCS Nguyễn Du"
+                className="desk-field mt-1"
+              />
+            </label>
+            <label className="text-xs font-semibold text-zinc-700">
+              Họ và tên người ra đề (in ở khung ký)
+              <input
+                type="text"
+                value={draftTeacherInput}
+                onChange={(e) => setDraftTeacherInput(e.target.value)}
+                placeholder="VD: Thầy Lê Trung Nhân"
+                className="desk-field mt-1"
+              />
+            </label>
+            <div className="flex flex-col justify-end gap-2 sm:col-span-2 lg:col-span-1">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-700">
+                <input
+                  type="checkbox"
+                  checked={syncTeacherInfoToProfile}
+                  onChange={(e) => setSyncTeacherInfoToProfile(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
+                />
+                <span>Lưu luôn vào hồ sơ mặc định</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={savingTeacherInfo}
+                  className="desk-button desk-button-primary min-h-9 text-xs"
+                >
+                  {savingTeacherInfo ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  Áp dụng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingTeacherInfo(false)}
+                  className="desk-button min-h-9 text-xs"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
       <div id="document-form-settings" hidden={!editingForm}>{editingForm && <DocumentFormSettings profile={matrix.documentProfile ?? createDocumentProfile(matrix.standard)} standard={matrix.standard} onChange={changeDocumentProfile} onSaveDefault={saveDefaultForm} onLoadDefault={loadDefaultForm} />}</div>
 
       {errorMsg && (
@@ -563,14 +772,18 @@ export function MatrixBuilder({
       {view === "quick" ? <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[224px_minmax(0,1fr)]">
         <MatrixDeskOutline config={matrix} />
         <div className="min-w-0 space-y-4">
-        <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} schoolName={schoolName} teacherName={teacherName} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
+        <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} schoolName={localSchoolName} teacherName={localTeacherName} classes={classes} onEditTeacherInfo={handleToggleTeacherInfo} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />
         <MatrixValidationSummary validation={validation} onNavigate={handleNavigateIssue} />
         <details className="desk-fold"><summary>Hoàn thiện & lưu/xuất đã kiểm tra</summary><p className="mt-3 text-xs text-slate-600">Chỉ bật khi các mục kiểm tra cấu hình đã đủ; vẫn cần duyệt chuyên môn và hướng dẫn của đơn vị.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving || !validation.canFinalize} onClick={() => handleSaveExam("reviewed")} className="desk-button desk-button-primary">Lưu đã kiểm tra</button><button type="button" disabled={exportingDocx || !validation.canFinalize} onClick={() => handleExportDocx(false)} className="desk-button desk-button-export">Xuất Word đã kiểm tra</button></div></details>
         </div>
       </div> : <>
       {/* Thông tin đề thi & chọn chuẩn */}
       <section className="bento-card p-5">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        <div
+          className={`grid gap-4 md:grid-cols-2 ${
+            showAdvancedClassSelector ? "lg:grid-cols-6" : "lg:grid-cols-5"
+          }`}
+        >
           <div className="lg:col-span-2">
             <label
               htmlFor="exam-title"
@@ -604,10 +817,7 @@ export function MatrixBuilder({
               className={`desk-field ${matrixFieldClassName}`}
             >
               <option value="">Chọn môn học</option>
-              {subject && !STANDARD_SUBJECTS.includes(subject) && (
-                <option value={subject}>{subject}</option>
-              )}
-              {STANDARD_SUBJECTS.map((subj) => (
+              {matrixSubjects.map((subj) => (
                 <option key={subj} value={subj}>
                   {subj}
                 </option>
@@ -619,33 +829,86 @@ export function MatrixBuilder({
           <div>
             <label
               htmlFor="exam-grade"
-              className="mb-1 block text-xs font-medium text-slate-700"
+              className="mb-1 flex items-center justify-between gap-1 text-xs font-medium text-slate-700"
             >
-              Khối lớp
+              <span>Khối lớp</span>
+              {restrictedToClasses && (
+                <Link
+                  href="/classes"
+                  className="text-[11px] font-semibold text-teal-700 hover:underline"
+                >
+                  + Thêm lớp
+                </Link>
+              )}
             </label>
             <select
               {...matrixFieldProps(validation.issues, matrixFields.grade)}
               value={grade}
               data-empty={!grade}
-              onChange={(e) => { setGrade(e.target.value); markMetadataChanged(); }}
+              onChange={(e) => handleAdvancedGradeChange(e.target.value)}
               className={`desk-field ${matrixFieldClassName}`}
             >
               <option value="">Chọn khối lớp</option>
-              {grade && !ALL_STANDARD_GRADES.includes(grade) && (
-                <option value={grade}>{grade}</option>
-              )}
-              {GRADE_GROUPS.map((group) => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.options.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
+              {restrictedToClasses ? (
+                matrixGrades.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))
+              ) : (
+                <>
+                  {grade && !ALL_STANDARD_GRADES.includes(grade) && (
+                    <option value={grade}>{grade}</option>
+                  )}
+                  {GRADE_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.options.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
-                </optgroup>
-              ))}
+                </>
+              )}
             </select>
             <MatrixFieldError issues={validation.issues} fieldId={matrixFields.grade} />
           </div>
+
+          {showAdvancedClassSelector && (
+            <div>
+              <label
+                htmlFor="exam-linked-class"
+                className="mb-1 block text-xs font-medium text-slate-700"
+              >
+                Lớp áp dụng
+              </label>
+              <select
+                id="exam-linked-class"
+                value={selectedAdvancedClassValue}
+                onChange={(e) => handleAdvancedClassChange(e.target.value)}
+                className="desk-field"
+              >
+                <option value="">Dùng chung cả khối</option>
+                {selectedAdvancedClassValue.startsWith("legacy:") &&
+                  matrix.linkedClass?.name && (
+                    <option value={selectedAdvancedClassValue}>
+                      {matrix.linkedClass.name}
+                    </option>
+                  )}
+                {standardClasses.map((cls) => {
+                  const effectiveGrade = getClassEffectiveGrade(cls);
+                  return (
+                    <option key={cls.id} value={cls.id}>
+                      {effectiveGrade
+                        ? `${cls.name} (${effectiveGrade})`
+                        : cls.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
 
           <div>
             <label

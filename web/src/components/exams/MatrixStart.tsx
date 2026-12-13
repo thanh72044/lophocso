@@ -30,8 +30,10 @@ import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
 import {
   applyTeachingDefaultsToDraft,
   formatTeachingDefaultsSummary,
+  getAvailableGradesFromClasses,
   getRecommendedStandard,
   hasTeachingDefaults,
+  type TeacherClassOption,
   type TeacherTeachingDefaults,
 } from "@/lib/profile/teachingDefaults";
 
@@ -39,18 +41,37 @@ export function MatrixStart({
   onStart,
   onAdvanced,
   teachingDefaults,
+  classes = [],
 }: {
   onStart: (draft: MatrixDraft) => void;
   onAdvanced: () => void;
   teachingDefaults?: TeacherTeachingDefaults;
+  classes?: readonly TeacherClassOption[];
 }) {
   const hasDefaults = hasTeachingDefaults(teachingDefaults);
   const recommendedStandard = getRecommendedStandard(teachingDefaults);
   const defaultsSummary = formatTeachingDefaultsSummary(teachingDefaults);
+  const classStructureGrades = getAvailableGradesFromClasses(classes).filter(
+    (item) => {
+      const n = getGradeNumber(item);
+      return n >= 1 && n <= 12;
+    }
+  );
+  const structureGrades =
+    classStructureGrades.length > 0
+      ? classStructureGrades
+      : Array.from({ length: 12 }, (_, i) => `Lớp ${i + 1}`);
 
   const initialStructureGrade = (() => {
     const num = getGradeNumber(teachingDefaults?.defaultGrade ?? "");
-    return num >= 1 && num <= 12 ? teachingDefaults!.defaultGrade : "Lớp 4";
+    if (
+      num >= 1 &&
+      num <= 12 &&
+      structureGrades.includes(teachingDefaults!.defaultGrade)
+    ) {
+      return teachingDefaults!.defaultGrade;
+    }
+    return structureGrades[0] ?? "Lớp 4";
   })();
   const initialPrimary = getPrimaryPeriodicSubjects(initialStructureGrade);
   const initialSubjects = initialPrimary.length
@@ -418,11 +439,9 @@ export function MatrixStart({
                 }}
                 className={fieldClass}
               >
-                {Array.from({ length: 12 }, (_, i) => `Lớp ${i + 1}`).map(
-                  (item) => (
-                    <option key={item}>{item}</option>
-                  )
-                )}
+                {structureGrades.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
               </select>
             </label>
             <label className="text-xs font-semibold text-zinc-700">

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   COGNITIVE_LEVELS,
   ASSESSMENT_PERIOD_LABELS,
@@ -17,8 +18,14 @@ import { normalizeDocumentProfile } from "@/lib/exams/documentProfile";
 import { ASSESSMENT_SOURCES, getAssessmentNotes } from "@/lib/exams/assessmentRules";
 import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
 import type { MatrixValidationIssue } from "@/lib/exams/matrixValidation";
-import { STANDARD_SUBJECTS } from "@/lib/constants/subjects";
 import { matrixFields } from "@/lib/exams/matrixFields";
+import {
+  getClassEffectiveGrade,
+  getClassesForStandard,
+  getGradeOptionsForMatrix,
+  getSubjectOptionsForMatrix,
+  type TeacherClassOption,
+} from "@/lib/profile/teachingDefaults";
 import { MatrixFieldError, matrixFieldProps } from "./MatrixFieldFeedback";
 import { MatrixQuestionDetails } from "./MatrixQuestionDetails";
 import {
@@ -35,6 +42,8 @@ export function MatrixQuickEditor({
   onAdvanced,
   schoolName = "",
   teacherName = "",
+  classes = [],
+  onEditTeacherInfo,
 }: {
   draft: MatrixDraft;
   issues: readonly MatrixValidationIssue[];
@@ -42,6 +51,8 @@ export function MatrixQuickEditor({
   onAdvanced: () => void;
   schoolName?: string;
   teacherName?: string;
+  classes?: readonly TeacherClassOption[];
+  onEditTeacherInfo?: () => void;
 }) {
   const { matrix } = draft;
   const profile = normalizeDocumentProfile(
@@ -55,10 +66,79 @@ export function MatrixQuickEditor({
   const hasEssay = types.includes("essay");
   const specHeaderRows = types.length === 0 ? 1 : hasObjective ? 4 : 3;
   const summary = calculateMatrixSummary(matrix);
-  const grades = Array.from(
-    { length: matrix.standard === "tt27" ? 5 : 7 },
-    (_, i) => `Lớp ${i + (matrix.standard === "tt27" ? 1 : 6)}`
+  const standardClasses = getClassesForStandard(classes, matrix.standard);
+  const { grades, restrictedToClasses } = getGradeOptionsForMatrix(
+    matrix.standard,
+    classes,
+    draft.grade
   );
+  const subjects = getSubjectOptionsForMatrix(
+    matrix.standard,
+    draft.grade,
+    draft.subject
+  );
+  const showClassSelector =
+    standardClasses.length > 0 || Boolean(matrix.linkedClass?.name);
+  const selectedClassValue = (() => {
+    if (!matrix.linkedClass?.name) return "";
+    const matched = standardClasses.find(
+      (cls) =>
+        (matrix.linkedClass?.id && cls.id === matrix.linkedClass.id) ||
+        cls.name.trim().toLowerCase() ===
+          matrix.linkedClass!.name.trim().toLowerCase()
+    );
+    return matched ? matched.id : `legacy:${matrix.linkedClass.name}`;
+  })();
+
+  function handleSelectClass(nextVal: string) {
+    if (!nextVal) {
+      const rest = { ...matrix };
+      delete rest.linkedClass;
+      change({ ...draft, matrix: rest });
+      return;
+    }
+    const picked = standardClasses.find((cls) => cls.id === nextVal);
+    if (!picked) return;
+    const effectiveGrade = getClassEffectiveGrade(picked);
+    change({
+      ...draft,
+      grade: effectiveGrade || draft.grade,
+      matrix: {
+        ...matrix,
+        linkedClass: { id: picked.id, name: picked.name.trim() },
+      },
+    });
+  }
+
+  function handleSelectGrade(nextGrade: string) {
+    if (!standardClasses.length) {
+      change({ ...draft, grade: nextGrade });
+      return;
+    }
+    const matching = nextGrade
+      ? standardClasses.filter((cls) => {
+          const g = getClassEffectiveGrade(cls);
+          return !g || g === nextGrade;
+        })
+      : [];
+    const currentStillMatches =
+      matrix.linkedClass?.id &&
+      matching.some((cls) => cls.id === matrix.linkedClass?.id);
+    let nextMatrix = matrix;
+    if (!currentStillMatches) {
+      if (matching.length === 1) {
+        nextMatrix = {
+          ...matrix,
+          linkedClass: { id: matching[0].id, name: matching[0].name.trim() },
+        };
+      } else if (matrix.linkedClass) {
+        const rest = { ...matrix };
+        delete rest.linkedClass;
+        nextMatrix = rest;
+      }
+    }
+    change({ ...draft, grade: nextGrade, matrix: nextMatrix });
+  }
 
   function change(next: MatrixDraft) {
     onChange({
@@ -114,9 +194,20 @@ export function MatrixQuickEditor({
           id="document-overview"
           className="space-y-3 border-b border-paper-300 pb-6 text-center"
         >
-          <p className="text-sm font-bold uppercase">
-            {schoolName || "TRƯỜNG …………………………"}
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <p className="text-sm font-bold uppercase">
+              {schoolName || "TRƯỜNG …………………………"}
+            </p>
+            {onEditTeacherInfo && (
+              <button
+                type="button"
+                onClick={onEditTeacherInfo}
+                className="rounded-md border border-paper-300 bg-paper-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-chalk-700 transition hover:bg-chalk-50"
+              >
+                Sửa Trường / GV
+              </button>
+            )}
+          </div>
           <h2 className="text-lg font-bold sm:text-xl">
             {profile.labels.documentTitle}
           </h2>
@@ -129,7 +220,11 @@ export function MatrixQuickEditor({
             className={`${inputClass} text-center font-bold`}
           />
           <MatrixFieldError issues={issues} fieldId={matrixFields.title} />
-          <div className="grid gap-2 text-left sm:grid-cols-3">
+          <div
+            className={`grid gap-2 text-left ${
+              showClassSelector ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+            }`}
+          >
             <label className="text-xs text-slate-600">
               Môn học
               <select
@@ -139,33 +234,66 @@ export function MatrixQuickEditor({
                 className={inputClass}
               >
                 <option value="">Chọn môn học</option>
-                {draft.subject && !STANDARD_SUBJECTS.includes(draft.subject) && (
-                  <option>{draft.subject}</option>
-                )}
-                {STANDARD_SUBJECTS.map((subject) => (
+                {subjects.map((subject) => (
                   <option key={subject}>{subject}</option>
                 ))}
               </select>
               <MatrixFieldError issues={issues} fieldId={matrixFields.subject} />
             </label>
             <label className="text-xs text-slate-600">
-              Khối lớp
+              <span className="flex items-center justify-between gap-1">
+                <span>Khối lớp</span>
+                {restrictedToClasses && (
+                  <Link
+                    href="/classes"
+                    className="font-sans text-[10px] font-semibold text-teal-700 hover:underline"
+                  >
+                    + Thêm lớp
+                  </Link>
+                )}
+              </span>
               <select
                 {...matrixFieldProps(issues, matrixFields.grade)}
                 value={draft.grade}
-                onChange={(e) => change({ ...draft, grade: e.target.value })}
+                onChange={(e) => handleSelectGrade(e.target.value)}
                 className={inputClass}
               >
                 <option value="">Chọn khối lớp</option>
-                {draft.grade && !grades.includes(draft.grade) && (
-                  <option>{draft.grade}</option>
-                )}
                 {grades.map((grade) => (
                   <option key={grade}>{grade}</option>
                 ))}
               </select>
               <MatrixFieldError issues={issues} fieldId={matrixFields.grade} />
             </label>
+            {showClassSelector && (
+              <label className="text-xs text-slate-600">
+                Lớp áp dụng
+                <select
+                  aria-label="Lớp áp dụng"
+                  value={selectedClassValue}
+                  onChange={(e) => handleSelectClass(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Dùng chung cả khối</option>
+                  {selectedClassValue.startsWith("legacy:") &&
+                    matrix.linkedClass?.name && (
+                      <option value={selectedClassValue}>
+                        {matrix.linkedClass.name}
+                      </option>
+                    )}
+                  {standardClasses.map((cls) => {
+                    const effectiveGrade = getClassEffectiveGrade(cls);
+                    return (
+                      <option key={cls.id} value={cls.id}>
+                        {effectiveGrade
+                          ? `${cls.name} (${effectiveGrade})`
+                          : cls.name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            )}
             <label className="text-xs text-slate-600">
               Thời gian (phút)
               <input

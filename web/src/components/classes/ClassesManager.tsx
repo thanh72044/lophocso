@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import {
   TEAM_OPTIONS,
@@ -13,6 +14,7 @@ import {
   GRADE_GROUPS,
 } from "@/lib/constants/grades";
 import type { PlanLimits } from "@/lib/auth/permissions";
+import { inferGradeFromClassName } from "@/lib/profile/teachingDefaults";
 import {
   Users,
   Plus,
@@ -29,6 +31,7 @@ import {
   Star,
   Upload,
   Download,
+  FileSpreadsheet,
 } from "lucide-react";
 
 export interface ClassRecord {
@@ -245,6 +248,15 @@ export function ClassesManager({
       return;
     }
 
+    const resolvedGrade =
+      newClassGrade.trim() || inferGradeFromClassName(trimmedName);
+    if (!resolvedGrade) {
+      setErrorMsg(
+        "Vui lòng chọn Khối / Cấp để đồng bộ chính xác với Hồ sơ và Ma trận."
+      );
+      return;
+    }
+
     if (!canCreateClass) {
       setErrorMsg(
         `Gói Miễn phí hỗ trợ tối đa ${limits.maxClasses} lớp. Vui lòng nâng cấp gói Pro để tạo thêm lớp.`
@@ -259,7 +271,7 @@ export function ClassesManager({
         .insert({
           user_id: userId,
           name: trimmedName,
-          grade: newClassGrade.trim() || null,
+          grade: resolvedGrade,
           school_year: newSchoolYear.trim() || "2025-2026",
         })
         .select("id, name, grade, school_year, created_at")
@@ -704,7 +716,18 @@ export function ClassesManager({
                   disabled={!canCreateClass || creatingClass}
                   placeholder="VD: 8A1, Toán 9NC..."
                   value={newClassName}
-                  onChange={(e) => setNewClassName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    const prevInferred = inferGradeFromClassName(newClassName);
+                    const nextInferred = inferGradeFromClassName(nextName);
+                    setNewClassName(nextName);
+                    if (
+                      nextInferred &&
+                      (!newClassGrade || newClassGrade === prevInferred)
+                    ) {
+                      setNewClassGrade(nextInferred);
+                    }
+                  }}
                   className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm text-zinc-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 disabled:bg-zinc-100"
                 />
               </div>
@@ -715,10 +738,11 @@ export function ClassesManager({
                     htmlFor="new-class-grade"
                     className="mb-1 block text-xs font-semibold text-zinc-700"
                   >
-                    Khối / Cấp
+                    Khối / Cấp *
                   </label>
                   <select
                     id="new-class-grade"
+                    required
                     disabled={!canCreateClass || creatingClass}
                     value={newClassGrade}
                     onChange={(e) => setNewClassGrade(e.target.value)}
@@ -965,6 +989,14 @@ export function ClassesManager({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/exams/matrix?classId=${encodeURIComponent(selectedClass.id)}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800"
+                    >
+                      <FileSpreadsheet className="h-4 w-4 text-teal-400" />
+                      Soạn Ma trận
+                    </Link>
+
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-[#f7f8fa] px-3 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100">
                       <input
                         type="checkbox"

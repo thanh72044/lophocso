@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ALL_STANDARD_GRADES, GRADE_GROUPS } from "@/lib/constants/grades";
 import {
+  getAvailableGradesFromClasses,
+  getClassEffectiveGrade,
   getSubjectOptionsForGrade,
   type TeacherClassOption,
   type TeacherTeachingDefaults,
 } from "@/lib/profile/teachingDefaults";
-import { CheckCircle2, KeyRound, Loader2, Save } from "lucide-react";
-
-const CUSTOM_CLASS_VALUE = "__custom__";
+import { CheckCircle2, KeyRound, Loader2, Plus, Save } from "lucide-react";
 
 interface ProfileFormProps {
   userId: string;
@@ -34,7 +34,6 @@ export function ProfileForm({
   const router = useRouter();
   const [fullName, setFullName] = useState(initialFullName);
   const [schoolName, setSchoolName] = useState(initialSchoolName);
-  const [defaultGrade, setDefaultGrade] = useState(initialDefaults.defaultGrade);
 
   const initialMatchedClass = classes.find(
     (cls) =>
@@ -45,15 +44,18 @@ export function ProfileForm({
           initialDefaults.defaultClassName.trim().toLowerCase())
   );
 
-  const [selectedClassOption, setSelectedClassOption] = useState<string>(() => {
-    if (classes.length === 0) return CUSTOM_CLASS_VALUE;
-    if (initialMatchedClass) return initialMatchedClass.id;
-    if (initialDefaults.defaultClassName) return CUSTOM_CLASS_VALUE;
-    return "";
-  });
-  const [defaultClassName, setDefaultClassName] = useState(
-    initialMatchedClass?.name ?? initialDefaults.defaultClassName
+  const [selectedClassId, setSelectedClassId] = useState<string>(
+    initialMatchedClass?.id ?? ""
   );
+  const [defaultGrade, setDefaultGrade] = useState<string>(() => {
+    if (initialMatchedClass) {
+      return (
+        getClassEffectiveGrade(initialMatchedClass) ||
+        initialDefaults.defaultGrade
+      );
+    }
+    return initialDefaults.defaultGrade;
+  });
   const [defaultSubject, setDefaultSubject] = useState(
     initialDefaults.defaultSubject
   );
@@ -62,14 +64,23 @@ export function ProfileForm({
   const [saved, setSaved] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const hasCreatedClasses = classes.length > 0;
+  const classGrades = getAvailableGradesFromClasses(classes);
+  const restrictGradesToClasses = hasCreatedClasses && classGrades.length > 0;
+
+  // Khi đã chọn Khối, chỉ lọc đúng các lớp thuộc Khối đó để không thể chọn lệch Khối – Lớp
+  const filteredClasses = defaultGrade
+    ? classes.filter((cls) => {
+        const g = getClassEffectiveGrade(cls);
+        return !g || g === defaultGrade;
+      })
+    : classes;
+
   const subjectOptions = getSubjectOptionsForGrade(defaultGrade);
   const inputClass =
     "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15";
 
-  function handleGradeChange(nextGrade: string) {
-    setDefaultGrade(nextGrade);
-    setSaved(false);
-    // Nếu môn đang chọn không còn nằm trong danh sách môn của khối mới thì bỏ chọn để tránh lệch cấp học
+  function syncSubjectWithGrade(nextGrade: string) {
     if (defaultSubject && nextGrade) {
       const nextSubjects = getSubjectOptionsForGrade(nextGrade);
       if (!nextSubjects.includes(defaultSubject)) {
@@ -78,22 +89,46 @@ export function ProfileForm({
     }
   }
 
-  function handleClassSelectChange(value: string) {
-    setSelectedClassOption(value);
+  function handleGradeChange(nextGrade: string) {
+    setDefaultGrade(nextGrade);
     setSaved(false);
-    if (!value) {
-      setDefaultClassName("");
+    syncSubjectWithGrade(nextGrade);
+
+    if (!hasCreatedClasses) return;
+
+    if (!nextGrade) {
+      setSelectedClassId("");
       return;
     }
-    if (value === CUSTOM_CLASS_VALUE) {
+
+    const matching = classes.filter((cls) => {
+      const g = getClassEffectiveGrade(cls);
+      return !g || g === nextGrade;
+    });
+
+    // Giữ lớp hiện tại nếu vẫn khớp khối mới; nếu khối mới có đúng 1 lớp thì tự chọn luôn; ngược lại xóa chọn lệch
+    if (matching.some((cls) => cls.id === selectedClassId)) {
       return;
     }
-    const picked = classes.find((cls) => cls.id === value);
-    if (picked) {
-      setDefaultClassName(picked.name);
-      if (picked.grade?.trim()) {
-        handleGradeChange(picked.grade.trim());
-      }
+    if (matching.length === 1) {
+      setSelectedClassId(matching[0].id);
+    } else {
+      setSelectedClassId("");
+    }
+  }
+
+  function handleClassSelectChange(nextClassId: string) {
+    setSelectedClassId(nextClassId);
+    setSaved(false);
+    if (!nextClassId) return;
+
+    const picked = classes.find((cls) => cls.id === nextClassId);
+    if (!picked) return;
+
+    const effectiveGrade = getClassEffectiveGrade(picked);
+    if (effectiveGrade && effectiveGrade !== defaultGrade) {
+      setDefaultGrade(effectiveGrade);
+      syncSubjectWithGrade(effectiveGrade);
     }
   }
 
@@ -107,15 +142,13 @@ export function ProfileForm({
       const supabase = createClient();
       const trimmedFullName = fullName.trim();
       const trimmedSchoolName = schoolName.trim();
-      const trimmedGrade = defaultGrade.trim();
-      const trimmedClassName = defaultClassName.trim();
+      const matchedClass = classes.find((cls) => cls.id === selectedClassId);
+      const resolvedClassId = matchedClass?.id ?? "";
+      const resolvedClassName = matchedClass?.name.trim() ?? "";
+      const resolvedGrade =
+        (matchedClass ? getClassEffectiveGrade(matchedClass) : "") ||
+        defaultGrade.trim();
       const trimmedSubject = defaultSubject.trim();
-      const resolvedClassId =
-        selectedClassOption &&
-        selectedClassOption !== CUSTOM_CLASS_VALUE &&
-        classes.some((cls) => cls.id === selectedClassOption)
-          ? selectedClassOption
-          : "";
 
       const [{ error: profileError }, { error: authError }] = await Promise.all([
         supabase
@@ -129,9 +162,9 @@ export function ProfileForm({
         supabase.auth.updateUser({
           data: {
             full_name: trimmedFullName,
-            default_grade: trimmedGrade,
+            default_grade: resolvedGrade,
             default_class_id: resolvedClassId,
-            default_class_name: trimmedClassName,
+            default_class_name: resolvedClassName,
             default_subject: trimmedSubject,
           },
         }),
@@ -146,6 +179,9 @@ export function ProfileForm({
         return;
       }
 
+      if (resolvedGrade !== defaultGrade) {
+        setDefaultGrade(resolvedGrade);
+      }
       setSaved(true);
       router.refresh();
     } finally {
@@ -199,16 +235,15 @@ export function ProfileForm({
         <div className="space-y-3 border-t border-zinc-100 pt-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
-              Liên kết mặc định với nháp Ma trận
+              Liên kết mặc định với Ma trận
             </p>
-            {classes.length === 0 && (
-              <Link
-                href="/classes"
-                className="text-[11px] font-semibold text-zinc-500 hover:text-teal-700 hover:underline"
-              >
-                + Tạo lớp
-              </Link>
-            )}
+            <Link
+              href="/classes"
+              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-zinc-500 hover:text-teal-700 hover:underline"
+            >
+              <Plus className="h-3 w-3" />
+              {hasCreatedClasses ? "Quản lý lớp" : "Tạo lớp"}
+            </Link>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -226,18 +261,34 @@ export function ProfileForm({
                 className={inputClass}
               >
                 <option value="">Chưa chọn</option>
-                {defaultGrade && !ALL_STANDARD_GRADES.includes(defaultGrade) && (
-                  <option value={defaultGrade}>{defaultGrade}</option>
-                )}
-                {GRADE_GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.options.map((g) => (
+                {restrictGradesToClasses ? (
+                  <>
+                    {defaultGrade && !classGrades.includes(defaultGrade) && (
+                      <option value={defaultGrade}>{defaultGrade}</option>
+                    )}
+                    {classGrades.map((g) => (
                       <option key={g} value={g}>
                         {g}
                       </option>
                     ))}
-                  </optgroup>
-                ))}
+                  </>
+                ) : (
+                  <>
+                    {defaultGrade &&
+                      !ALL_STANDARD_GRADES.includes(defaultGrade) && (
+                        <option value={defaultGrade}>{defaultGrade}</option>
+                      )}
+                    {GRADE_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.options.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
 
@@ -248,58 +299,38 @@ export function ProfileForm({
               >
                 Lớp phụ trách
               </label>
-              {classes.length > 0 ? (
+              {hasCreatedClasses ? (
                 <select
                   id="profile-class"
-                  value={selectedClassOption}
+                  value={selectedClassId}
                   onChange={(e) => handleClassSelectChange(e.target.value)}
                   className={inputClass}
                 >
-                  <option value="">Chưa chọn</option>
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      {cls.grade ? `${cls.name} (${cls.grade})` : cls.name}
-                    </option>
-                  ))}
-                  <option value={CUSTOM_CLASS_VALUE}>Nhập tên lớp khác...</option>
+                  <option value="">
+                    {defaultGrade ? "Dùng chung cả khối" : "Chưa chọn"}
+                  </option>
+                  {filteredClasses.map((cls) => {
+                    const effectiveGrade = getClassEffectiveGrade(cls);
+                    return (
+                      <option key={cls.id} value={cls.id}>
+                        {effectiveGrade
+                          ? `${cls.name} (${effectiveGrade})`
+                          : cls.name}
+                      </option>
+                    );
+                  })}
                 </select>
               ) : (
-                <input
-                  id="profile-class"
-                  type="text"
-                  value={defaultClassName}
-                  onChange={(e) => {
-                    setDefaultClassName(e.target.value);
-                    setSaved(false);
-                  }}
-                  placeholder="VD: 8A1, 10A2..."
-                  className={inputClass}
-                />
+                <Link
+                  href="/classes"
+                  className="flex min-h-[38px] items-center justify-between rounded-xl border border-dashed border-zinc-300 bg-[#f7f8fa] px-3 py-2 text-xs font-medium text-zinc-600 transition hover:border-teal-400 hover:bg-teal-50/40 hover:text-teal-800"
+                >
+                  <span>Chưa có lớp nào</span>
+                  <span className="font-semibold text-teal-700">+ Tạo lớp</span>
+                </Link>
               )}
             </div>
           </div>
-
-          {classes.length > 0 && selectedClassOption === CUSTOM_CLASS_VALUE && (
-            <div>
-              <label
-                htmlFor="profile-class-custom"
-                className="mb-1 block text-xs font-semibold text-zinc-700"
-              >
-                Tên lớp mặc định
-              </label>
-              <input
-                id="profile-class-custom"
-                type="text"
-                value={defaultClassName}
-                onChange={(e) => {
-                  setDefaultClassName(e.target.value);
-                  setSaved(false);
-                }}
-                placeholder="VD: 8A1, 10A2..."
-                className={inputClass}
-              />
-            </div>
-          )}
 
           <div>
             <label
@@ -330,8 +361,9 @@ export function ProfileForm({
           </div>
 
           <p className="text-[11px] leading-relaxed text-zinc-500">
-            Tự động điền sẵn Khối, Lớp &amp; Môn học mỗi khi thầy cô mở bản nháp
-            Ma trận mới.
+            {restrictGradesToClasses
+              ? "Khối và Lớp đang đồng bộ trực tiếp từ danh sách lớp đã tạo. Bấm Dựng Ma trận mới sẽ mở thẳng tờ soạn đã điền sẵn."
+              : "Tự động điền sẵn Khối & Môn học và mở thẳng tờ soạn mỗi khi tạo bản nháp Ma trận mới."}
           </p>
         </div>
       </div>

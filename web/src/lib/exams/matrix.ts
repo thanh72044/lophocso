@@ -218,6 +218,7 @@ export interface ExamMatrixConfig {
   reviewStatus: "draft" | "reviewed";
   starterTemplate?: { id: string; name: string; contentReviewed: boolean };
   documentProfile?: DocumentProfile;
+  linkedClass?: { id?: string; name: string };
 }
 
 export function getActiveQuestionTypes(config: ExamMatrixConfig): QuestionType[] {
@@ -571,6 +572,14 @@ export function normalizeLoadedMatrix(raw: unknown, fallbackStandard: StandardTy
   const starter = record(obj.starterTemplate);
   if (obj.documentProfile) config.documentProfile = normalizeDocumentProfile(obj.documentProfile, standard);
   if (text(starter.id)) config.starterTemplate = { id: text(starter.id), name: text(starter.name), contentReviewed: false };
+  const rawLinkedClass = record(obj.linkedClass);
+  const linkedClassName = text(rawLinkedClass.name).trim();
+  if (linkedClassName) {
+    const linkedClassId = text(rawLinkedClass.id).trim();
+    config.linkedClass = linkedClassId
+      ? { id: linkedClassId, name: linkedClassName }
+      : { name: linkedClassName };
+  }
   config.topics = topics.map((row) => {
     for (const type of ["true_false_4", "essay"] as const) row = setQuestionPlans(row, type, getQuestionPlans(row, type, config));
     return row;

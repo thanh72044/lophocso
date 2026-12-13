@@ -5,7 +5,10 @@ import {
   getStandardForGrade,
 } from "@/lib/exams/assessmentRules";
 import type { StandardType } from "@/lib/exams/matrix";
-import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
+import {
+  createFormDraft,
+  type MatrixDraft,
+} from "@/lib/exams/matrixTemplates";
 
 export interface TeacherTeachingDefaults {
   defaultGrade: string;
@@ -49,6 +52,30 @@ function readTrimmedString(
   return typeof value === "string" ? value.trim() : "";
 }
 
+/** Suy luận khối lớp 1–12 từ tên lớp (VD: "8A1" -> "Lớp 8", "Lớp 10C2" -> "Lớp 10"). */
+export function inferGradeFromClassName(className: string): string {
+  const cleaned = className.trim().replace(/^lớp\s+/i, "");
+  const match = /^(1[0-2]|[1-9])(?![0-9])/.exec(cleaned);
+  return match ? `Lớp ${match[1]}` : "";
+}
+
+export function getClassEffectiveGrade(cls: TeacherClassOption): string {
+  const explicit = cls.grade?.trim() ?? "";
+  return explicit || inferGradeFromClassName(cls.name);
+}
+
+export function sortGradesOrder(grades: readonly string[]): string[] {
+  const unique = Array.from(new Set(grades.map((g) => g.trim()).filter(Boolean)));
+  return unique.sort((a, b) => {
+    const na = getGradeNumber(a);
+    const nb = getGradeNumber(b);
+    if (na > 0 && nb > 0) return na - nb;
+    if (na > 0) return -1;
+    if (nb > 0) return 1;
+    return a.localeCompare(b, "vi");
+  });
+}
+
 export function extractTeachingDefaults(
   metadata: unknown
 ): TeacherTeachingDefaults {
@@ -68,14 +95,46 @@ export function resolveTeachingDefaultsWithClasses(
   defaults: TeacherTeachingDefaults,
   classes: readonly TeacherClassOption[]
 ): TeacherTeachingDefaults {
-  if (!defaults.defaultClassId) return defaults;
-  const matched = classes.find((cls) => cls.id === defaults.defaultClassId);
-  if (!matched) return defaults;
-  return {
-    ...defaults,
-    defaultClassName: matched.name.trim() || defaults.defaultClassName,
-    defaultGrade: matched.grade?.trim() || defaults.defaultGrade,
-  };
+  if (classes.length === 0) return defaults;
+
+  const byId = defaults.defaultClassId
+    ? classes.find((cls) => cls.id === defaults.defaultClassId)
+    : undefined;
+  const byName =
+    !byId && defaults.defaultClassName
+      ? classes.find(
+          (cls) =>
+            cls.name.trim().toLowerCase() ===
+            defaults.defaultClassName.trim().toLowerCase()
+        )
+      : undefined;
+  const matched = byId ?? byName;
+
+  if (matched) {
+    const effectiveGrade = getClassEffectiveGrade(matched);
+    return {
+      ...defaults,
+      defaultClassId: matched.id,
+      defaultClassName: matched.name.trim(),
+      defaultGrade: effectiveGrade || defaults.defaultGrade,
+    };
+  }
+
+  // Nếu lớp mặc định cũ đã bị xóa khỏi /classes thì gỡ liên kết cũ, không giữ tên lớp ảo
+  if (defaults.defaultClassId || defaults.defaultClassName) {
+    const validGrades = getAvailableGradesFromClasses(classes);
+    return {
+      ...defaults,
+      defaultClassId: "",
+      defaultClassName: "",
+      defaultGrade:
+        validGrades.length > 0 && !validGrades.includes(defaults.defaultGrade)
+          ? ""
+          : defaults.defaultGrade,
+    };
+  }
+
+  return defaults;
 }
 
 export function hasTeachingDefaults(
@@ -96,6 +155,59 @@ export function isGradeCompatibleWithStandard(
   const num = getGradeNumber(grade);
   if (standard === "tt27") return num >= 1 && num <= 5;
   return num >= 6 && num <= 12;
+}
+
+export function getClassesForStandard(
+  classes: readonly TeacherClassOption[],
+  standard: StandardType
+): TeacherClassOption[] {
+  return classes.filter((cls) => {
+    const grade = getClassEffectiveGrade(cls);
+    if (!grade) return true;
+    const num = getGradeNumber(grade);
+    if (num < 1 || num > 12) return standard === "cv7991";
+    return isGradeCompatibleWithStandard(grade, standard);
+  });
+}
+
+export function getAvailableGradesFromClasses(
+  classes: readonly TeacherClassOption[],
+  standard?: StandardType
+): string[] {
+  const scoped = standard ? getClassesForStandard(classes, standard) : classes;
+  const grades = scoped
+    .map((cls) => getClassEffectiveGrade(cls))
+    .filter((grade) => {
+      if (!grade) return false;
+      if (!standard) return true;
+      return isGradeCompatibleWithStandard(grade, standard);
+    });
+  return sortGradesOrder(grades);
+}
+
+export function getGradeOptionsForMatrix(
+  standard: StandardType,
+  classes: readonly TeacherClassOption[],
+  currentGrade = ""
+): { grades: string[]; restrictedToClasses: boolean } {
+  const classGrades = getAvailableGradesFromClasses(classes, standard);
+  if (classGrades.length > 0) {
+    const combined =
+      currentGrade.trim() && !classGrades.includes(currentGrade.trim())
+        ? [currentGrade.trim(), ...classGrades]
+        : classGrades;
+    return { grades: sortGradesOrder(combined), restrictedToClasses: true };
+  }
+
+  const fallback = Array.from(
+    { length: standard === "tt27" ? 5 : 7 },
+    (_, i) => `Lớp ${i + (standard === "tt27" ? 1 : 6)}`
+  );
+  const combined =
+    currentGrade.trim() && !fallback.includes(currentGrade.trim())
+      ? [currentGrade.trim(), ...fallback]
+      : fallback;
+  return { grades: combined, restrictedToClasses: false };
 }
 
 export function getRecommendedStandard(
@@ -127,6 +239,26 @@ export function getSubjectOptionsForGrade(grade: string): readonly string[] {
     return STANDARD_SUBJECTS.filter((subj) => !subj.includes("Tiểu học"));
   }
   return STANDARD_SUBJECTS;
+}
+
+export function getSubjectOptionsForMatrix(
+  standard: StandardType,
+  grade: string,
+  currentSubject = ""
+): string[] {
+  const base =
+    standard === "tt27"
+      ? getSubjectOptionsForGrade(
+          isGradeCompatibleWithStandard(grade, "tt27") ? grade : "Lớp 4"
+        )
+      : STANDARD_SUBJECTS.filter((subj) => !subj.includes("Tiểu học"));
+
+  const list = [...base];
+  const trimmed = currentSubject.trim();
+  if (trimmed && !list.includes(trimmed)) {
+    list.unshift(trimmed);
+  }
+  return list;
 }
 
 export function isSubjectCompatibleWithDraft(
@@ -167,7 +299,7 @@ export function buildLinkedDraftTitle(params: {
 }
 
 /**
- * Tự động điền Khối, Môn học và tiêu đề gợi ý cho bản nháp mới từ hồ sơ giáo viên.
+ * Tự động điền Khối, Lớp liên kết, Môn học và tiêu đề gợi ý cho bản nháp mới từ hồ sơ giáo viên.
  * Không ghi đè dữ liệu đã có trên đề đã lưu, bản sao hay mẫu tham khảo;
  * và không áp khối/môn lệch cấp học (VD: hồ sơ Lớp 8 mở khung Tiểu học TT 27).
  */
@@ -186,13 +318,21 @@ export function applyTeachingDefaultsToDraft(
   const subjectCompatible =
     Boolean(defaults.defaultSubject) &&
     isSubjectCompatibleWithDraft(defaults.defaultSubject, standard, nextGrade);
-  const nextSubject = draft.subject || (subjectCompatible ? defaults.defaultSubject : "");
+  const nextSubject =
+    draft.subject || (subjectCompatible ? defaults.defaultSubject : "");
 
-  // Chỉ gắn tên lớp vào tiêu đề khi hồ sơ khớp cấp học hiện tại
+  // Chỉ gắn lớp khi hồ sơ khớp cấp học hiện tại
   const classMatchesStandard =
     Boolean(defaults.defaultClassName) &&
     (!defaults.defaultGrade || gradeCompatible);
   const linkedClassName = classMatchesStandard ? defaults.defaultClassName : "";
+  const nextLinkedClass =
+    draft.matrix.linkedClass ??
+    (linkedClassName
+      ? defaults.defaultClassId
+        ? { id: defaults.defaultClassId, name: linkedClassName }
+        : { name: linkedClassName }
+      : undefined);
 
   const isDefaultBlankTitle =
     draft.title.trim() === "" || draft.title.trim() === "Đề kiểm tra";
@@ -205,10 +345,16 @@ export function applyTeachingDefaultsToDraft(
         })
       : draft.title;
 
+  const nextMatrix =
+    nextLinkedClass && !draft.matrix.linkedClass
+      ? { ...draft.matrix, linkedClass: nextLinkedClass }
+      : draft.matrix;
+
   if (
     nextGrade === draft.grade &&
     nextSubject === draft.subject &&
-    nextTitle === draft.title
+    nextTitle === draft.title &&
+    nextMatrix === draft.matrix
   ) {
     return draft;
   }
@@ -218,7 +364,28 @@ export function applyTeachingDefaultsToDraft(
     title: nextTitle,
     subject: nextSubject,
     grade: nextGrade,
+    matrix: nextMatrix,
   };
+}
+
+/** Tạo bản nháp Ma trận gắn trực tiếp với 1 lớp cụ thể (từ nút "Soạn Ma trận" tại Lớp học). */
+export function createDraftForClass(
+  cls: TeacherClassOption,
+  defaults?: TeacherTeachingDefaults | null
+): MatrixDraft {
+  const effectiveGrade = getClassEffectiveGrade(cls);
+  const standard: StandardType =
+    effectiveGrade && getGradeNumber(effectiveGrade) >= 1 && getGradeNumber(effectiveGrade) <= 12
+      ? getStandardForGrade(effectiveGrade)
+      : getRecommendedStandard(defaults);
+  const base = createFormDraft(standard);
+  base.durationMinutes = standard === "tt27" ? 40 : 45;
+  return applyTeachingDefaultsToDraft(base, {
+    defaultGrade: effectiveGrade,
+    defaultClassId: cls.id,
+    defaultClassName: cls.name.trim(),
+    defaultSubject: defaults?.defaultSubject ?? "",
+  });
 }
 
 export function formatTeachingDefaultsSummary(
@@ -244,3 +411,15 @@ export function formatTeachingDefaultsSummary(
   return parts.join(" · ");
 }
 
+export function extractLinkedClassFromMatrixJson(
+  raw: unknown
+): { id?: string; name: string } | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const linked = (raw as Record<string, unknown>).linkedClass;
+  if (!linked || typeof linked !== "object" || Array.isArray(linked)) return null;
+  const rec = linked as Record<string, unknown>;
+  const name = typeof rec.name === "string" ? rec.name.trim() : "";
+  if (!name) return null;
+  const id = typeof rec.id === "string" ? rec.id.trim() : "";
+  return id ? { id, name } : { name };
+}

@@ -48,10 +48,12 @@ async function ExamsContent() {
         .select(
           "id, title, subject, grade, standard_type, duration_minutes, total_points, updated_at, matrix_json"
         )
+        .eq("user_id", user.id)
         .order("updated_at", { ascending: false }),
       supabase
         .from("classes")
         .select("id, name, grade")
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
     ]);
 
@@ -108,7 +110,7 @@ async function ExamsContent() {
         id="main-content"
         className="exam-workspace mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
       >
-        <ExamsList initialExams={initialExams} classes={classes} />
+        <ExamsList key={user.id} initialExams={initialExams} classes={classes} />
       </main>
     </AppShell>
   );

@@ -108,3 +108,30 @@ test("Proxy và Signout route bảo vệ session, dọn cookie sb-* và gắn Ca
   assert.ok(signoutSrc.includes("no-store"));
 });
 
+test("Mọi trang dữ liệu đều lọc theo user_id và tải lại trang hoàn toàn khi đăng nhập/đăng xuất để không dính cache tài khoản cũ", () => {
+  for (const relPath of [
+    "../src/app/dashboard/page.tsx",
+    "../src/app/classes/page.tsx",
+    "../src/app/exams/page.tsx",
+    "../src/app/exams/matrix/page.tsx",
+  ]) {
+    const src = fs.readFileSync(new URL(relPath, import.meta.url), "utf8");
+    assert.ok(
+      src.includes('.eq("user_id", user.id)'),
+      `${relPath} thiếu lọc .eq("user_id", user.id)`
+    );
+  }
+
+  const signOutBtnSrc = fs.readFileSync(
+    new URL("../src/components/auth/SignOutButton.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.ok(signOutBtnSrc.includes("formRef.current?.submit()"));
+
+  const loginFormSrc = fs.readFileSync(
+    new URL("../src/components/auth/LoginForm.tsx", import.meta.url),
+    "utf8"
+  );
+  assert.ok(loginFormSrc.includes("window.location.href = nextPath"));
+});
+

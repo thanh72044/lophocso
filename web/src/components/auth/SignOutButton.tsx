@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Loader2, LogOut } from "lucide-react";
 
@@ -15,7 +14,7 @@ export function SignOutButton({
   variant = "topbar",
   className = "",
 }: SignOutButtonProps) {
-  const router = useRouter();
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut(e: React.FormEvent<HTMLFormElement>) {
@@ -25,23 +24,22 @@ export function SignOutButton({
 
     try {
       const supabase = createClient();
-      // Xóa phiên phía client trước để đồng bộ sự kiện SIGNED_OUT sang các tab khác
+      // Xóa phiên phía trình duyệt trước để đồng bộ sự kiện SIGNED_OUT sang các tab khác
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
-      // Gọi route server để xóa sạch toàn bộ HttpOnly session cookies
-      await fetch("/auth/signout", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "x-signout-fetch": "1" },
-      }).catch(() => undefined);
     } finally {
-      router.replace("/login?reason=signed_out");
-      router.refresh();
+      // Submit form POST thật lên /auth/signout để trình duyệt tải lại tài liệu mới (xóa sạch Next.js Router Cache & state của tài khoản cũ)
+      formRef.current?.submit();
     }
   }
 
   if (variant === "icon") {
     return (
-      <form action="/auth/signout" method="post" onSubmit={handleSignOut}>
+      <form
+        ref={formRef}
+        action="/auth/signout"
+        method="post"
+        onSubmit={handleSignOut}
+      >
         <button
           type="submit"
           disabled={signingOut}
@@ -62,6 +60,7 @@ export function SignOutButton({
   if (variant === "sidebar") {
     return (
       <form
+        ref={formRef}
         action="/auth/signout"
         method="post"
         onSubmit={handleSignOut}
@@ -85,7 +84,12 @@ export function SignOutButton({
   }
 
   return (
-    <form action="/auth/signout" method="post" onSubmit={handleSignOut}>
+    <form
+      ref={formRef}
+      action="/auth/signout"
+      method="post"
+      onSubmit={handleSignOut}
+    >
       <button
         type="submit"
         disabled={signingOut}
@@ -105,4 +109,3 @@ export function SignOutButton({
     </form>
   );
 }
-

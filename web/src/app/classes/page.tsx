@@ -53,6 +53,7 @@ async function ClassesContent({
       supabase
         .from("classes")
         .select("id, name, grade, school_year, created_at, students(count)")
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
       searchParams,
     ]);
@@ -135,6 +136,7 @@ async function ClassesContent({
         </div>
 
         <ClassesManager
+          key={user.id}
           userId={user.id}
           initialClasses={classes}
           initialSelectedClassId={selectedClass?.id ?? null}

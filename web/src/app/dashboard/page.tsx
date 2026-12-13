@@ -74,10 +74,12 @@ async function DashboardContent() {
     supabase
       .from("classes")
       .select("id, name, grade, school_year", { count: "exact" })
+      .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
     supabase
       .from("exams")
       .select("id, title, subject, grade, standard_type", { count: "exact" })
+      .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(4),
   ]);
@@ -482,6 +484,7 @@ async function DashboardContent() {
                 Thông tin Giáo viên &amp; Đơn vị
               </h2>
               <ProfileForm
+                key={profile.id}
                 userId={profile.id}
                 initialFullName={fullName}
                 initialSchoolName={schoolName}

@@ -68,6 +68,7 @@ async function MatrixPageContent({
       supabase
         .from("classes")
         .select("id, name, grade")
+        .eq("user_id", user.id)
         .order("created_at", { ascending: false }),
       searchParams,
     ]);
@@ -193,11 +194,12 @@ async function MatrixPageContent({
       ? "advanced"
       : "start";
 
-  const builderKeySuffix =
+  const builderKeySuffix = `${user.id}-${
     requestedId ??
     (requestedClassId
       ? `class-${requestedClassId}`
-      : `new-${resolvedParams?.mode ?? "auto"}`);
+      : `new-${resolvedParams?.mode ?? "auto"}`)
+  }`;
 
   return (
     <AppShell

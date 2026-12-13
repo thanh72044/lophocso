@@ -34,8 +34,12 @@ export function SessionGuard() {
       ) {
         params.set("next", pathname);
       }
-      router.replace(`/login?${params.toString()}`);
-      router.refresh();
+      // Tải lại tài liệu để xóa sạch bộ nhớ cache trang của tài khoản cũ trên trình duyệt
+      const targetUrl = new URL(
+        `/login?${params.toString()}`,
+        window.location.origin
+      ).toString();
+      window.location.replace(targetUrl);
     }
 
     async function verifyActiveSession(force = false) {

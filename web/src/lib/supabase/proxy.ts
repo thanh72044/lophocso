@@ -101,6 +101,7 @@ export async function updateSession(request: NextRequest) {
       "Cache-Control",
       "private, no-store, max-age=0"
     );
+    supabaseResponse.headers.set("Vary", "Cookie");
   }
 
   return supabaseResponse;

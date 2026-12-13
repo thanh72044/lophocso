@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { PasswordInput } from "@/components/auth/PasswordInput";
 import { Loader2, Mail, User, Sparkles, ArrowLeft } from "lucide-react";
@@ -9,7 +9,6 @@ import { Loader2, Mail, User, Sparkles, ArrowLeft } from "lucide-react";
 type AuthMode = "login" | "register" | "forgot";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const rawNext = searchParams.get("next") ?? "/dashboard";
   const nextPath =
@@ -87,8 +86,8 @@ export function LoginForm() {
           return;
         }
 
-        router.push(nextPath);
-        router.refresh();
+        // Điều hướng tải lại toàn bộ tài liệu để xóa sạch Router Cache của phiên cũ (nếu có)
+        window.location.href = nextPath;
       } else {
         if (!fullName.trim()) {
           setErrorMsg("Vui lòng nhập họ tên giáo viên.");
@@ -112,8 +111,7 @@ export function LoginForm() {
         }
 
         if (data.session) {
-          router.push(nextPath);
-          router.refresh();
+          window.location.href = nextPath;
         } else {
           setSuccessMsg(
             "Đăng ký thành công! Vui lòng kiểm tra hộp thư email để bấm link xác nhận trước khi đăng nhập."

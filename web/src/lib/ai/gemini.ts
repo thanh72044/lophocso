@@ -51,6 +51,30 @@ export function extractJsonPayload(rawText: string): unknown {
   }
 }
 
+function formatGeminiError(err: unknown): Error {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes("API_KEY_INVALID") || raw.includes("API key not valid")) {
+    return new Error(
+      "GEMINI_API_KEY chưa hợp lệ hoặc đã bị thu hồi. Vui lòng tạo lại API key mới tại Google AI Studio (aistudio.google.com/apikey) rồi cập nhật vào .env.local và Vercel."
+    );
+  }
+  if (
+    raw.includes("429") ||
+    raw.includes("RESOURCE_EXHAUSTED") ||
+    raw.includes("quota")
+  ) {
+    return new Error(
+      "Gemini Free API đang tạm chạm giới hạn tốc độ/lượt gọi trong phút. Vui lòng chờ 30–60 giây rồi bấm lại (không bị trừ lượt AI)."
+    );
+  }
+  if (raw.includes("403") || raw.includes("PERMISSION_DENIED")) {
+    return new Error(
+      "GEMINI_API_KEY chưa có quyền gọi Generative Language API. Vui lòng tạo key mới trên Google AI Studio."
+    );
+  }
+  return err instanceof Error ? err : new Error("Không gọi được Gemini AI.");
+}
+
 async function callGeminiJson(prompt: string): Promise<{
   parsed: unknown;
   tokensUsed: number;
@@ -96,9 +120,7 @@ async function callGeminiJson(prompt: string): Promise<{
     }
   }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("Không gọi được Gemini AI.");
+  throw formatGeminiError(lastError);
 }
 
 function coerceAiQuestion(

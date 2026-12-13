@@ -151,7 +151,7 @@ test("MathText render KaTeX cho công thức và escape an toàn thẻ HTML thư
   assert.ok(!html.includes("<script>"));
 });
 
-test("extractJsonPayload bóc tách JSON chuẩn kể cả khi bọc markdown fence", () => {
+test("extractJsonPayload bóc tách JSON chuẩn kể cả khi bọc markdown fence hoặc chứa LaTeX 1 gạch chéo", () => {
   assert.deepEqual(extractJsonPayload('[{"a":1}]'), [{ a: 1 }]);
   assert.deepEqual(extractJsonPayload('```json\n{"ok":true}\n```'), {
     ok: true,
@@ -159,6 +159,13 @@ test("extractJsonPayload bóc tách JSON chuẩn kể cả khi bọc markdown fe
   assert.deepEqual(extractJsonPayload('Kết quả:\n[{"x":2}]\nHết.'), [
     { x: 2 },
   ]);
+  const latexRaw =
+    '[{"content":"Tính $3x \\cdot 2x^2 + \\sqrt{4} + \\frac{1}{2}$"}]';
+  const parsed = extractJsonPayload(latexRaw);
+  assert.equal(
+    parsed[0].content,
+    "Tính $3x \\cdot 2x^2 + \\sqrt{4} + \\frac{1}{2}$"
+  );
 });
 
 test("QuestionBankWorkspace hiển thị tiến độ Ma trận, 4 dạng câu hỏi với KaTeX và nút AI đổi số", () => {

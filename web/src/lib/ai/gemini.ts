@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import {
   QUESTION_TYPE_LABELS,
   getCognitiveLabels,
@@ -16,7 +16,14 @@ import {
   type QuestionDraftInput,
 } from "@/lib/exams/questions";
 
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"] as const;
+const GEMINI_MODEL_CANDIDATES: readonly {
+  model: string;
+  thinkingLevel: ThinkingLevel;
+}[] = [
+  { model: "gemini-3.5-flash-lite", thinkingLevel: ThinkingLevel.LOW },
+  { model: "gemini-3.1-flash-lite", thinkingLevel: ThinkingLevel.MINIMAL },
+  { model: "gemini-3.8-flash", thinkingLevel: ThinkingLevel.LOW },
+] as const;
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -28,24 +35,47 @@ function getGeminiClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
 
-/** Bóc tách chuỗi JSON an toàn kể cả khi model bọc trong ```json ... ```. */
+/** Sửa lỗi phổ biến của LLM khi viết LaTeX (\cdot, \sqrt, \frac...) bằng 1 dấu \ trong chuỗi JSON. */
+function repairLatexEscapesInJson(input: string): string {
+  // 1) Mọi \ không thuộc escape hợp lệ của JSON (", \, /, b, f, n, r, t, uXXXX) -> nhân đôi thành \\
+  let repaired = input.replace(
+    /\\(?!["\\/bfnrtu]|u[0-9a-fA-F]{4})/g,
+    "\\\\"
+  );
+  // 2) Sửa riêng các lệnh LaTeX bắt đầu bằng f, t, b, r, n dễ bị nuốt thành control char trong JSON
+  repaired = repaired.replace(
+    /(?<!\\)\\(frac|forall|flat|times|text|textbf|textit|tan|theta|triangle|to|top|tilde|tau|begin|beta|bar|big|binom|bot|right|rho|rangle|neq|nu|nabla|notin|newline|natural)(?![a-zA-Z])/g,
+    "\\\\$1"
+  );
+  return repaired;
+}
+
+function tryParseJson(candidate: string): unknown {
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    return JSON.parse(repairLatexEscapesInJson(candidate));
+  }
+}
+
+/** Bóc tách chuỗi JSON an toàn kể cả khi model bọc trong ```json ... ``` hoặc quên nhân đôi \ trong LaTeX. */
 export function extractJsonPayload(rawText: string): unknown {
   const trimmed = rawText.trim();
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
   const candidate = (fenced ? fenced[1] : trimmed).trim();
 
   try {
-    return JSON.parse(candidate);
+    return tryParseJson(candidate);
   } catch {
     const startArr = candidate.indexOf("[");
     const endArr = candidate.lastIndexOf("]");
     if (startArr !== -1 && endArr > startArr) {
-      return JSON.parse(candidate.slice(startArr, endArr + 1));
+      return tryParseJson(candidate.slice(startArr, endArr + 1));
     }
     const startObj = candidate.indexOf("{");
     const endObj = candidate.lastIndexOf("}");
     if (startObj !== -1 && endObj > startObj) {
-      return JSON.parse(candidate.slice(startObj, endObj + 1));
+      return tryParseJson(candidate.slice(startObj, endObj + 1));
     }
     throw new Error("AI trả về định dạng JSON không hợp lệ.");
   }
@@ -82,14 +112,15 @@ async function callGeminiJson(prompt: string): Promise<{
   const ai = getGeminiClient();
   let lastError: unknown;
 
-  for (const model of GEMINI_MODELS) {
+  for (const candidate of GEMINI_MODEL_CANDIDATES) {
     try {
       const response = await ai.models.generateContent({
-        model,
+        model: candidate.model,
         contents: prompt,
         config: {
           responseMimeType: "application/json",
           temperature: 0.7,
+          thinkingConfig: { thinkingLevel: candidate.thinkingLevel },
         },
       });
       const text = response.text ?? "";
@@ -107,12 +138,13 @@ async function callGeminiJson(prompt: string): Promise<{
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
-      // Nếu lỗi 404/model không tồn tại hoặc quá tải tạm thời thì thử model dự phòng
+      // Nếu lỗi 404/model không tồn tại, 400 thinking level hoặc quá tải tạm thời thì thử model dự phòng
       if (
         msg.includes("404") ||
         msg.includes("not found") ||
         msg.includes("503") ||
-        msg.includes("overloaded")
+        msg.includes("overloaded") ||
+        msg.includes("Thinking level")
       ) {
         continue;
       }
@@ -205,7 +237,7 @@ Danh sách ${cappedSlots.length} câu cần sinh (giữ đúng thứ tự, đún
 ${slotLines}
 ${avoidList ? `\nKhông lặp lại nội dung các câu đã có sau:\n${avoidList}\n` : ""}
 Quy định định dạng công thức & đáp án:
-- Nếu có công thức Toán/Lí/Hóa, bọc trong $...$ (inline) hoặc $$...$$ (hiển thị riêng dòng). KHÔNG viết tiền tố "Câu 1:", "A.", "a)" bên trong nội dung phương án hoặc nhận định.
+- Nếu có công thức Toán/Lí/Hóa, bọc trong $...$ (inline) hoặc $$...$$ (hiển thị riêng dòng). Vì trả về JSON, mọi dấu gạch chéo ngược trong LaTeX PHẢI viết nhân đôi (ví dụ \\frac, \\cdot, \\sqrt, \\parallel). KHÔNG viết tiền tố "Câu 1:", "A.", "a)" bên trong nội dung phương án hoặc nhận định.
 - Trả về DUY NHẤT một mảng JSON gồm ${cappedSlots.length} phần tử, mỗi phần tử đúng cấu trúc:
 {
   "topic": "Tên chủ đề",

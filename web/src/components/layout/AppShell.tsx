@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
+import { SessionGuard } from "@/components/auth/SessionGuard";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 import {
   Award,
   BookOpenCheck,
@@ -9,7 +11,6 @@ import {
   FileSpreadsheet,
   Gamepad2,
   LayoutDashboard,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -215,10 +216,10 @@ export function AppShell({
           </div>
         )}
 
-        <div
-          className={`flex items-center ${isCompact ? "flex-col gap-2" : "justify-between gap-2"}`}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="space-y-2.5">
+          <div
+            className={`flex items-center ${isCompact ? "justify-center" : "gap-2.5"}`}
+          >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-600/10 text-xs font-bold text-teal-800">
               {initials}
             </span>
@@ -232,16 +233,9 @@ export function AppShell({
             )}
           </div>
 
-          <form action="/auth/signout" method="post">
-            <button
-              type="submit"
-              aria-label="Đăng xuất"
-              title="Đăng xuất"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
-            >
-              <LogOut aria-hidden="true" className="h-4 w-4" />
-            </button>
-          </form>
+          <div className={isCompact ? "flex justify-center" : ""}>
+            <SignOutButton variant={isCompact ? "icon" : "sidebar"} />
+          </div>
         </div>
       </div>
     </div>
@@ -249,6 +243,7 @@ export function AppShell({
 
   return (
     <div className="app-shell flex min-h-screen bg-[#f7f8fa] text-zinc-900">
+      <SessionGuard />
       {/* Desktop Sidebar (ẩn mặc định khi focusMode = true) */}
       {!focusMode && (
         <aside
@@ -352,6 +347,7 @@ export function AppShell({
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{isAdmin ? "AI không giới hạn" : `${aiCredits} lượt AI`}</span>
             </span>
+            <SignOutButton variant="topbar" />
           </div>
         </header>
 

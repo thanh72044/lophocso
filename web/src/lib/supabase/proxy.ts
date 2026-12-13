@@ -10,6 +10,15 @@ const PROTECTED_PREFIXES = [
   "/reset-password",
 ];
 
+const PROTECTED_API_PREFIXES = ["/api/classes/parse-excel"];
+
+function copyCookies(source: NextResponse, target: NextResponse) {
+  for (const cookie of source.cookies.getAll()) {
+    target.cookies.set(cookie);
+  }
+  return target;
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
@@ -41,30 +50,58 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Quan trọng: luôn gọi getUser() để refresh token hợp lệ phía server
+  // Quan trọng: luôn gọi getUser() để xác thực & tự gia hạn session phía server
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
+  const isProtectedApi = PROTECTED_API_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  if (!user && isProtectedApi) {
+    const unauthorized = NextResponse.json(
+      { error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    );
+    return copyCookies(supabaseResponse, unauthorized);
+  }
+
   const isProtectedRoute = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 
   if (!user && isProtectedRoute) {
+    const hadSessionCookie = request.cookies
+      .getAll()
+      .some((cookie) => cookie.name.startsWith("sb-"));
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    if (hadSessionCookie) {
+      loginUrl.searchParams.set("reason", "session_expired");
+    }
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const redirectRes = NextResponse.redirect(loginUrl);
+    redirectRes.headers.set("Cache-Control", "no-store");
+    return copyCookies(supabaseResponse, redirectRes);
   }
 
   if (user && pathname === "/login") {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = "/dashboard";
     dashboardUrl.search = "";
-    return NextResponse.redirect(dashboardUrl);
+    const redirectRes = NextResponse.redirect(dashboardUrl);
+    return copyCookies(supabaseResponse, redirectRes);
+  }
+
+  if (isProtectedRoute) {
+    supabaseResponse.headers.set(
+      "Cache-Control",
+      "private, no-store, max-age=0"
+    );
   }
 
   return supabaseResponse;
 }
-

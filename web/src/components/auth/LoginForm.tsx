@@ -17,6 +17,7 @@ export function LoginForm() {
       ? rawNext
       : "/dashboard";
   const callbackError = searchParams.get("error");
+  const authReason = searchParams.get("reason");
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [fullName, setFullName] = useState("");
@@ -27,9 +28,13 @@ export function LoginForm() {
   const [errorMsg, setErrorMsg] = useState<string | null>(
     callbackError === "auth_callback_failed"
       ? "Xác thực không thành công hoặc liên kết đã hết hạn. Vui lòng thử lại."
-      : null
+      : authReason === "session_expired"
+        ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục."
+        : null
   );
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(
+    authReason === "signed_out" ? "Bạn đã đăng xuất khỏi tài khoản." : null
+  );
 
   function switchMode(nextMode: AuthMode) {
     setMode(nextMode);

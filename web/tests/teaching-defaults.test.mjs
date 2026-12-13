@@ -269,6 +269,40 @@ test("ProfileForm khóa chặt Khối & Lớp theo đúng lớp đã tạo (khô
       html.includes('<option value="cls-8a1" selected="">8A1 (Lớp 8)</option>')
     );
     assert.ok(!html.includes("Nhập tên lớp khác"));
+    // Hồ sơ đã lưu -> các ô đều khóa disabled và hiện nút "Cập nhật thông tin"
+    assert.match(html, /<input[^>]*id="profile-fullname"[^>]*disabled=""/);
+    assert.match(html, /<input[^>]*id="profile-school"[^>]*disabled=""/);
+    assert.match(html, /<select[^>]*id="profile-grade"[^>]*disabled=""/);
+    assert.match(html, /<select[^>]*id="profile-class"[^>]*disabled=""/);
+    assert.match(html, /<select[^>]*id="profile-subject"[^>]*disabled=""/);
+    assert.ok(html.includes("Cập nhật thông tin"));
+    assert.ok(!html.includes("Lưu thông tin"));
+
+    // Tài khoản mới chưa lưu thông tin -> mở sẵn để nhập và hiện nút "Lưu thông tin"
+    const htmlBlank = renderToStaticMarkup(
+      React.createElement(
+        routerContext.AppRouterContext.Provider,
+        { value: router },
+        React.createElement(ProfileForm, {
+          userId: "user-2",
+          initialFullName: "GV Mới",
+          initialSchoolName: "",
+          email: "new@example.com",
+          initialDefaults: {
+            defaultGrade: "",
+            defaultClassId: "",
+            defaultClassName: "",
+            defaultSubject: "",
+          },
+          classes: [],
+        })
+      )
+    );
+    assert.doesNotMatch(
+      htmlBlank,
+      /<input[^>]*id="profile-school"[^>]*disabled=""/
+    );
+    assert.ok(htmlBlank.includes("Lưu thông tin"));
   });
 });
 

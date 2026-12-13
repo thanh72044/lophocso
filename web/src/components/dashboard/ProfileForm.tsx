@@ -12,7 +12,7 @@ import {
   type TeacherClassOption,
   type TeacherTeachingDefaults,
 } from "@/lib/profile/teachingDefaults";
-import { CheckCircle2, KeyRound, Loader2, Plus, Save } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, Pencil, Plus, Save, X } from "lucide-react";
 
 interface ProfileFormProps {
   userId: string;
@@ -44,21 +44,31 @@ export function ProfileForm({
           initialDefaults.defaultClassName.trim().toLowerCase())
   );
 
-  const [selectedClassId, setSelectedClassId] = useState<string>(
-    initialMatchedClass?.id ?? ""
+  const initialGrade = initialMatchedClass
+    ? getClassEffectiveGrade(initialMatchedClass) ||
+      initialDefaults.defaultGrade
+    : initialDefaults.defaultGrade;
+  const initialClassId = initialMatchedClass?.id ?? "";
+  const initialHasSavedProfile = Boolean(
+    initialSchoolName.trim() ||
+      initialGrade.trim() ||
+      initialClassId ||
+      initialDefaults.defaultSubject.trim()
   );
-  const [defaultGrade, setDefaultGrade] = useState<string>(() => {
-    if (initialMatchedClass) {
-      return (
-        getClassEffectiveGrade(initialMatchedClass) ||
-        initialDefaults.defaultGrade
-      );
-    }
-    return initialDefaults.defaultGrade;
-  });
+
+  const [selectedClassId, setSelectedClassId] = useState<string>(initialClassId);
+  const [defaultGrade, setDefaultGrade] = useState<string>(initialGrade);
   const [defaultSubject, setDefaultSubject] = useState(
     initialDefaults.defaultSubject
   );
+  const [isEditing, setIsEditing] = useState<boolean>(!initialHasSavedProfile);
+  const [savedSnapshot, setSavedSnapshot] = useState({
+    fullName: initialFullName,
+    schoolName: initialSchoolName,
+    selectedClassId: initialClassId,
+    defaultGrade: initialGrade,
+    defaultSubject: initialDefaults.defaultSubject,
+  });
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -77,8 +87,25 @@ export function ProfileForm({
     : classes;
 
   const subjectOptions = getSubjectOptionsForGrade(defaultGrade);
+  const fieldsDisabled = !isEditing || saving;
   const inputClass =
-    "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15";
+    "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15 disabled:cursor-not-allowed disabled:border-zinc-200/80 disabled:bg-[#f7f8fa] disabled:text-zinc-600";
+
+  function handleStartEditing() {
+    setIsEditing(true);
+    setSaved(false);
+    setErrorMsg(null);
+  }
+
+  function handleCancelEditing() {
+    setFullName(savedSnapshot.fullName);
+    setSchoolName(savedSnapshot.schoolName);
+    setSelectedClassId(savedSnapshot.selectedClassId);
+    setDefaultGrade(savedSnapshot.defaultGrade);
+    setDefaultSubject(savedSnapshot.defaultSubject);
+    setIsEditing(false);
+    setErrorMsg(null);
+  }
 
   function syncSubjectWithGrade(nextGrade: string) {
     if (defaultSubject && nextGrade) {
@@ -182,6 +209,14 @@ export function ProfileForm({
       if (resolvedGrade !== defaultGrade) {
         setDefaultGrade(resolvedGrade);
       }
+      setSavedSnapshot({
+        fullName: trimmedFullName,
+        schoolName: trimmedSchoolName,
+        selectedClassId: resolvedClassId,
+        defaultGrade: resolvedGrade,
+        defaultSubject: trimmedSubject,
+      });
+      setIsEditing(false);
       setSaved(true);
       router.refresh();
     } finally {
@@ -202,6 +237,7 @@ export function ProfileForm({
           <input
             id="profile-fullname"
             type="text"
+            disabled={fieldsDisabled}
             value={fullName}
             onChange={(e) => {
               setFullName(e.target.value);
@@ -222,6 +258,7 @@ export function ProfileForm({
           <input
             id="profile-school"
             type="text"
+            disabled={fieldsDisabled}
             value={schoolName}
             onChange={(e) => {
               setSchoolName(e.target.value);
@@ -256,6 +293,7 @@ export function ProfileForm({
               </label>
               <select
                 id="profile-grade"
+                disabled={fieldsDisabled}
                 value={defaultGrade}
                 onChange={(e) => handleGradeChange(e.target.value)}
                 className={inputClass}
@@ -302,6 +340,7 @@ export function ProfileForm({
               {hasCreatedClasses ? (
                 <select
                   id="profile-class"
+                  disabled={fieldsDisabled}
                   value={selectedClassId}
                   onChange={(e) => handleClassSelectChange(e.target.value)}
                   className={inputClass}
@@ -341,6 +380,7 @@ export function ProfileForm({
             </label>
             <select
               id="profile-subject"
+              disabled={fieldsDisabled}
               value={defaultSubject}
               onChange={(e) => {
                 setDefaultSubject(e.target.value);
@@ -379,7 +419,7 @@ export function ProfileForm({
         </Link>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-h-5">
           {saved && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
@@ -389,18 +429,45 @@ export function ProfileForm({
           )}
           {errorMsg && <span className="text-xs text-red-600">{errorMsg}</span>}
         </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-60"
-        >
-          {saving ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}
-          Lưu thông tin
-        </button>
+        {isEditing ? (
+          <div className="flex items-center gap-2">
+            {(savedSnapshot.schoolName.trim() ||
+              savedSnapshot.defaultGrade.trim() ||
+              savedSnapshot.selectedClassId ||
+              savedSnapshot.defaultSubject.trim()) && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleCancelEditing}
+                className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-60"
+              >
+                <X className="h-3.5 w-3.5" />
+                Hủy
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-60"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              Lưu thông tin
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleStartEditing}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-800 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Cập nhật thông tin
+          </button>
+        )}
       </div>
     </form>
   );

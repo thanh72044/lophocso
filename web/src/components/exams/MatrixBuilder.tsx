@@ -769,7 +769,7 @@ export function MatrixBuilder({
         </div>
       )}
 
-      {view === "quick" ? <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[224px_minmax(0,1fr)]">
+      {view === "quick" ? <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[208px_minmax(0,1fr)]">
         <MatrixDeskOutline config={matrix} />
         <div className="min-w-0 space-y-4">
         <MatrixQuickEditor draft={{ title, subject, grade, durationMinutes, matrix }} schoolName={localSchoolName} teacherName={localTeacherName} classes={classes} onEditTeacherInfo={handleToggleTeacherInfo} issues={validation.issues} onChange={applyDraft} onAdvanced={() => setView("advanced")} />

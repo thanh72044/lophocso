@@ -214,7 +214,7 @@ async function MatrixPageContent({
     >
       <main
         id="main-content"
-        className="exam-workspace mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
+        className="exam-workspace mx-auto w-full min-w-0 max-w-[1680px] flex-1 px-4 py-5 sm:px-5 lg:px-6"
       >
         <MatrixBuilder
           key={`${isCopy ? "copy" : "edit"}-${builderKeySuffix}`}

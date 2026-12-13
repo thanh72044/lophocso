@@ -184,10 +184,9 @@ export function MatrixQuickEditor({
       <article
         aria-label="Hồ sơ Ma trận và Bản đặc tả có thể điền"
         data-orientation={profile.orientation}
-        className="document-paper mx-auto min-w-0 space-y-8 border border-paper-300 bg-white p-3 text-slate-900 sm:p-8 lg:p-10"
+        className="document-paper w-full min-w-0 space-y-7 border border-paper-300 bg-white p-4 text-slate-900 sm:p-6 lg:p-7"
         style={{
           fontFamily: '"Times New Roman", serif',
-          maxWidth: profile.orientation === "landscape" ? "297mm" : "210mm",
         }}
       >
         <header
@@ -221,8 +220,10 @@ export function MatrixQuickEditor({
           />
           <MatrixFieldError issues={issues} fieldId={matrixFields.title} />
           <div
-            className={`grid gap-2 text-left ${
-              showClassSelector ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+            className={`grid gap-3 text-left ${
+              showClassSelector
+                ? "sm:grid-cols-2 lg:grid-cols-5"
+                : "sm:grid-cols-2 lg:grid-cols-4"
             }`}
           >
             <label className="text-xs text-slate-600">
@@ -295,6 +296,30 @@ export function MatrixQuickEditor({
               </label>
             )}
             <label className="text-xs text-slate-600">
+              Thời điểm kiểm tra
+              <select
+                {...matrixFieldProps(issues, matrixFields.period)}
+                value={matrix.assessmentPeriod}
+                onChange={(e) =>
+                  change({
+                    ...draft,
+                    matrix: {
+                      ...matrix,
+                      assessmentPeriod: e.target.value as AssessmentPeriod,
+                    },
+                  })
+                }
+                className={inputClass}
+              >
+                {Object.entries(ASSESSMENT_PERIOD_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <MatrixFieldError issues={issues} fieldId={matrixFields.period} />
+            </label>
+            <label className="text-xs text-slate-600">
               Thời gian (phút)
               <input
                 {...matrixFieldProps(issues, matrixFields.duration)}
@@ -310,30 +335,6 @@ export function MatrixQuickEditor({
               <MatrixFieldError issues={issues} fieldId={matrixFields.duration} />
             </label>
           </div>
-          <label className="mx-auto block max-w-sm text-xs text-slate-600">
-            Thời điểm kiểm tra
-            <select
-              {...matrixFieldProps(issues, matrixFields.period)}
-              value={matrix.assessmentPeriod}
-              onChange={(e) =>
-                change({
-                  ...draft,
-                  matrix: {
-                    ...matrix,
-                    assessmentPeriod: e.target.value as AssessmentPeriod,
-                  },
-                })
-              }
-              className={inputClass}
-            >
-              {Object.entries(ASSESSMENT_PERIOD_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <MatrixFieldError issues={issues} fieldId={matrixFields.period} />
-          </label>
         </header>
 
         <MatrixDocumentTable

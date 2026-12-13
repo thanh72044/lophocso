@@ -119,13 +119,21 @@ async function DashboardContent() {
   const totalClasses = classesCount ?? 0;
   const totalExams = examsCount ?? 0;
   const hasSchool = schoolName.trim().length > 0;
+  const hasFullName = fullName.trim().length > 0;
+  const profileStepDone = hasSchool && hasFullName;
+  const profileStepBadge = profileStepDone
+    ? "Đã xong"
+    : !hasSchool
+      ? "Thiếu tên trường"
+      : "Thiếu họ tên GV";
 
   const onboardingSteps = [
     {
-      done: hasSchool,
+      done: profileStepDone,
       title: "1. Cập nhật Hồ sơ, Trường & Khối / Lớp / Môn mặc định",
       desc: "Tự động điền sẵn tiêu đề, Khối, Lớp, Môn học cho bản nháp Ma trận và file Word (.docx).",
-      badge: hasSchool ? "Đã xong" : "Điền ở cột phải",
+      badge: profileStepBadge,
+      href: profileStepDone ? undefined : "#profile-school",
     },
     {
       done: totalClasses > 0,

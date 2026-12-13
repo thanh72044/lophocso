@@ -67,6 +67,7 @@ import {
   RotateCcw,
   Save,
   SlidersHorizontal,
+  Sparkles,
   TableProperties,
   Trash2,
   UserRoundPen,
@@ -650,6 +651,16 @@ export function MatrixBuilder({
             <ArrowLeft className="h-4 w-4" />
             Danh sách đề thi
           </Link>
+
+          {examId && (
+            <Link
+              href={`/exams/${examId}`}
+              className="desk-button text-xs"
+            >
+              <Sparkles className="h-4 w-4 text-teal-600" />
+              Soạn câu hỏi &amp; AI
+            </Link>
+          )}
 
           <button
             type="button"

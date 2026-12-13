@@ -10,7 +10,7 @@ const PROTECTED_PREFIXES = [
   "/reset-password",
 ];
 
-const PROTECTED_API_PREFIXES = ["/api/classes/parse-excel"];
+const PROTECTED_API_PREFIXES = ["/api/classes/parse-excel", "/api/ai"];
 
 function copyCookies(source: NextResponse, target: NextResponse) {
   for (const cookie of source.cookies.getAll()) {

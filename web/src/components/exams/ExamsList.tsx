@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   AlertCircle,
   Copy,
+  Sparkles,
   Users,
 } from "lucide-react";
 
@@ -273,11 +274,18 @@ export function ExamsList({ initialExams, classes = [] }: ExamsListProps) {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
+                    href={`/exams/${exam.id}`}
+                    className="desk-button desk-button-primary text-xs"
+                  >
+                    <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-teal-300" />
+                    Câu hỏi &amp; AI
+                  </Link>
+                  <Link
                     href={`/exams/matrix?examId=${exam.id}`}
                     className="desk-button text-xs"
                   >
                     <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
-                    Mở &amp; chỉnh
+                    Sửa Ma trận
                   </Link>
                   <Link
                     href={`/exams/matrix?copyFrom=${encodeURIComponent(exam.id)}`}
@@ -304,8 +312,9 @@ export function ExamsList({ initialExams, classes = [] }: ExamsListProps) {
       )}
       <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
         <Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Soạn câu hỏi và trộn đề sẽ được bổ sung ở bước tiếp theo. Khung hiện tại
-        là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên môn.
+        Trộn nhiều mã đề và xuất đề thi Word sẽ được bổ sung ở bước tiếp theo.
+        Khung Ma trận hiện tại là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên
+        môn.
       </p>
     </div>
   );

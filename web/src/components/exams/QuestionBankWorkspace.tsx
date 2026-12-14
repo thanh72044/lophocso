@@ -30,6 +30,8 @@ import {
   type ShortAnswerData,
   type TrueFalse4AnswerData,
 } from "@/lib/exams/questions";
+import { GRADE_GROUPS } from "@/lib/constants/grades";
+import { getSubjectOptionsForGrade } from "@/lib/profile/teachingDefaults";
 import { MathText } from "./MathText";
 import { QuestionEditorModal } from "./QuestionEditorModal";
 import {
@@ -59,6 +61,22 @@ interface ExamSummaryPayload {
   linkedClassName: string;
   matrix: ExamMatrixConfig;
 }
+
+const TEXTBOOK_OPTIONS = [
+  "Chung theo Chương trình GDPT 2018",
+  "Kết nối tri thức với cuộc sống",
+  "Chân trời sáng tạo",
+  "Cánh Diều",
+] as const;
+
+const AI_STYLE_CHIPS = [
+  "Bám sát kiến thức cơ bản",
+  "Gắn tình huống thực tế",
+  "Ưu tiên tính toán / công thức",
+  "Ngắn gọn, dễ hiểu",
+] as const;
+
+const MAX_QUESTIONS_PER_CREDIT = 8;
 
 interface QuestionBankWorkspaceProps {
   userId: string;
@@ -90,9 +108,13 @@ export function QuestionBankWorkspace({
   // Panel AI sinh câu hỏi
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [aiMode, setAiMode] = useState<"missing" | "custom">("missing");
-  const [aiBatchSize, setAiBatchSize] = useState<number>(5);
+  const [aiGrade, setAiGrade] = useState<string>(() => exam.grade || "Lớp 8");
+  const [aiSubject, setAiSubject] = useState<string>(() => exam.subject || "");
+  const [aiTextbook, setAiTextbook] = useState<string>(TEXTBOOK_OPTIONS[0]);
+  const [aiStyleTags, setAiStyleTags] = useState<string[]>([]);
+  const [aiCustomCount, setAiCustomCount] = useState<number>(5);
   const [aiCustomTopic, setAiCustomTopic] = useState<string>(
-    () => exam.matrix.topics[0]?.topic.trim() || "Chủ đề chung"
+    () => exam.matrix.topics[0]?.topic.trim() || ""
   );
   const [aiCustomType, setAiCustomType] =
     useState<QuestionType>("multiple_choice");
@@ -330,10 +352,44 @@ export function QuestionBankWorkspace({
     }
   }
 
+  const aiSubjectOptions = useMemo(
+    () => getSubjectOptionsForGrade(aiGrade),
+    [aiGrade]
+  );
+
+  function handleAiGradeChange(nextGrade: string) {
+    setAiGrade(nextGrade);
+    if (aiSubject) {
+      const nextSubjects = getSubjectOptionsForGrade(nextGrade);
+      if (!nextSubjects.includes(aiSubject)) {
+        setAiSubject("");
+      }
+    }
+  }
+
+  function toggleAiStyleTag(tag: string) {
+    setAiStyleTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  }
+
   async function handleGenerateAi(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    if (!aiSubject.trim()) {
+      setErrorMsg(
+        "Vui lòng chọn Môn học trong khung Trợ lý AI để sinh câu hỏi đúng chuyên môn."
+      );
+      return;
+    }
+
+    const batchSize =
+      aiMode === "missing"
+        ? Math.min(MAX_QUESTIONS_PER_CREDIT, stats.missingSlots.length)
+        : Math.min(MAX_QUESTIONS_PER_CREDIT, Math.max(1, aiCustomCount));
+
     setGeneratingAi(true);
 
     try {
@@ -343,7 +399,11 @@ export function QuestionBankWorkspace({
         body: JSON.stringify({
           examId: exam.id,
           mode: aiMode,
-          batchSize: aiBatchSize,
+          batchSize,
+          grade: aiGrade,
+          subject: aiSubject,
+          textbook: aiTextbook,
+          styleTags: aiStyleTags,
           topic: aiCustomTopic,
           questionType: aiCustomType,
           cognitiveLevel: aiCustomLevel,
@@ -598,11 +658,12 @@ export function QuestionBankWorkspace({
                 Trợ lý AI soạn câu hỏi chuẩn 4 dạng thức
               </p>
               <h2 className="mt-1 text-base font-bold text-zinc-900">
-                Sinh nhanh từng đợt 3–8 câu bám sát Ma trận &amp; Đặc tả
+                Chọn Khối, Môn học &amp; Bộ sách — AI tự sinh đúng chương trình
               </h2>
               <p className="mt-0.5 text-xs text-zinc-600">
-                Mỗi lần bấm sinh trừ <strong>1 lượt AI</strong> (không trừ nếu AI
-                lỗi). Đang còn:{" "}
+                <strong>1 lượt AI</strong> = 1 lần gọi sinh tối đa{" "}
+                <strong>{MAX_QUESTIONS_PER_CREDIT} câu</strong> (không trừ nếu
+                gặp lỗi). Đang còn:{" "}
                 <strong className="text-orange-700">
                   {isAdmin ? "Vô hạn (Admin)" : `${aiCredits} lượt AI`}
                 </strong>
@@ -631,57 +692,106 @@ export function QuestionBankWorkspace({
           </div>
 
           <form onSubmit={handleGenerateAi} className="mt-4 space-y-4">
-            {aiMode === "missing" ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <label className="text-xs font-semibold text-zinc-700">
-                  Số câu sinh trong lượt này (tối đa 8 câu/lượt)
-                  <select
-                    value={aiBatchSize}
-                    onChange={(e) => setAiBatchSize(Number(e.target.value))}
-                    className="desk-field mt-1"
-                  >
-                    {[3, 5, 8].map((n) => (
-                      <option key={n} value={n}>
-                        {n} câu (tốn 1 lượt AI)
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="rounded-xl border border-zinc-200/80 bg-white px-3.5 py-2.5 text-xs text-zinc-600 sm:col-span-1 lg:col-span-2">
-                  {stats.missingSlots.length > 0 ? (
-                    <>
-                      <p className="font-semibold text-zinc-900">
-                        Đợt này AI sẽ sinh{" "}
-                        {Math.min(aiBatchSize, stats.missingSlots.length)} câu
-                        tiếp theo:
-                      </p>
-                      <p className="mt-1 leading-5">
-                        {stats.missingSlots
-                          .slice(0, aiBatchSize)
-                          .map(
-                            (slot, idx) =>
-                              `${idx + 1}. ${QUESTION_TYPE_LABELS[slot.question_type].short} (${levelLabels[slot.cognitive_level].short} · ${slot.topic})`
-                          )
-                          .join(" • ")}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="font-medium text-teal-800">
-                      Đề thi đã đủ toàn bộ số câu theo Ma trận! Hãy chuyển sang
-                      tab “Sinh tùy chỉnh” nếu muốn tạo thêm câu dự phòng.
-                    </p>
+            {/* Ngữ cảnh chính: Khối lớp, Môn học, Bộ sách giáo khoa */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="text-xs font-semibold text-zinc-700">
+                Khối lớp *
+                <select
+                  value={aiGrade}
+                  onChange={(e) => handleAiGradeChange(e.target.value)}
+                  className="desk-field mt-1"
+                >
+                  {GRADE_GROUPS.slice(0, 3).map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.options.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+
+              <label className="text-xs font-semibold text-zinc-700">
+                Môn học *
+                <select
+                  required
+                  value={aiSubject}
+                  onChange={(e) => setAiSubject(e.target.value)}
+                  className="desk-field mt-1"
+                >
+                  <option value="">-- Chọn môn học --</option>
+                  {aiSubject && !aiSubjectOptions.includes(aiSubject) && (
+                    <option value={aiSubject}>{aiSubject}</option>
                   )}
-                </div>
+                  {aiSubjectOptions.map((subj) => (
+                    <option key={subj} value={subj}>
+                      {subj}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="text-xs font-semibold text-zinc-700">
+                Bộ sách giáo khoa
+                <select
+                  value={aiTextbook}
+                  onChange={(e) => setAiTextbook(e.target.value)}
+                  className="desk-field mt-1"
+                >
+                  {TEXTBOOK_OPTIONS.map((book) => (
+                    <option key={book} value={book}>
+                      {book}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {aiMode === "missing" ? (
+              <div className="rounded-xl border border-zinc-200/80 bg-white px-4 py-3 text-xs text-zinc-600">
+                {stats.missingSlots.length > 0 ? (
+                  <>
+                    <p className="font-semibold text-zinc-900">
+                      Đợt này AI sẽ tự động sinh{" "}
+                      <span className="text-teal-700">
+                        {Math.min(
+                          MAX_QUESTIONS_PER_CREDIT,
+                          stats.missingSlots.length
+                        )}{" "}
+                        câu còn thiếu tiếp theo
+                      </span>{" "}
+                      (1 lượt AI):
+                    </p>
+                    <p className="mt-1 leading-5">
+                      {stats.missingSlots
+                        .slice(0, MAX_QUESTIONS_PER_CREDIT)
+                        .map(
+                          (slot, idx) =>
+                            `${idx + 1}. ${QUESTION_TYPE_LABELS[slot.question_type].short} (${levelLabels[slot.cognitive_level].short} · ${slot.topic})`
+                        )
+                        .join(" • ")}
+                    </p>
+                  </>
+                ) : (
+                  <p className="font-medium text-teal-800">
+                    Đề thi đã đủ toàn bộ số câu theo Ma trận! Hãy chuyển sang tab{" "}
+                    <strong>“Sinh tùy chỉnh”</strong> bên trên nếu muốn tạo thêm
+                    câu hỏi dự phòng.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="text-xs font-semibold text-zinc-700">
-                  Chủ đề
+                  Chủ đề / Bài học
                   <input
                     type="text"
                     list="ai-topic-suggestions"
                     value={aiCustomTopic}
                     onChange={(e) => setAiCustomTopic(e.target.value)}
+                    placeholder="VD: Hằng đẳng thức, Tế bào..."
                     className="desk-field mt-1"
                   />
                   <datalist id="ai-topic-suggestions">
@@ -726,15 +836,18 @@ export function QuestionBankWorkspace({
                 </label>
 
                 <label className="text-xs font-semibold text-zinc-700">
-                  Số lượng câu (1–8)
+                  Số lượng câu (tối đa {MAX_QUESTIONS_PER_CREDIT} câu / 1 lượt)
                   <input
                     type="number"
                     min={1}
-                    max={8}
-                    value={aiBatchSize}
+                    max={MAX_QUESTIONS_PER_CREDIT}
+                    value={aiCustomCount}
                     onChange={(e) =>
-                      setAiBatchSize(
-                        Math.min(8, Math.max(1, Number(e.target.value) || 1))
+                      setAiCustomCount(
+                        Math.min(
+                          MAX_QUESTIONS_PER_CREDIT,
+                          Math.max(1, Number(e.target.value) || 1)
+                        )
                       )
                     }
                     className="desk-field mt-1"
@@ -743,16 +856,46 @@ export function QuestionBankWorkspace({
               </div>
             )}
 
-            <label className="block text-xs font-semibold text-zinc-700">
-              Yêu cầu thêm cho AI (tùy chọn)
-              <input
-                type="text"
-                value={aiExtraPrompt}
-                onChange={(e) => setAiExtraPrompt(e.target.value)}
-                placeholder="VD: Gắn bài toán thực tế đời sống, bám sát bộ sách Kết nối tri thức..."
-                className="desk-field mt-1"
-              />
-            </label>
+            {/* Chọn nhanh phong cách câu hỏi + ghi chú tùy chọn */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-xs font-semibold text-zinc-700">
+                  Phong cách câu hỏi:
+                </span>
+                {AI_STYLE_CHIPS.map((tag) => {
+                  const active = aiStyleTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleAiStyleTag(tag)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                        active
+                          ? "border-teal-600 bg-teal-600 text-white"
+                          : "border-zinc-200 bg-white text-zinc-600 hover:border-teal-300 hover:text-teal-800"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <details className="text-xs text-zinc-600">
+                <summary className="cursor-pointer font-semibold text-zinc-700 hover:text-teal-700">
+                  Ghi chú thêm cho AI (không bắt buộc)
+                </summary>
+                <input
+                  type="text"
+                  value={aiExtraPrompt}
+                  onChange={(e) => setAiExtraPrompt(e.target.value)}
+                  placeholder="VD: Chỉ hỏi chương 1 và chương 2, không ra câu vẽ hình phức tạp..."
+                  className="desk-field mt-2"
+                />
+              </details>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               {!hasEnoughCredits ? (
@@ -779,6 +922,7 @@ export function QuestionBankWorkspace({
                   disabled={
                     generatingAi ||
                     !hasEnoughCredits ||
+                    !aiSubject.trim() ||
                     (aiMode === "missing" && stats.missingSlots.length === 0)
                   }
                   className="desk-button desk-button-primary min-h-9 text-xs"
@@ -791,7 +935,9 @@ export function QuestionBankWorkspace({
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4 text-teal-300" />
-                      Bắt đầu sinh câu hỏi
+                      {aiMode === "missing" && stats.missingSlots.length > 0
+                        ? `Sinh ${Math.min(MAX_QUESTIONS_PER_CREDIT, stats.missingSlots.length)} câu tiếp theo`
+                        : `Sinh ${aiCustomCount} câu ${aiSubject ? aiSubject : ""}`}
                     </>
                   )}
                 </button>

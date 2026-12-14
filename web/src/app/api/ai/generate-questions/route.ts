@@ -24,6 +24,10 @@ interface GenerateRequestBody {
   examId?: string;
   mode?: "missing" | "custom";
   batchSize?: number;
+  subject?: string;
+  grade?: string;
+  textbook?: string;
+  styleTags?: string[];
   topic?: string;
   questionType?: QuestionType;
   cognitiveLevel?: CognitiveLevel;
@@ -117,9 +121,36 @@ export async function POST(request: Request) {
 
     const requestedBatch = Math.min(
       8,
-      Math.max(1, Math.floor(Number(body.batchSize) || 5))
+      Math.max(1, Math.floor(Number(body.batchSize) || 8))
     );
     const mode = body.mode === "custom" ? "custom" : "missing";
+    const effectiveGrade =
+      (typeof body.grade === "string" && body.grade.trim()) ||
+      typedExam.grade ||
+      "";
+    const effectiveSubject =
+      (typeof body.subject === "string" && body.subject.trim()) ||
+      typedExam.subject ||
+      "";
+    const textbook =
+      typeof body.textbook === "string" ? body.textbook.trim() : "";
+    const styleTags = Array.isArray(body.styleTags)
+      ? body.styleTags
+          .map((item) => (typeof item === "string" ? item.trim() : ""))
+          .filter(Boolean)
+          .slice(0, 5)
+      : [];
+
+    const combinedGuidanceParts: string[] = [];
+    if (textbook && textbook !== "Chung theo Chương trình GDPT 2018") {
+      combinedGuidanceParts.push(`Bám sát bộ sách giáo khoa: ${textbook}.`);
+    }
+    if (styleTags.length > 0) {
+      combinedGuidanceParts.push(`Định hướng câu hỏi: ${styleTags.join(", ")}.`);
+    }
+    if (typeof body.extraPrompt === "string" && body.extraPrompt.trim()) {
+      combinedGuidanceParts.push(body.extraPrompt.trim());
+    }
 
     let slots: MatrixQuestionSlot[] = [];
     if (mode === "missing") {
@@ -140,6 +171,7 @@ export async function POST(request: Request) {
       const topicName =
         (typeof body.topic === "string" && body.topic.trim()) ||
         matrix.topics[0]?.topic.trim() ||
+        effectiveSubject ||
         "Chủ đề chung";
       const matchedRow = matrix.topics.find(
         (row) => row.topic.trim() === topicName
@@ -163,12 +195,11 @@ export async function POST(request: Request) {
     const { questions: generated, tokensUsed } =
       await generateQuestionsWithGemini({
         title: typedExam.title,
-        subject: typedExam.subject ?? "",
-        grade: typedExam.grade ?? "",
+        subject: effectiveSubject,
+        grade: effectiveGrade,
         standard,
         slots,
-        extraPrompt:
-          typeof body.extraPrompt === "string" ? body.extraPrompt : undefined,
+        extraPrompt: combinedGuidanceParts.join(" ") || undefined,
         existingStems: existingQuestions.map((q) => q.content),
       });
 

@@ -169,6 +169,7 @@ export function MatrixBuilder({
 
   const [activeTab, setActiveTab] = useState<"matrix" | "spec">("matrix");
   const [saving, setSaving] = useState(false);
+  const [openingQuestions, setOpeningQuestions] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
   const [showExportPrompt, setShowExportPrompt] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -317,71 +318,107 @@ export function MatrixBuilder({
     }));
   }
 
-  async function handleSaveExam(status: "draft" | "reviewed" = "draft") {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
+  async function persistExam(
+    status: "draft" | "reviewed" = "draft"
+  ): Promise<string | null> {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setErrorMsg("Vui lòng nhập tên đề kiểm tra.");
-      return;
+      return null;
     }
     if (status === "reviewed" && !validation.canFinalize) {
       setErrorMsg("Chưa thể hoàn thiện: " + validation.errors.join(" "));
-      return;
+      return null;
     }
 
+    const payload = {
+      user_id: userId,
+      title: trimmedTitle,
+      subject: subject.trim() || null,
+      grade: grade.trim() || null,
+      standard_type: matrix.standard,
+      duration_minutes: Number.isFinite(durationMinutes)
+        ? Math.max(5, Math.floor(durationMinutes))
+        : 45,
+      total_points: summary.totalPoints,
+      matrix_json: { ...matrix, reviewStatus: status },
+      updated_at: new Date().toISOString(),
+    };
+
+    if (examId) {
+      const { error } = await supabase
+        .from("exams")
+        .update(payload)
+        .eq("id", examId)
+        .eq("user_id", userId);
+
+      if (error) {
+        setErrorMsg("Không lưu được ma trận: " + error.message);
+        return null;
+      }
+      setMatrixState((prev) => ({ ...prev, reviewStatus: status }));
+      return examId;
+    }
+
+    const { data, error } = await supabase
+      .from("exams")
+      .insert(payload)
+      .select("id")
+      .single();
+
+    if (error) {
+      setErrorMsg("Không tạo được đề thi mới: " + error.message);
+      return null;
+    }
+
+    const createdId = (data as { id: string }).id;
+    setExamId(createdId);
+    setMatrixState((prev) => ({ ...prev, reviewStatus: status }));
+    return createdId;
+  }
+
+  async function handleSaveExam(status: "draft" | "reviewed" = "draft") {
+    setErrorMsg(null);
+    setSuccessMsg(null);
     setSaving(true);
     try {
-      const payload = {
-        user_id: userId,
-        title: trimmedTitle,
-        subject: subject.trim() || null,
-        grade: grade.trim() || null,
-        standard_type: matrix.standard,
-        duration_minutes: Number.isFinite(durationMinutes) ? Math.max(5, Math.floor(durationMinutes)) : 45,
-        total_points: summary.totalPoints,
-        matrix_json: { ...matrix, reviewStatus: status },
-        updated_at: new Date().toISOString(),
-      };
-
-      if (examId) {
-        const { error } = await supabase
-          .from("exams")
-          .update(payload)
-          .eq("id", examId)
-          .eq("user_id", userId);
-
-        if (error) {
-          setErrorMsg("Không lưu được ma trận: " + error.message);
-          return;
-        }
-        setMatrixState((prev) => ({ ...prev, reviewStatus: status }));
-        setSuccessMsg(status === "reviewed" ? "Đã lưu ma trận đã kiểm tra cấu hình. Vẫn cần duyệt chuyên môn." : "Đã lưu bản nháp ma trận.");
-        router.refresh();
-      } else {
-        const { data, error } = await supabase
-          .from("exams")
-          .insert(payload)
-          .select("id")
-          .single();
-
-        if (error) {
-          setErrorMsg("Không tạo được đề thi mới: " + error.message);
-          return;
-        }
-
-        const createdId = (data as { id: string }).id;
-        setExamId(createdId);
-        setMatrixState((prev) => ({ ...prev, reviewStatus: status }));
-        setSuccessMsg(status === "reviewed" ? "Đã lưu ma trận đã kiểm tra cấu hình." : "Đã lưu bản nháp ma trận mới.");
-        router.replace(`/exams/matrix?examId=${createdId}`);
-        router.refresh();
+      const wasExisting = Boolean(examId);
+      const savedId = await persistExam(status);
+      if (!savedId) return;
+      setSuccessMsg(
+        status === "reviewed"
+          ? "Đã lưu ma trận đã kiểm tra cấu hình. Vẫn cần duyệt chuyên môn."
+          : wasExisting
+            ? "Đã cập nhật bản nháp ma trận."
+            : "Đã lưu bản nháp ma trận mới."
+      );
+      if (!wasExisting) {
+        router.replace(`/exams/matrix?examId=${savedId}`);
       }
+      router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Không lưu được ma trận.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Không lưu được ma trận."
+      );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleOpenQuestionBank() {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setOpeningQuestions(true);
+    try {
+      const savedId = await persistExam("draft");
+      if (!savedId) return;
+      router.push(`/exams/${savedId}`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Không mở được Ngân hàng câu hỏi."
+      );
+    } finally {
+      setOpeningQuestions(false);
     }
   }
 
@@ -654,15 +691,20 @@ export function MatrixBuilder({
             Danh sách đề thi
           </Link>
 
-          {examId && (
-            <Link
-              href={`/exams/${examId}`}
-              className="desk-button text-xs"
-            >
-              <Sparkles className="h-4 w-4 text-teal-600" />
-              Soạn câu hỏi &amp; AI
-            </Link>
-          )}
+          <button
+            type="button"
+            disabled={saving || openingQuestions}
+            onClick={handleOpenQuestionBank}
+            title="Lưu bản nháp Ma trận và mở ngay trang Ngân hàng Câu hỏi & Trợ lý AI"
+            className="desk-button desk-button-teal text-xs"
+          >
+            {openingQuestions ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
+            Soạn câu hỏi &amp; AI
+          </button>
 
           <button
             type="button"
@@ -776,9 +818,20 @@ export function MatrixBuilder({
       )}
 
       {successMsg && (
-        <div role="status" className="flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{successMsg}</span>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+          <span className="flex items-start gap-2">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{successMsg}</span>
+          </span>
+          {examId && (
+            <Link
+              href={`/exams/${examId}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-700"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Mở Ngân hàng Câu hỏi &amp; AI →
+            </Link>
+          )}
         </div>
       )}
 

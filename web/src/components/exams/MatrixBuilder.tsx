@@ -349,7 +349,8 @@ export function MatrixBuilder({
         const { error } = await supabase
           .from("exams")
           .update(payload)
-          .eq("id", examId);
+          .eq("id", examId)
+          .eq("user_id", userId);
 
         if (error) {
           setErrorMsg("Không lưu được ma trận: " + error.message);

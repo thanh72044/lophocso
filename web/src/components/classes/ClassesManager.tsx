@@ -309,8 +309,17 @@ export function ClassesManager({
 
   async function handleSaveClass(classId: string) {
     clearFlash();
-    if (!editClassName.trim()) {
+    const trimmedName = editClassName.trim();
+    if (!trimmedName) {
       setErrorMsg("Tên lớp không được để trống.");
+      return;
+    }
+    const resolvedGrade =
+      editClassGrade.trim() || inferGradeFromClassName(trimmedName);
+    if (!resolvedGrade) {
+      setErrorMsg(
+        "Vui lòng chọn Khối / Cấp để giữ đồng bộ với Hồ sơ và Ma trận."
+      );
       return;
     }
 
@@ -319,11 +328,12 @@ export function ClassesManager({
       const { error } = await supabase
         .from("classes")
         .update({
-          name: editClassName.trim(),
-          grade: editClassGrade.trim() || null,
+          name: trimmedName,
+          grade: resolvedGrade,
           school_year: editSchoolYear.trim() || "2025-2026",
         })
-        .eq("id", classId);
+        .eq("id", classId)
+        .eq("user_id", userId);
 
       if (error) {
         setErrorMsg("Không cập nhật được lớp: " + error.message);
@@ -335,8 +345,8 @@ export function ClassesManager({
           cls.id === classId
             ? {
                 ...cls,
-                name: editClassName.trim(),
-                grade: editClassGrade.trim() || null,
+                name: trimmedName,
+                grade: resolvedGrade,
                 school_year: editSchoolYear.trim() || "2025-2026",
               }
             : cls
@@ -356,7 +366,11 @@ export function ClassesManager({
     );
     if (!ok) return;
 
-    const { error } = await supabase.from("classes").delete().eq("id", cls.id);
+    const { error } = await supabase
+      .from("classes")
+      .delete()
+      .eq("id", cls.id)
+      .eq("user_id", userId);
     if (error) {
       setErrorMsg("Không xóa được lớp: " + error.message);
       return;

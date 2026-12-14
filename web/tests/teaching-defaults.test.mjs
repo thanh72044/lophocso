@@ -22,6 +22,9 @@ const { MatrixBuilder } = loadTypeScript(
 const { ProfileForm } = loadTypeScript(
   "src/components/dashboard/ProfileForm.tsx"
 );
+const { StandardQuickRefCard } = loadTypeScript(
+  "src/components/dashboard/StandardQuickRefCard.tsx"
+);
 const { ExamsList } = loadTypeScript("src/components/exams/ExamsList.tsx");
 
 function withFakeRouterAndSupabase(fn) {
@@ -278,8 +281,8 @@ test("ProfileForm khóa chặt Khối & Lớp theo đúng lớp đã tạo (khô
     assert.ok(html.includes("Cập nhật thông tin"));
     assert.ok(!html.includes("Lưu thông tin"));
 
-    // Tài khoản mới chưa lưu thông tin -> mở sẵn để nhập và hiện nút "Lưu thông tin"
-    const htmlBlank = renderToStaticMarkup(
+    // Nếu còn thiếu tên trường (kể cả đã chọn Khối/Môn) -> vẫn mở sẵn để gõ ngay khi bấm "Thiếu tên trường"
+    const htmlMissingSchool = renderToStaticMarkup(
       React.createElement(
         routerContext.AppRouterContext.Provider,
         { value: router },
@@ -289,21 +292,35 @@ test("ProfileForm khóa chặt Khối & Lớp theo đúng lớp đã tạo (khô
           initialSchoolName: "",
           email: "new@example.com",
           initialDefaults: {
-            defaultGrade: "",
+            defaultGrade: "Lớp 5",
             defaultClassId: "",
             defaultClassName: "",
-            defaultSubject: "",
+            defaultSubject: "Toán",
           },
           classes: [],
         })
       )
     );
     assert.doesNotMatch(
-      htmlBlank,
+      htmlMissingSchool,
       /<input[^>]*id="profile-school"[^>]*disabled=""/
     );
-    assert.ok(htmlBlank.includes("Lưu thông tin"));
+    assert.ok(htmlMissingSchool.includes("Lưu thông tin"));
   });
+});
+
+test("StandardQuickRefCard hiển thị đúng bảng tra cứu theo cấp học TT 27 / CV 7991", () => {
+  const htmlTT27 = renderToStaticMarkup(
+    React.createElement(StandardQuickRefCard, { initialStandard: "tt27" })
+  );
+  assert.ok(htmlTT27.includes("Thông tư 27"));
+  assert.ok(htmlTT27.includes("Mức 1"));
+
+  const html7991 = renderToStaticMarkup(
+    React.createElement(StandardQuickRefCard, { initialStandard: "cv7991" })
+  );
+  assert.ok(html7991.includes("I.1 Trắc nghiệm A/B/C/D"));
+  assert.ok(html7991.includes("Thang điểm lũy tiến"));
 });
 
 test("MatrixQuickEditor khi mới tạo 1 lớp 8A1 chỉ hiện đúng Khối 8 và Lớp 8A1, không hiện các khối khác", () => {
@@ -441,6 +458,7 @@ test("ExamsList hiển thị nhãn Lớp áp dụng và bộ lọc theo lớp", 
             updated_at: "2026-12-13T10:00:00Z",
             linked_class_id: "cls-8a1",
             linked_class_name: "8A1",
+            question_count: 12,
           },
         ],
       })
@@ -448,5 +466,6 @@ test("ExamsList hiển thị nhãn Lớp áp dụng và bộ lọc theo lớp", 
     assert.ok(html.includes('aria-label="Lọc hồ sơ theo lớp"'));
     assert.ok(html.includes("Lớp 8A1 (Lớp 8)"));
     assert.ok(html.includes("Lớp 8A1"));
+    assert.ok(html.includes("12 câu hỏi"));
   });
 });

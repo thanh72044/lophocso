@@ -31,14 +31,20 @@ export interface ExamListItem {
   updated_at: string;
   linked_class_id?: string | null;
   linked_class_name?: string | null;
+  question_count?: number;
 }
 
 interface ExamsListProps {
+  userId?: string;
   initialExams: ExamListItem[];
   classes?: readonly TeacherClassOption[];
 }
 
-export function ExamsList({ initialExams, classes = [] }: ExamsListProps) {
+export function ExamsList({
+  userId,
+  initialExams,
+  classes = [],
+}: ExamsListProps) {
   const supabase = useMemo(() => createClient(), []);
   const [exams, setExams] = useState<ExamListItem[]>(initialExams);
   const [searchQuery, setSearchQuery] = useState("");
@@ -97,7 +103,11 @@ export function ExamsList({ initialExams, classes = [] }: ExamsListProps) {
     );
     if (!ok) return;
 
-    const { error } = await supabase.from("exams").delete().eq("id", exam.id);
+    let query = supabase.from("exams").delete().eq("id", exam.id);
+    if (userId) {
+      query = query.eq("user_id", userId);
+    }
+    const { error } = await query;
     if (error) {
       setErrorMsg("Không xóa được đề thi: " + error.message);
       return;
@@ -245,6 +255,15 @@ export function ExamsList({ initialExams, classes = [] }: ExamsListProps) {
                     </span>
                     <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
                       {formatScoreVi(Number(exam.total_points))} điểm
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                        (exam.question_count ?? 0) > 0
+                          ? "bg-orange-50 text-orange-700"
+                          : "bg-zinc-100 text-zinc-500"
+                      }`}
+                    >
+                      {exam.question_count ?? 0} câu hỏi
                     </span>
                     {exam.linked_class_name && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2 py-0.5 text-[11px] font-semibold text-white">

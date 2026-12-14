@@ -49,11 +49,9 @@ export function ProfileForm({
       initialDefaults.defaultGrade
     : initialDefaults.defaultGrade;
   const initialClassId = initialMatchedClass?.id ?? "";
+  // Chỉ tự khóa khi đã điền đủ tối thiểu Họ tên và Tên trường (tránh bấm "Thiếu tên trường" ở Bước 1 lại nhảy vào ô bị khóa)
   const initialHasSavedProfile = Boolean(
-    initialSchoolName.trim() ||
-      initialGrade.trim() ||
-      initialClassId ||
-      initialDefaults.defaultSubject.trim()
+    initialFullName.trim() && initialSchoolName.trim()
   );
 
   const [selectedClassId, setSelectedClassId] = useState<string>(initialClassId);

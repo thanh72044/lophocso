@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   COGNITIVE_LEVELS,
@@ -74,6 +75,7 @@ export function QuestionBankWorkspace({
   isAdmin,
   initialAiCredits,
 }: QuestionBankWorkspaceProps) {
+  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [questions, setQuestions] =
     useState<ExamQuestionRecord[]>(initialQuestions);
@@ -237,6 +239,7 @@ export function QuestionBankWorkspace({
         setQuestions((prev) => [...prev, created]);
         setSuccessMsg("Đã thêm câu hỏi mới vào ngân hàng đề.");
         setEditorState(null);
+        router.refresh();
       } else if (editorState.questionId) {
         const { data, error } = await supabase
           .from("exam_questions")
@@ -290,6 +293,7 @@ export function QuestionBankWorkspace({
 
     setQuestions((prev) => prev.filter((q) => q.id !== item.id));
     setSuccessMsg("Đã xóa câu hỏi.");
+    router.refresh();
   }
 
   async function handleMoveQuestion(index: number, direction: -1 | 1) {
@@ -363,10 +367,12 @@ export function QuestionBankWorkspace({
       if (typeof payload.remainingCredits === "number") {
         setAiCredits(payload.remainingCredits);
       }
+      router.refresh();
       setSuccessMsg(
         `AI đã sinh và lưu thành công ${added.length} câu hỏi chuẩn cấu trúc. Thầy cô hãy rà soát lại kiến thức và đáp án nhé!`
       );
       setShowAiPanel(false);
+      router.refresh();
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -417,6 +423,7 @@ export function QuestionBankWorkspace({
       if (typeof payload.remainingCredits === "number") {
         setAiCredits(payload.remainingCredits);
       }
+      router.refresh();
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Lỗi kết nối khi gọi Trợ lý AI."

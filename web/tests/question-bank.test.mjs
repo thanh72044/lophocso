@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import routerContext from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { loadTypeScript } from "./load-typescript.mjs";
 
 const qLib = loadTypeScript("src/lib/exams/questions.ts");
@@ -173,60 +174,72 @@ test("QuestionBankWorkspace hiển thị tiến độ Ma trận, 4 dạng câu h
   const before = names.map((name) => process.env[name]);
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://qbank-test.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "qbank-test-anon-key";
+  const router = {
+    back() {},
+    forward() {},
+    refresh() {},
+    push() {},
+    replace() {},
+    prefetch() {},
+  };
   try {
     const matrix = createPresetMatrix("cv7991");
     const html = renderToStaticMarkup(
-      React.createElement(QuestionBankWorkspace, {
-        userId: "user-1",
-        isAdmin: true,
-        initialAiCredits: 9999,
-        exam: {
-          id: "ex-1",
-          title: "Kiểm tra Toán 8A1",
-          subject: "Toán",
-          grade: "Lớp 8",
-          durationMinutes: 45,
-          linkedClassName: "8A1",
-          matrix,
-        },
-        initialQuestions: [
-          qLib.normalizeQuestionRow({
-            id: "q-mc",
-            exam_id: "ex-1",
-            user_id: "user-1",
-            topic: "Đa thức",
-            question_type: "multiple_choice",
-            cognitive_level: "nhan_biet",
-            points: 0.25,
-            content: "Giá trị của $2^3$ là:",
-            answer_data: {
-              options: ["6", "8", "9", "12"],
-              correctIndex: 1,
-            },
-            explanation: "Ta có $2^3 = 8$.",
-            sort_order: 1,
-          }),
-          qLib.normalizeQuestionRow({
-            id: "q-tf",
-            exam_id: "ex-1",
-            user_id: "user-1",
-            topic: "Hình học",
-            question_type: "true_false_4",
-            cognitive_level: "thong_hieu",
-            points: 1,
-            content: "Xét hình chữ nhật ABCD:",
-            answer_data: {
-              statements: [
-                { text: "Hai đường chéo bằng nhau", isTrue: true },
-                { text: "Bốn cạnh luôn bằng nhau", isTrue: false },
-                { text: "Có bốn góc vuông", isTrue: true },
-                { text: "Hai đường chéo luôn vuông góc", isTrue: false },
-              ],
-            },
-            sort_order: 2,
-          }),
-        ],
-      })
+      React.createElement(
+        routerContext.AppRouterContext.Provider,
+        { value: router },
+        React.createElement(QuestionBankWorkspace, {
+          userId: "user-1",
+          isAdmin: true,
+          initialAiCredits: 9999,
+          exam: {
+            id: "ex-1",
+            title: "Kiểm tra Toán 8A1",
+            subject: "Toán",
+            grade: "Lớp 8",
+            durationMinutes: 45,
+            linkedClassName: "8A1",
+            matrix,
+          },
+          initialQuestions: [
+            qLib.normalizeQuestionRow({
+              id: "q-mc",
+              exam_id: "ex-1",
+              user_id: "user-1",
+              topic: "Đa thức",
+              question_type: "multiple_choice",
+              cognitive_level: "nhan_biet",
+              points: 0.25,
+              content: "Giá trị của $2^3$ là:",
+              answer_data: {
+                options: ["6", "8", "9", "12"],
+                correctIndex: 1,
+              },
+              explanation: "Ta có $2^3 = 8$.",
+              sort_order: 1,
+            }),
+            qLib.normalizeQuestionRow({
+              id: "q-tf",
+              exam_id: "ex-1",
+              user_id: "user-1",
+              topic: "Hình học",
+              question_type: "true_false_4",
+              cognitive_level: "thong_hieu",
+              points: 1,
+              content: "Xét hình chữ nhật ABCD:",
+              answer_data: {
+                statements: [
+                  { text: "Hai đường chéo bằng nhau", isTrue: true },
+                  { text: "Bốn cạnh luôn bằng nhau", isTrue: false },
+                  { text: "Có bốn góc vuông", isTrue: true },
+                  { text: "Hai đường chéo luôn vuông góc", isTrue: false },
+                ],
+              },
+              sort_order: 2,
+            }),
+          ],
+        })
+      )
     );
     assert.ok(html.includes("Kiểm tra Toán 8A1"));
     assert.ok(html.includes("Lớp 8A1"));

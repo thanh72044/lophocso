@@ -28,6 +28,7 @@ interface RawExamListRow {
   total_points: number;
   updated_at: string;
   matrix_json: unknown;
+  exam_questions?: { count: number }[] | null;
 }
 
 async function ExamsContent() {
@@ -46,7 +47,7 @@ async function ExamsContent() {
       supabase
         .from("exams")
         .select(
-          "id, title, subject, grade, standard_type, duration_minutes, total_points, updated_at, matrix_json"
+          "id, title, subject, grade, standard_type, duration_minutes, total_points, updated_at, matrix_json, exam_questions(count)"
         )
         .eq("user_id", user.id)
         .order("updated_at", { ascending: false }),
@@ -77,6 +78,7 @@ async function ExamsContent() {
       updated_at: row.updated_at,
       linked_class_id: liveClass?.id ?? linked?.id ?? null,
       linked_class_name: liveClass?.name ?? linked?.name ?? null,
+      question_count: row.exam_questions?.[0]?.count ?? 0,
     };
   });
 
@@ -110,7 +112,12 @@ async function ExamsContent() {
         id="main-content"
         className="exam-workspace mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
       >
-        <ExamsList key={user.id} initialExams={initialExams} classes={classes} />
+        <ExamsList
+          key={user.id}
+          userId={user.id}
+          initialExams={initialExams}
+          classes={classes}
+        />
       </main>
     </AppShell>
   );

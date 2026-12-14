@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/AppShell";
 import { ProfileForm } from "@/components/dashboard/ProfileForm";
+import { StandardQuickRefCard } from "@/components/dashboard/StandardQuickRefCard";
 import {
   hasProAccess,
   isAdminUser,
@@ -12,12 +13,12 @@ import {
 import {
   extractTeachingDefaults,
   formatTeachingDefaultsSummary,
+  getRecommendedStandard,
   resolveTeachingDefaultsWithClasses,
 } from "@/lib/profile/teachingDefaults";
 import {
   ArrowRight,
   Award,
-  BookOpen,
   CheckCircle2,
   Circle,
   Crown,
@@ -53,6 +54,7 @@ interface RecentExam {
   subject: string | null;
   grade: string | null;
   standard_type: string;
+  exam_questions?: { count: number }[] | null;
 }
 
 async function DashboardContent() {
@@ -78,7 +80,10 @@ async function DashboardContent() {
       .order("created_at", { ascending: false }),
     supabase
       .from("exams")
-      .select("id, title, subject, grade, standard_type", { count: "exact" })
+      .select(
+        "id, title, subject, grade, standard_type, exam_questions(count)",
+        { count: "exact" }
+      )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(4),
@@ -91,6 +96,7 @@ async function DashboardContent() {
     allClasses
   );
   const teachingSummary = formatTeachingDefaultsSummary(teachingDefaults);
+  const recommendedStandard = getRecommendedStandard(teachingDefaults);
 
   const rawProfile: ProfileRow = (profileData as ProfileRow | null) ?? {
     id: user.id,
@@ -418,21 +424,39 @@ async function DashboardContent() {
 
                 {recentExams && recentExams.length > 0 ? (
                   <ul className="space-y-2">
-                    {(recentExams as RecentExam[]).map((exam) => (
-                      <li key={exam.id}>
-                        <Link
-                          href={`/exams/matrix?examId=${exam.id}`}
-                          className="flex items-center justify-between rounded-xl border border-zinc-100 bg-[#f7f8fa] px-3.5 py-2.5 text-sm transition hover:border-teal-200 hover:bg-teal-50/40"
+                    {(recentExams as RecentExam[]).map((exam) => {
+                      const qCount = exam.exam_questions?.[0]?.count ?? 0;
+                      return (
+                        <li
+                          key={exam.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-[#f7f8fa] px-3.5 py-2 transition hover:border-teal-200 hover:bg-teal-50/40"
                         >
-                          <span className="truncate font-semibold text-zinc-900">
-                            {exam.title}
-                          </span>
-                          <span className="ml-2 shrink-0 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
-                            {exam.standard_type === "tt27" ? "TT 27" : "CV 7991"}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
+                          <Link
+                            href={`/exams/matrix?examId=${exam.id}`}
+                            className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-sm"
+                          >
+                            <span className="truncate font-semibold text-zinc-900">
+                              {exam.title}
+                            </span>
+                            <span className="shrink-0 rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                              {exam.standard_type === "tt27"
+                                ? "TT 27"
+                                : "CV 7991"}
+                            </span>
+                            <span className="hidden shrink-0 text-[11px] text-zinc-500 sm:inline">
+                              {qCount} câu
+                            </span>
+                          </Link>
+                          <Link
+                            href={`/exams/${exam.id}`}
+                            title={`Mở ngân hàng câu hỏi & AI cho đề ${exam.title}`}
+                            className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 ring-1 ring-zinc-200 transition hover:bg-zinc-900 hover:text-white hover:ring-zinc-900"
+                          >
+                            Câu hỏi &amp; AI
+                          </Link>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <div className="rounded-xl border border-dashed border-zinc-200 bg-[#f7f8fa] p-5 text-center">
@@ -506,45 +530,10 @@ async function DashboardContent() {
               />
             </section>
 
-            <section className="bento-card p-5">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-zinc-900">
-                <BookOpen className="h-4 w-4 text-teal-600" />
-                Tra cứu nhanh Chuẩn đề CV 7991
-              </h2>
-
-              <div className="space-y-2 text-xs">
-                {[
-                  { label: "I.1 Trắc nghiệm A/B/C/D", score: "~3,0 điểm" },
-                  { label: "I.2 Đúng / Sai (4 ý a,b,c,d)", score: "~2,0 điểm" },
-                  { label: "I.3 Trả lời ngắn", score: "~2,0 điểm" },
-                  { label: "II. Tự luận", score: "~3,0 điểm" },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-xl bg-[#f7f8fa] px-3 py-2"
-                  >
-                    <span className="font-medium text-zinc-700">
-                      {item.label}
-                    </span>
-                    <span className="font-semibold text-teal-700">
-                      {item.score}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-3 rounded-xl border border-teal-200/70 bg-teal-50/60 p-3 text-xs text-teal-950">
-                <p className="font-semibold">
-                  Thang điểm lũy tiến câu Đúng/Sai 4 ý:
-                </p>
-                <div className="mt-1.5 grid grid-cols-2 gap-1 text-[11px] text-teal-800">
-                  <span>• Đúng 1 ý: 0,10 điểm</span>
-                  <span>• Đúng 2 ý: 0,25 điểm</span>
-                  <span>• Đúng 3 ý: 0,50 điểm</span>
-                  <span>• Đúng 4 ý: 1,00 điểm</span>
-                </div>
-              </div>
-            </section>
+            <StandardQuickRefCard
+              key={recommendedStandard}
+              initialStandard={recommendedStandard}
+            />
 
             <section className="bento-card p-5">
               <div className="flex items-center justify-between">

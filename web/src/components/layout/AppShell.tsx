@@ -108,6 +108,7 @@ export function AppShell({
         <div className="mt-4">
           <Link
             href="/exams/matrix"
+            prefetch={false}
             onClick={closeDrawer}
             title="Dựng Ma trận mới"
             className={`flex min-h-10 items-center justify-center gap-2 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-zinc-800 ${

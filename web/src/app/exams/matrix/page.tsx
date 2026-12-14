@@ -194,11 +194,12 @@ async function MatrixPageContent({
       ? "advanced"
       : "start";
 
+  const defaultsSignature = `${teachingDefaults.defaultGrade}|${teachingDefaults.defaultClassId}|${teachingDefaults.defaultSubject}`;
   const builderKeySuffix = `${user.id}-${
     requestedId ??
     (requestedClassId
-      ? `class-${requestedClassId}`
-      : `new-${resolvedParams?.mode ?? "auto"}`)
+      ? `class-${requestedClassId}-${defaultsSignature}`
+      : `new-${resolvedParams?.mode ?? "auto"}-${defaultsSignature}`)
   }`;
 
   return (

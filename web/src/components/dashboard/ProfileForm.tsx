@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -12,6 +12,7 @@ import {
   type TeacherClassOption,
   type TeacherTeachingDefaults,
 } from "@/lib/profile/teachingDefaults";
+import { FOCUS_PROFILE_EVENT } from "@/components/dashboard/FocusProfileButton";
 import { CheckCircle2, KeyRound, Loader2, Pencil, Plus, Save, X } from "lucide-react";
 
 interface ProfileFormProps {
@@ -71,6 +72,36 @@ export function ProfileForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [highlightFieldId, setHighlightFieldId] = useState<string | null>(null);
+
+  useEffect(() => {
+    function handleFocusRequest(event: Event) {
+      const detail = (event as CustomEvent<{ fieldId?: string }>).detail;
+      const targetId = detail?.fieldId || "profile-school";
+      setIsEditing(true);
+      setSaved(false);
+      setErrorMsg(null);
+      setHighlightFieldId(targetId);
+
+      // Chờ React gỡ thuộc tính disabled (nếu đang khóa) rồi mới cuộn & đặt con trỏ gõ vào ô
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById(targetId) as HTMLInputElement | null;
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          el.focus({ preventScroll: true });
+        }
+      });
+
+      window.setTimeout(() => {
+        setHighlightFieldId((curr) => (curr === targetId ? null : curr));
+      }, 2200);
+    }
+
+    window.addEventListener(FOCUS_PROFILE_EVENT, handleFocusRequest);
+    return () => {
+      window.removeEventListener(FOCUS_PROFILE_EVENT, handleFocusRequest);
+    };
+  }, []);
 
   const hasCreatedClasses = classes.length > 0;
   const classGrades = getAvailableGradesFromClasses(classes);
@@ -242,7 +273,11 @@ export function ProfileForm({
               setSaved(false);
             }}
             placeholder="VD: Thầy Nguyễn Văn A"
-            className={inputClass}
+            className={`${inputClass} ${
+              highlightFieldId === "profile-fullname"
+                ? "border-teal-500 ring-4 ring-teal-500/25"
+                : ""
+            }`}
           />
         </div>
 
@@ -263,7 +298,11 @@ export function ProfileForm({
               setSaved(false);
             }}
             placeholder="VD: Trường THCS Lê Quý Đôn"
-            className={inputClass}
+            className={`${inputClass} ${
+              highlightFieldId === "profile-school"
+                ? "border-teal-500 ring-4 ring-teal-500/25"
+                : ""
+            }`}
           />
         </div>
 

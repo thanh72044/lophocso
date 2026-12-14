@@ -1005,6 +1005,7 @@ export function ClassesManager({
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/exams/matrix?classId=${encodeURIComponent(selectedClass.id)}`}
+                      prefetch={false}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800"
                     >
                       <FileSpreadsheet className="h-4 w-4 text-teal-400" />

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/AppShell";
 import { ProfileForm } from "@/components/dashboard/ProfileForm";
+import { FocusProfileButton } from "@/components/dashboard/FocusProfileButton";
 import { StandardQuickRefCard } from "@/components/dashboard/StandardQuickRefCard";
 import {
   hasProAccess,
@@ -133,13 +134,25 @@ async function DashboardContent() {
       ? "Thiếu tên trường"
       : "Thiếu họ tên GV";
 
-  const onboardingSteps = [
+  const onboardingSteps: {
+    done: boolean;
+    title: string;
+    desc: string;
+    badge: string;
+    href?: string;
+    prefetch?: boolean;
+    focusFieldId?: "profile-school" | "profile-fullname";
+  }[] = [
     {
       done: profileStepDone,
       title: "1. Cập nhật Hồ sơ, Trường & Khối / Lớp / Môn mặc định",
       desc: "Tự động điền sẵn tiêu đề, Khối, Lớp, Môn học cho bản nháp Ma trận và file Word (.docx).",
       badge: profileStepBadge,
-      href: profileStepDone ? undefined : "#profile-school",
+      focusFieldId: profileStepDone
+        ? undefined
+        : !hasSchool
+          ? "profile-school"
+          : "profile-fullname",
     },
     {
       done: totalClasses > 0,
@@ -154,6 +167,7 @@ async function DashboardContent() {
       desc: "Điền nội dung trực tiếp trên khung dựng sẵn và tải file Word chuẩn A4.",
       badge: totalExams > 0 ? `${totalExams} hồ sơ` : "Dựng Ma trận →",
       href: "/exams/matrix",
+      prefetch: false,
     },
   ];
 
@@ -199,6 +213,7 @@ async function DashboardContent() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link
                     href="/exams/matrix"
+                    prefetch={false}
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2 text-xs font-bold text-zinc-950 transition hover:bg-teal-400"
                   >
                     <Plus className="h-4 w-4" />
@@ -321,9 +336,15 @@ async function DashboardContent() {
                       </div>
                     </div>
 
-                    {step.href ? (
+                    {step.focusFieldId ? (
+                      <FocusProfileButton
+                        fieldId={step.focusFieldId}
+                        label={step.badge}
+                      />
+                    ) : step.href ? (
                       <Link
                         href={step.href}
+                        prefetch={step.prefetch}
                         className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                           step.done
                             ? "bg-teal-100 text-teal-800 hover:bg-teal-200/80"
@@ -384,6 +405,7 @@ async function DashboardContent() {
                         </Link>
                         <Link
                           href={`/exams/matrix?classId=${encodeURIComponent(cls.id)}`}
+                          prefetch={false}
                           title={`Soạn Ma trận cho lớp ${cls.name}`}
                           className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 ring-1 ring-zinc-200 transition hover:bg-teal-600 hover:text-white hover:ring-teal-600"
                         >
@@ -461,11 +483,13 @@ async function DashboardContent() {
                 ) : (
                   <div className="rounded-xl border border-dashed border-zinc-200 bg-[#f7f8fa] p-5 text-center">
                     <p className="text-xs text-zinc-500">
-                      Chưa có hồ sơ nào. Mở khung dựng sẵn và điền nội dung trực
-                      tiếp.
+                      Chưa có hồ sơ nào. Sau khi bấm <strong>Lưu bản nháp</strong>{" "}
+                      Ma trận, đề sẽ hiện tại đây kèm số câu hỏi và nút mở nhanh{" "}
+                      <strong>Câu hỏi &amp; AI</strong>.
                     </p>
                     <Link
                       href="/exams/matrix"
+                      prefetch={false}
                       className="mt-3 inline-flex items-center rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800"
                     >
                       + Dựng Ma trận đầu tiên

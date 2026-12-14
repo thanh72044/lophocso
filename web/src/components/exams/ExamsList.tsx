@@ -133,7 +133,11 @@ export function ExamsList({
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             Về trang chủ
           </Link>
-          <Link href="/exams/matrix" className="desk-button desk-button-primary">
+          <Link
+            href="/exams/matrix"
+            prefetch={false}
+            className="desk-button desk-button-primary"
+          >
             <Plus className="h-4 w-4" />
             Mở khung mới
           </Link>
@@ -222,6 +226,7 @@ export function ExamsList({
           </p>
           <Link
             href="/exams/matrix"
+            prefetch={false}
             className="desk-button desk-button-primary mt-5"
           >
             <Plus className="h-4 w-4" />

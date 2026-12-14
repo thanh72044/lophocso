@@ -4,9 +4,15 @@ import {
   getPrimaryPeriodicSubjects,
   getStandardForGrade,
 } from "@/lib/exams/assessmentRules";
-import type { StandardType } from "@/lib/exams/matrix";
+import { createDocumentProfile } from "@/lib/exams/documentProfile";
+import {
+  COGNITIVE_LEVELS,
+  QUESTION_TYPES,
+  type StandardType,
+} from "@/lib/exams/matrix";
 import {
   createFormDraft,
+  getDefaultGuidance,
   type MatrixDraft,
 } from "@/lib/exams/matrixTemplates";
 
@@ -190,12 +196,14 @@ export function getGradeOptionsForMatrix(
   classes: readonly TeacherClassOption[],
   currentGrade = ""
 ): { grades: string[]; restrictedToClasses: boolean } {
-  const classGrades = getAvailableGradesFromClasses(classes, standard);
-  if (classGrades.length > 0) {
+  // Lấy toàn bộ khối thuộc các lớp giáo viên đã tạo (cả Tiểu học lẫn THCS/THPT)
+  // để đổi sang khối cấp khác ngay trên Ma trận sẽ tự chuyển chuẩn TT 27 <-> CV 7991
+  const allClassGrades = getAvailableGradesFromClasses(classes);
+  if (allClassGrades.length > 0) {
     const combined =
-      currentGrade.trim() && !classGrades.includes(currentGrade.trim())
-        ? [currentGrade.trim(), ...classGrades]
-        : classGrades;
+      currentGrade.trim() && !allClassGrades.includes(currentGrade.trim())
+        ? [currentGrade.trim(), ...allClassGrades]
+        : allClassGrades;
     return { grades: sortGradesOrder(combined), restrictedToClasses: true };
   }
 
@@ -208,6 +216,140 @@ export function getGradeOptionsForMatrix(
       ? [currentGrade.trim(), ...fallback]
       : fallback;
   return { grades: combined, restrictedToClasses: false };
+}
+
+/**
+ * Tự động đồng bộ Khối, Lớp áp dụng VÀ chuyển chuẩn Ma trận (TT 27 <-> CV 7991)
+ * khi giáo viên đổi sang Khối/Lớp thuộc cấp học khác ngay trên tờ Ma trận.
+ */
+export function applyGradeOrClassSelectionToDraft(
+  draft: MatrixDraft,
+  selection: {
+    grade?: string;
+    selectedClass?: TeacherClassOption | null;
+    clearClass?: boolean;
+  },
+  allClasses: readonly TeacherClassOption[]
+): MatrixDraft {
+  const nextGrade = selection.selectedClass
+    ? getClassEffectiveGrade(selection.selectedClass) || draft.grade
+    : selection.grade !== undefined
+      ? selection.grade
+      : draft.grade;
+
+  let nextLinkedClass = draft.matrix.linkedClass;
+  if (selection.clearClass) {
+    nextLinkedClass = undefined;
+  } else if (selection.selectedClass) {
+    nextLinkedClass = {
+      id: selection.selectedClass.id,
+      name: selection.selectedClass.name.trim(),
+    };
+  } else if (selection.grade !== undefined && allClasses.length > 0) {
+    const matching = nextGrade
+      ? allClasses.filter((cls) => {
+          const g = getClassEffectiveGrade(cls);
+          return !g || g === nextGrade;
+        })
+      : [];
+    const currentStillMatches =
+      nextLinkedClass?.id &&
+      matching.some((cls) => cls.id === nextLinkedClass?.id);
+    if (!currentStillMatches) {
+      if (matching.length === 1) {
+        nextLinkedClass = {
+          id: matching[0].id,
+          name: matching[0].name.trim(),
+        };
+      } else {
+        nextLinkedClass = undefined;
+      }
+    }
+  }
+
+  const gradeNum = getGradeNumber(nextGrade);
+  const targetStandard: StandardType =
+    gradeNum >= 1 && gradeNum <= 12
+      ? getStandardForGrade(nextGrade)
+      : draft.matrix.standard;
+
+  const standardChanged = targetStandard !== draft.matrix.standard;
+
+  let nextMatrix = draft.matrix;
+  let nextDuration = draft.durationMinutes;
+  let nextSubject = draft.subject;
+
+  if (standardChanged) {
+    const isBlankTopics = draft.matrix.topics.every(
+      (row) =>
+        !row.topic.trim() &&
+        !row.content.trim() &&
+        !row.requirement.trim() &&
+        COGNITIVE_LEVELS.every((lvl) => !row.requirements[lvl]?.trim())
+    );
+
+    if (isBlankTopics) {
+      const fresh = createFormDraft(targetStandard);
+      nextMatrix = fresh.matrix;
+      nextDuration = targetStandard === "tt27" ? 40 : 45;
+    } else {
+      const hasTrueFalseUsed = draft.matrix.topics.some((row) =>
+        COGNITIVE_LEVELS.some(
+          (lvl) => (row.counts.true_false_4?.[lvl] ?? 0) > 0
+        )
+      );
+      const nextEnabledTypes =
+        targetStandard === "tt27"
+          ? (draft.matrix.enabledTypes ?? [...QUESTION_TYPES]).filter(
+              (type) => type !== "true_false_4" || hasTrueFalseUsed
+            )
+          : draft.matrix.enabledTypes ?? [...QUESTION_TYPES];
+      nextMatrix = {
+        ...draft.matrix,
+        standard: targetStandard,
+        enabledTypes: nextEnabledTypes,
+        guidanceReference: getDefaultGuidance(nextGrade),
+        documentProfile: createDocumentProfile(targetStandard),
+      };
+    }
+
+    if (
+      nextSubject &&
+      !isSubjectCompatibleWithDraft(nextSubject, targetStandard, nextGrade)
+    ) {
+      nextSubject = "";
+    }
+  }
+
+  const finalMatrix = { ...nextMatrix };
+  if (nextLinkedClass) {
+    finalMatrix.linkedClass = nextLinkedClass;
+  } else {
+    delete finalMatrix.linkedClass;
+  }
+
+  // Nếu tiêu đề vẫn là tiêu đề tự sinh mặc định thì cập nhật nhẹ theo lớp/khối mới
+  const isAutoTitle =
+    !draft.title.trim() ||
+    draft.title.trim() === "Đề kiểm tra" ||
+    draft.title.trim().startsWith("Đề kiểm tra ");
+  const nextTitle =
+    isAutoTitle && (nextSubject || nextGrade || nextLinkedClass?.name)
+      ? buildLinkedDraftTitle({
+          subject: nextSubject,
+          grade: nextGrade,
+          className: nextLinkedClass?.name ?? "",
+        })
+      : draft.title;
+
+  return {
+    ...draft,
+    title: nextTitle,
+    subject: nextSubject,
+    grade: nextGrade,
+    durationMinutes: nextDuration,
+    matrix: finalMatrix,
+  };
 }
 
 export function getRecommendedStandard(

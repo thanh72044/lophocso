@@ -45,9 +45,9 @@ import {
   GRADE_GROUPS,
 } from "@/lib/constants/grades";
 import {
+  applyGradeOrClassSelectionToDraft,
   applyTeachingDefaultsToDraft,
   getClassEffectiveGrade,
-  getClassesForStandard,
   getGradeOptionsForMatrix,
   getRecommendedStandard,
   getSubjectOptionsForMatrix,
@@ -433,13 +433,20 @@ export function MatrixBuilder({
   }
 
   function applyDraft(draft: MatrixDraft) {
+    const standardSwitched = draft.matrix.standard !== matrix.standard;
     setTitle(draft.title);
     setSubject(draft.subject);
     setGrade(draft.grade);
     setDurationMinutes(draft.durationMinutes);
     setMatrixState(draft.matrix);
-    setSuccessMsg(null);
     setErrorMsg(null);
+    setSuccessMsg(
+      standardSwitched
+        ? draft.matrix.standard === "tt27"
+          ? `Đã tự động chuyển sang khung Tiểu học (Thông tư 27) khớp với ${draft.grade || "khối đã chọn"}.`
+          : `Đã tự động chuyển sang khung THCS / THPT (Công văn 7991) khớp với ${draft.grade || "khối đã chọn"}.`
+        : null
+    );
   }
 
   function changeDocumentProfile(profile: DocumentProfile) {
@@ -528,7 +535,7 @@ export function MatrixBuilder({
     setView("quick");
   }} />;
 
-  const standardClasses = getClassesForStandard(classes, matrix.standard);
+  const availableClasses = classes;
   const { grades: matrixGrades, restrictedToClasses } = getGradeOptionsForMatrix(
     matrix.standard,
     classes,
@@ -540,10 +547,10 @@ export function MatrixBuilder({
     subject
   );
   const showAdvancedClassSelector =
-    standardClasses.length > 0 || Boolean(matrix.linkedClass?.name);
+    availableClasses.length > 0 || Boolean(matrix.linkedClass?.name);
   const selectedAdvancedClassValue = (() => {
     if (!matrix.linkedClass?.name) return "";
-    const matched = standardClasses.find(
+    const matched = availableClasses.find(
       (cls) =>
         (matrix.linkedClass?.id && cls.id === matrix.linkedClass.id) ||
         cls.name.trim().toLowerCase() ===
@@ -553,55 +560,49 @@ export function MatrixBuilder({
   })();
 
   function handleAdvancedClassChange(nextVal: string) {
+    const currentDraft: MatrixDraft = {
+      title,
+      subject,
+      grade,
+      durationMinutes,
+      matrix,
+    };
     if (!nextVal) {
-      setMatrix((prev) => {
-        const rest = { ...prev };
-        delete rest.linkedClass;
-        return rest;
-      });
+      applyDraft(
+        applyGradeOrClassSelectionToDraft(
+          currentDraft,
+          { clearClass: true },
+          availableClasses
+        )
+      );
       return;
     }
-    const picked = standardClasses.find((cls) => cls.id === nextVal);
+    const picked = availableClasses.find((cls) => cls.id === nextVal);
     if (!picked) return;
-    const effectiveGrade = getClassEffectiveGrade(picked);
-    if (effectiveGrade) setGrade(effectiveGrade);
-    setMatrix((prev) => ({
-      ...prev,
-      linkedClass: { id: picked.id, name: picked.name.trim() },
-    }));
+    applyDraft(
+      applyGradeOrClassSelectionToDraft(
+        currentDraft,
+        { selectedClass: picked },
+        availableClasses
+      )
+    );
   }
 
   function handleAdvancedGradeChange(nextGrade: string) {
-    setGrade(nextGrade);
-    if (!standardClasses.length) {
-      markMetadataChanged();
-      return;
-    }
-    const matching = nextGrade
-      ? standardClasses.filter((cls) => {
-          const g = getClassEffectiveGrade(cls);
-          return !g || g === nextGrade;
-        })
-      : [];
-    const currentStillMatches =
-      matrix.linkedClass?.id &&
-      matching.some((cls) => cls.id === matrix.linkedClass?.id);
-    if (!currentStillMatches) {
-      if (matching.length === 1) {
-        setMatrix((prev) => ({
-          ...prev,
-          linkedClass: { id: matching[0].id, name: matching[0].name.trim() },
-        }));
-      } else {
-        setMatrix((prev) => {
-          const rest = { ...prev };
-          delete rest.linkedClass;
-          return rest;
-        });
-      }
-      return;
-    }
-    markMetadataChanged();
+    const currentDraft: MatrixDraft = {
+      title,
+      subject,
+      grade,
+      durationMinutes,
+      matrix,
+    };
+    applyDraft(
+      applyGradeOrClassSelectionToDraft(
+        currentDraft,
+        { grade: nextGrade },
+        availableClasses
+      )
+    );
   }
 
   const linkedClassBadge =
@@ -908,7 +909,7 @@ export function MatrixBuilder({
                       {matrix.linkedClass.name}
                     </option>
                   )}
-                {standardClasses.map((cls) => {
+                {availableClasses.map((cls) => {
                   const effectiveGrade = getClassEffectiveGrade(cls);
                   return (
                     <option key={cls.id} value={cls.id}>

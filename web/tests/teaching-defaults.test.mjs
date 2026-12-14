@@ -133,8 +133,8 @@ test("getGradeOptionsForMatrix khóa đúng khối theo danh sách lớp đã t�
   assert.equal(withSaved.restrictedToClasses, true);
   assert.deepEqual(withSaved.grades, ["Lớp 7", "Lớp 8"]);
 
-  // Khi mở khung Tiểu học (chưa tạo lớp Tiểu học nào) -> fallback đủ Lớp 1–5
-  const primaryFallback = defaults.getGradeOptionsForMatrix("tt27", oneClass, "");
+  // Khi chưa tạo lớp nào -> fallback đủ Lớp 1–5 cho Tiểu học
+  const primaryFallback = defaults.getGradeOptionsForMatrix("tt27", [], "");
   assert.equal(primaryFallback.restrictedToClasses, false);
   assert.deepEqual(primaryFallback.grades, [
     "Lớp 1",
@@ -144,9 +144,77 @@ test("getGradeOptionsForMatrix khóa đúng khối theo danh sách lớp đã t�
     "Lớp 5",
   ]);
 
+  // Khi giáo viên tạo cả lớp Tiểu học (3/2) và THCS (8A1) -> hiện đủ khối của các lớp đã tạo để chuyển qua lại
+  const multiStage = [
+    { id: "cls-3", name: "3/2", grade: "Lớp 3" },
+    { id: "cls-8", name: "8A1", grade: "Lớp 8" },
+  ];
+  assert.deepEqual(
+    defaults.getGradeOptionsForMatrix("cv7991", multiStage, "Lớp 8").grades,
+    ["Lớp 3", "Lớp 8"]
+  );
+
   const secSubjects = defaults.getSubjectOptionsForMatrix("cv7991", "Lớp 8", "");
   assert.ok(secSubjects.includes("Toán"));
   assert.ok(!secSubjects.some((s) => s.includes("Tiểu học")));
+});
+
+test("applyGradeOrClassSelectionToDraft tự chuyển chuẩn Ma trận TT 27 <-> CV 7991 khi đổi sang lớp cấp học khác", () => {
+  const classes = [
+    { id: "cls-3", name: "3/2", grade: "Lớp 3" },
+    { id: "cls-8", name: "8A1", grade: "Lớp 8" },
+  ];
+
+  // Đang ở Ma trận THCS (Lớp 8, CV 7991, môn Vật lí) -> chọn lớp 3/2 (Lớp 3 Tiểu học)
+  const thcsDraft = defaults.createDraftForClass(classes[1], {
+    defaultGrade: "Lớp 8",
+    defaultClassId: "cls-8",
+    defaultClassName: "8A1",
+    defaultSubject: "Vật lí",
+  });
+  assert.equal(thcsDraft.matrix.standard, "cv7991");
+
+  const switchedToPrimary = defaults.applyGradeOrClassSelectionToDraft(
+    thcsDraft,
+    { selectedClass: classes[0] },
+    classes
+  );
+  assert.equal(switchedToPrimary.matrix.standard, "tt27");
+  assert.equal(switchedToPrimary.grade, "Lớp 3");
+  assert.equal(switchedToPrimary.durationMinutes, 40);
+  assert.equal(switchedToPrimary.subject, ""); // Vật lí không phải môn Tiểu học -> tự xóa tránh lệch
+  assert.deepEqual(switchedToPrimary.matrix.linkedClass, {
+    id: "cls-3",
+    name: "3/2",
+  });
+  assert.equal(switchedToPrimary.matrix.documentProfile.orientation, "portrait");
+
+  // Đổi ngược từ Lớp 3 (TT 27) về Khối Lớp 8 -> tự chuyển về CV 7991 và tự gắn lớp 8A1
+  const switchedBack = defaults.applyGradeOrClassSelectionToDraft(
+    { ...switchedToPrimary, subject: "Toán" },
+    { grade: "Lớp 8" },
+    classes
+  );
+  assert.equal(switchedBack.matrix.standard, "cv7991");
+  assert.equal(switchedBack.grade, "Lớp 8");
+  assert.equal(switchedBack.subject, "Toán"); // Toán hợp lệ cả 2 cấp -> giữ nguyên
+  assert.equal(switchedBack.durationMinutes, 45);
+  assert.deepEqual(switchedBack.matrix.linkedClass, {
+    id: "cls-8",
+    name: "8A1",
+  });
+  assert.equal(switchedBack.matrix.documentProfile.orientation, "landscape");
+
+  // Nếu giáo viên đã gõ nội dung chủ đề -> chuyển cấp vẫn giữ nguyên nội dung đã gõ
+  const filledDraft = structuredClone(thcsDraft);
+  filledDraft.matrix.topics[0].topic = "Chủ đề đã soạn";
+  const preservedSwitch = defaults.applyGradeOrClassSelectionToDraft(
+    filledDraft,
+    { selectedClass: classes[0] },
+    classes
+  );
+  assert.equal(preservedSwitch.matrix.standard, "tt27");
+  assert.equal(preservedSwitch.matrix.topics[0].topic, "Chủ đề đã soạn");
 });
 
 test("createDraftForClass và normalizeLoadedMatrix giữ trọn vẹn thông tin lớp liên kết", () => {

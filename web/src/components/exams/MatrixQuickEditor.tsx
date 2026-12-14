@@ -20,8 +20,8 @@ import type { MatrixDraft } from "@/lib/exams/matrixTemplates";
 import type { MatrixValidationIssue } from "@/lib/exams/matrixValidation";
 import { matrixFields } from "@/lib/exams/matrixFields";
 import {
+  applyGradeOrClassSelectionToDraft,
   getClassEffectiveGrade,
-  getClassesForStandard,
   getGradeOptionsForMatrix,
   getSubjectOptionsForMatrix,
   type TeacherClassOption,
@@ -66,7 +66,7 @@ export function MatrixQuickEditor({
   const hasEssay = types.includes("essay");
   const specHeaderRows = types.length === 0 ? 1 : hasObjective ? 4 : 3;
   const summary = calculateMatrixSummary(matrix);
-  const standardClasses = getClassesForStandard(classes, matrix.standard);
+  const availableClasses = classes;
   const { grades, restrictedToClasses } = getGradeOptionsForMatrix(
     matrix.standard,
     classes,
@@ -78,10 +78,10 @@ export function MatrixQuickEditor({
     draft.subject
   );
   const showClassSelector =
-    standardClasses.length > 0 || Boolean(matrix.linkedClass?.name);
+    availableClasses.length > 0 || Boolean(matrix.linkedClass?.name);
   const selectedClassValue = (() => {
     if (!matrix.linkedClass?.name) return "";
-    const matched = standardClasses.find(
+    const matched = availableClasses.find(
       (cls) =>
         (matrix.linkedClass?.id && cls.id === matrix.linkedClass.id) ||
         cls.name.trim().toLowerCase() ===
@@ -92,52 +92,34 @@ export function MatrixQuickEditor({
 
   function handleSelectClass(nextVal: string) {
     if (!nextVal) {
-      const rest = { ...matrix };
-      delete rest.linkedClass;
-      change({ ...draft, matrix: rest });
+      change(
+        applyGradeOrClassSelectionToDraft(
+          draft,
+          { clearClass: true },
+          availableClasses
+        )
+      );
       return;
     }
-    const picked = standardClasses.find((cls) => cls.id === nextVal);
+    const picked = availableClasses.find((cls) => cls.id === nextVal);
     if (!picked) return;
-    const effectiveGrade = getClassEffectiveGrade(picked);
-    change({
-      ...draft,
-      grade: effectiveGrade || draft.grade,
-      matrix: {
-        ...matrix,
-        linkedClass: { id: picked.id, name: picked.name.trim() },
-      },
-    });
+    change(
+      applyGradeOrClassSelectionToDraft(
+        draft,
+        { selectedClass: picked },
+        availableClasses
+      )
+    );
   }
 
   function handleSelectGrade(nextGrade: string) {
-    if (!standardClasses.length) {
-      change({ ...draft, grade: nextGrade });
-      return;
-    }
-    const matching = nextGrade
-      ? standardClasses.filter((cls) => {
-          const g = getClassEffectiveGrade(cls);
-          return !g || g === nextGrade;
-        })
-      : [];
-    const currentStillMatches =
-      matrix.linkedClass?.id &&
-      matching.some((cls) => cls.id === matrix.linkedClass?.id);
-    let nextMatrix = matrix;
-    if (!currentStillMatches) {
-      if (matching.length === 1) {
-        nextMatrix = {
-          ...matrix,
-          linkedClass: { id: matching[0].id, name: matching[0].name.trim() },
-        };
-      } else if (matrix.linkedClass) {
-        const rest = { ...matrix };
-        delete rest.linkedClass;
-        nextMatrix = rest;
-      }
-    }
-    change({ ...draft, grade: nextGrade, matrix: nextMatrix });
+    change(
+      applyGradeOrClassSelectionToDraft(
+        draft,
+        { grade: nextGrade },
+        availableClasses
+      )
+    );
   }
 
   function change(next: MatrixDraft) {
@@ -282,7 +264,7 @@ export function MatrixQuickEditor({
                         {matrix.linkedClass.name}
                       </option>
                     )}
-                  {standardClasses.map((cls) => {
+                  {availableClasses.map((cls) => {
                     const effectiveGrade = getClassEffectiveGrade(cls);
                     return (
                       <option key={cls.id} value={cls.id}>

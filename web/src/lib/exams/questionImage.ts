@@ -108,9 +108,9 @@ export async function processQuestionImageFile(file: File): Promise<string> {
   }
 
   const candidates = [
-    canvas.toDataURL("image/webp", 0.84),
-    canvas.toDataURL("image/jpeg", 0.82),
-    canvas.toDataURL("image/jpeg", 0.68),
+    canvas.toDataURL("image/jpeg", 0.86),
+    canvas.toDataURL("image/jpeg", 0.74),
+    canvas.toDataURL("image/jpeg", 0.62),
   ];
 
   for (const dataUrl of candidates) {

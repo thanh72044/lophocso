@@ -3,7 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/AppShell";
 import { QuestionBankWorkspace } from "@/components/exams/QuestionBankWorkspace";
-import { isAdminUser, resolveUserRole } from "@/lib/auth/permissions";
+import {
+  getPlanLimits,
+  hasProAccess,
+  isAdminUser,
+  resolveUserRole,
+} from "@/lib/auth/permissions";
 import { normalizeLoadedMatrix, type StandardType } from "@/lib/exams/matrix";
 import { normalizeQuestionRow } from "@/lib/exams/questions";
 import { extractLinkedClassFromMatrixJson } from "@/lib/profile/teachingDefaults";
@@ -98,6 +103,8 @@ async function ExamQuestionBankContent({
     (questionRows as Record<string, unknown>[] | null) ?? []
   ).map(normalizeQuestionRow);
 
+  const planLimits = getPlanLimits(profile);
+
   return (
     <AppShell
       fullName={profile.full_name ?? ""}
@@ -126,6 +133,8 @@ async function ExamQuestionBankContent({
           }}
           initialQuestions={initialQuestions}
           isAdmin={isAdminUser(profile)}
+          isPro={hasProAccess(profile)}
+          maxExamVariants={planLimits.maxExamVariants}
           initialAiCredits={profile.ai_credits}
         />
       </main>

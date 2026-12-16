@@ -35,6 +35,7 @@ import { GRADE_GROUPS } from "@/lib/constants/grades";
 import { getSubjectOptionsForGrade } from "@/lib/profile/teachingDefaults";
 import { MathText } from "./MathText";
 import { QuestionEditorModal } from "./QuestionEditorModal";
+import { ExamExportModal } from "./ExamExportModal";
 import {
   AlertCircle,
   ArrowDown,
@@ -42,6 +43,7 @@ import {
   ArrowUp,
   CheckCircle2,
   CopyPlus,
+  Download,
   FileSpreadsheet,
   Loader2,
   Pencil,
@@ -84,6 +86,8 @@ interface QuestionBankWorkspaceProps {
   exam: ExamSummaryPayload;
   initialQuestions: ExamQuestionRecord[];
   isAdmin: boolean;
+  isPro?: boolean;
+  maxExamVariants?: number;
   initialAiCredits: number;
 }
 
@@ -92,6 +96,8 @@ export function QuestionBankWorkspace({
   exam,
   initialQuestions,
   isAdmin,
+  isPro = isAdmin,
+  maxExamVariants = isPro ? 12 : 2,
   initialAiCredits,
 }: QuestionBankWorkspaceProps) {
   const router = useRouter();
@@ -134,6 +140,7 @@ export function QuestionBankWorkspace({
     draft: QuestionDraftInput;
   } | null>(null);
   const [savingQuestion, setSavingQuestion] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -557,6 +564,20 @@ export function QuestionBankWorkspace({
           >
             <Sparkles aria-hidden="true" className="h-4 w-4 text-teal-300" />
             AI sinh câu theo Ma trận
+          </button>
+          <button
+            type="button"
+            disabled={questions.length === 0}
+            onClick={() => setShowExportModal(true)}
+            title={
+              questions.length === 0
+                ? "Hãy thêm ít nhất 1 câu hỏi để trộn & xuất file Word đề thi"
+                : "Trộn nhiều mã đề và tải file Word Đề thi + Bảng đáp án (0đ AI)"
+            }
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Download aria-hidden="true" className="h-4 w-4" />
+            Trộn &amp; Xuất đề Word
           </button>
         </div>
       </section>
@@ -1312,6 +1333,18 @@ export function QuestionBankWorkspace({
           saving={savingQuestion}
           onCancel={() => setEditorState(null)}
           onSubmit={handleSaveQuestion}
+        />
+      )}
+
+      {showExportModal && (
+        <ExamExportModal
+          examId={exam.id}
+          examTitle={exam.title}
+          totalQuestions={questions.length}
+          targetQuestions={stats.totalTarget}
+          isPro={isPro}
+          maxExamVariants={maxExamVariants}
+          onClose={() => setShowExportModal(false)}
         />
       )}
     </div>

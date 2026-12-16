@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   COGNITIVE_LEVELS,
   QUESTION_TYPES,
@@ -14,8 +14,10 @@ import {
   OPTION_LETTERS,
   STATEMENT_LETTERS,
   createDefaultAnswerData,
+  extractQuestionImage,
   normalizeAnswerData,
   validateQuestionDraft,
+  withQuestionImage,
   type EssayAnswerData,
   type MultipleChoiceAnswerData,
   type QuestionAnswerData,
@@ -23,8 +25,21 @@ import {
   type ShortAnswerData,
   type TrueFalse4AnswerData,
 } from "@/lib/exams/questions";
+import {
+  extractImageFileFromClipboard,
+  processQuestionImageFile,
+} from "@/lib/exams/questionImage";
 import { MathText } from "./MathText";
-import { AlertCircle, Check, Loader2, Save, X } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ImagePlus,
+  Loader2,
+  Save,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 
 const MATH_SNIPPETS = [
   { label: "Phân số", snippet: "$\\frac{a}{b}$" },
@@ -77,9 +92,52 @@ export function QuestionEditorModal({
     return sa.acceptVariants.join("; ");
   });
   const [explanation, setExplanation] = useState(initialDraft.explanation);
+  const initialImage = extractQuestionImage(initialDraft.answer_data);
+  const [imageUrl, setImageUrl] = useState<string>(initialImage.imageUrl ?? "");
+  const [imageCaption, setImageCaption] = useState<string>(
+    initialImage.imageCaption ?? ""
+  );
+  const [processingImage, setProcessingImage] = useState(false);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const levelLabels = getCognitiveSelectLabels(standard);
+
+  async function handleAttachImageFile(file: File | null) {
+    if (!file) return;
+    setErrorMsg(null);
+    setProcessingImage(true);
+    try {
+      const dataUrl = await processQuestionImageFile(file);
+      setImageUrl(dataUrl);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Không thể xử lý hình ảnh này."
+      );
+    } finally {
+      setProcessingImage(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
+
+  function handlePasteImage(e: React.ClipboardEvent) {
+    const pastedFile = extractImageFileFromClipboard(e.clipboardData);
+    if (!pastedFile) return;
+    e.preventDefault();
+    void handleAttachImageFile(pastedFile);
+  }
+
+  function handleDropImage(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setIsDraggingImage(false);
+    const droppedFile = e.dataTransfer.files?.[0] ?? null;
+    if (droppedFile) {
+      void handleAttachImageFile(droppedFile);
+    }
+  }
 
   function handleChangeType(nextType: QuestionType) {
     if (nextType === questionType) return;
@@ -118,13 +176,18 @@ export function QuestionEditorModal({
       };
     }
 
+    const answerWithImage = withQuestionImage(
+      normalizeAnswerData(questionType, finalAnswerData),
+      imageUrl ? { imageUrl, imageCaption } : {}
+    );
+
     const draft: QuestionDraftInput = {
       topic: topic.trim() || topicOptions[0] || "Chủ đề chung",
       question_type: questionType,
       cognitive_level: cognitiveLevel,
       points,
       content: content.trim(),
-      answer_data: normalizeAnswerData(questionType, finalAnswerData),
+      answer_data: answerWithImage,
       explanation: explanation.trim(),
     };
 
@@ -192,6 +255,7 @@ export function QuestionEditorModal({
 
         <form
           onSubmit={handleFormSubmit}
+          onPaste={handlePasteImage}
           className="max-h-[80vh] space-y-4 overflow-y-auto px-6 py-5"
         >
           {errorMsg && (
@@ -309,6 +373,122 @@ export function QuestionEditorModal({
                   Xem trước công thức
                 </p>
                 <MathText text={content} />
+              </div>
+            )}
+          </div>
+
+          {/* Hình ảnh minh họa (tùy chọn — chọn từ máy, kéo thả hoặc dán Ctrl+V) */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-zinc-700">
+                Hình ảnh minh họa (tùy chọn)
+              </span>
+              <span className="text-[11px] text-zinc-500">
+                Chọn ảnh PNG/JPG/WebP hoặc bấm <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-700">Ctrl + V</kbd> để dán ảnh chụp màn hình
+              </span>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={(e) =>
+                void handleAttachImageFile(e.target.files?.[0] ?? null)
+              }
+              className="hidden"
+            />
+
+            {imageUrl ? (
+              <div className="rounded-xl border border-zinc-200 bg-[#f7f8fa]/70 p-3.5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                  <div className="flex max-h-52 items-center justify-center overflow-hidden rounded-lg border border-zinc-200 bg-white p-2 sm:w-56 sm:shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imageUrl}
+                      alt={imageCaption || "Hình minh họa câu hỏi"}
+                      className="max-h-48 w-auto max-w-full rounded object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <label className="block text-xs font-semibold text-zinc-700">
+                      Chú thích hình ảnh (không bắt buộc)
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={imageCaption}
+                        onChange={(e) => setImageCaption(e.target.value)}
+                        placeholder="VD: Hình 1: Tam giác ABC vuông tại A"
+                        className="desk-field mt-1"
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={processingImage}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 disabled:opacity-50"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        Đổi ảnh khác
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingImage}
+                        onClick={() => {
+                          setImageUrl("");
+                          setImageCaption("");
+                        }}
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Xóa ảnh
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingImage(true);
+                }}
+                onDragLeave={() => setIsDraggingImage(false)}
+                onDrop={handleDropImage}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 transition ${
+                  isDraggingImage
+                    ? "border-teal-500 bg-teal-50/70"
+                    : "border-zinc-300 bg-[#f7f8fa]/60 hover:border-teal-400"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-xs text-zinc-600">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-teal-700 ring-1 ring-zinc-200">
+                    {processingImage ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div>
+                    <p className="font-semibold text-zinc-800">
+                      {processingImage
+                        ? "Đang nén và tối ưu hình ảnh..."
+                        : "Chưa có hình minh họa cho câu hỏi này"}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      Kéo thả ảnh vào đây, chọn từ máy hoặc chụp màn hình rồi nhấn Ctrl + V.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={processingImage}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800 disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Chọn ảnh từ máy
+                </button>
               </div>
             )}
           </div>
@@ -506,7 +686,7 @@ export function QuestionEditorModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || processingImage}
               className="desk-button desk-button-primary text-xs"
             >
               {saving ? (

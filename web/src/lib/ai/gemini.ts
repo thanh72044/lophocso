@@ -289,11 +289,23 @@ export async function generateQuestionVariantWithGemini(params: {
   original: QuestionDraftInput;
 }): Promise<{ question: QuestionDraftInput; tokensUsed: number }> {
   const { original } = params;
+  // Lọc bỏ chuỗi ảnh base64 trước khi đưa câu hỏi gốc vào prompt để tránh tốn token
+  const {
+    imageUrl: _ignoredImageUrl,
+    imageCaption: _ignoredImageCaption,
+    ...cleanAnswerData
+  } = original.answer_data as unknown as Record<string, unknown>;
+  void _ignoredImageUrl;
+  void _ignoredImageCaption;
+  const promptOriginal = {
+    ...original,
+    answer_data: cleanAnswerData,
+  };
   const prompt = `Bạn là giáo viên giỏi Chương trình GDPT 2018 tại Việt Nam.
 Hãy tạo 1 CÂU HỎI TƯƠNG TỰ (đổi số liệu, biểu thức hoặc tình huống thực tế khác hẳn, KHÔNG trùng đề cũ) nhưng giữ nguyên dạng bài, kỹ năng đánh giá, dạng câu hỏi (${original.question_type}), mức độ (${original.cognitive_level}), chủ đề ("${original.topic}") và điểm (${original.points}) cho môn ${params.subject || "phổ thông"}, ${params.grade || "phổ thông"}.
 
 Câu hỏi gốc cần đổi số/ngữ cảnh:
-${JSON.stringify(original, null, 2)}
+${JSON.stringify(promptOriginal, null, 2)}
 
 Quy định:
 - Nếu có công thức Toán/Lí/Hóa, bọc trong $...$. KHÔNG viết tiền tố "A.", "B.", "a)" vào từng phương án/nhận định.

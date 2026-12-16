@@ -9,7 +9,12 @@ import {
   type QuestionType,
 } from "./matrix";
 
-export interface MultipleChoiceAnswerData {
+export interface QuestionImageAttachment {
+  imageUrl?: string;
+  imageCaption?: string;
+}
+
+export interface MultipleChoiceAnswerData extends QuestionImageAttachment {
   options: [string, string, string, string];
   correctIndex: number;
 }
@@ -19,7 +24,7 @@ export interface TrueFalseStatement {
   isTrue: boolean;
 }
 
-export interface TrueFalse4AnswerData {
+export interface TrueFalse4AnswerData extends QuestionImageAttachment {
   statements: [
     TrueFalseStatement,
     TrueFalseStatement,
@@ -28,12 +33,12 @@ export interface TrueFalse4AnswerData {
   ];
 }
 
-export interface ShortAnswerData {
+export interface ShortAnswerData extends QuestionImageAttachment {
   answer: string;
   acceptVariants: string[];
 }
 
-export interface EssayAnswerData {
+export interface EssayAnswerData extends QuestionImageAttachment {
   rubric: string;
 }
 
@@ -139,11 +144,77 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+export const MAX_QUESTION_IMAGE_DATA_URL_LENGTH = 600_000;
+export const MAX_QUESTION_IMAGE_CAPTION_LENGTH = 200;
+
+const SAFE_DATA_IMAGE_REGEX =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+/** Kiểm tra và làm sạch URL/DataURL hình ảnh đính kèm câu hỏi (chặn SVG/HTML/JS). */
+export function sanitizeQuestionImageUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  if (trimmed.startsWith("data:")) {
+    if (trimmed.length > MAX_QUESTION_IMAGE_DATA_URL_LENGTH) return undefined;
+    return SAFE_DATA_IMAGE_REGEX.test(trimmed) ? trimmed : undefined;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+
+  return undefined;
+}
+
+export function sanitizeQuestionImageCaption(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().slice(0, MAX_QUESTION_IMAGE_CAPTION_LENGTH);
+  return trimmed || undefined;
+}
+
+export function extractQuestionImage(
+  answerData: unknown
+): QuestionImageAttachment {
+  const obj = asRecord(answerData);
+  const imageUrl = sanitizeQuestionImageUrl(obj.imageUrl);
+  if (!imageUrl) return {};
+  const imageCaption = sanitizeQuestionImageCaption(obj.imageCaption);
+  return imageCaption ? { imageUrl, imageCaption } : { imageUrl };
+}
+
+export function withQuestionImage<T extends QuestionAnswerData>(
+  answerData: T,
+  image: QuestionImageAttachment
+): T {
+  const next = { ...answerData } as Record<string, unknown>;
+  delete next.imageUrl;
+  delete next.imageCaption;
+
+  const cleanUrl = sanitizeQuestionImageUrl(image.imageUrl);
+  if (cleanUrl) {
+    next.imageUrl = cleanUrl;
+    const cleanCaption = sanitizeQuestionImageCaption(image.imageCaption);
+    if (cleanCaption) {
+      next.imageCaption = cleanCaption;
+    }
+  }
+
+  return next as T;
+}
+
 export function normalizeAnswerData(
   type: QuestionType,
   raw: unknown
 ): QuestionAnswerData {
   const obj = asRecord(raw);
+  const image = extractQuestionImage(obj);
 
   if (type === "multiple_choice") {
     const rawOpts = Array.isArray(obj.options) ? obj.options : [];
@@ -156,7 +227,7 @@ export function normalizeAnswerData(
     const rawIdx = Number(obj.correctIndex);
     const correctIndex =
       Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx <= 3 ? rawIdx : 0;
-    return { options, correctIndex };
+    return withQuestionImage({ options, correctIndex }, image);
   }
 
   if (type === "true_false_4") {
@@ -168,9 +239,12 @@ export function normalizeAnswerData(
         isTrue: Boolean(item.isTrue),
       };
     };
-    return {
-      statements: [makeStmt(0), makeStmt(1), makeStmt(2), makeStmt(3)],
-    };
+    return withQuestionImage(
+      {
+        statements: [makeStmt(0), makeStmt(1), makeStmt(2), makeStmt(3)],
+      },
+      image
+    );
   }
 
   if (type === "short_answer") {
@@ -181,12 +255,15 @@ export function normalizeAnswerData(
     const acceptVariants = rawVariants
       .map((item) => (typeof item === "string" ? item.trim() : ""))
       .filter(Boolean);
-    return { answer, acceptVariants };
+    return withQuestionImage({ answer, acceptVariants }, image);
   }
 
-  return {
-    rubric: typeof obj.rubric === "string" ? obj.rubric.trim() : "",
-  };
+  return withQuestionImage(
+    {
+      rubric: typeof obj.rubric === "string" ? obj.rubric.trim() : "",
+    },
+    image
+  );
 }
 
 export function normalizeQuestionRow(raw: Record<string, unknown>): ExamQuestionRecord {

@@ -21,6 +21,7 @@ import {
   STATEMENT_LETTERS,
   calculateQuestionBankStats,
   createDefaultAnswerData,
+  extractQuestionImage,
   normalizeAnswerData,
   normalizeQuestionRow,
   type EssayAnswerData,
@@ -427,7 +428,6 @@ export function QuestionBankWorkspace({
       if (typeof payload.remainingCredits === "number") {
         setAiCredits(payload.remainingCredits);
       }
-      router.refresh();
       setSuccessMsg(
         `AI đã sinh và lưu thành công ${added.length} câu hỏi chuẩn cấu trúc. Thầy cô hãy rà soát lại kiến thức và đáp án nhé!`
       );
@@ -1057,6 +1057,7 @@ export function QuestionBankWorkspace({
           {filteredQuestions.map((item) => {
             const globalIndex = questions.findIndex((q) => q.id === item.id);
             const isVariantBusy = variantBusyId === item.id;
+            const questionImage = extractQuestionImage(item.answer_data);
 
             return (
               <li key={item.id} className="bento-card p-5">
@@ -1153,6 +1154,26 @@ export function QuestionBankWorkspace({
                 <div className="mt-3.5 text-sm leading-6 text-zinc-900">
                   <MathText text={item.content} />
                 </div>
+
+                {/* Hình ảnh minh họa (nếu giáo viên đính kèm) */}
+                {questionImage.imageUrl && (
+                  <figure className="mt-3 inline-block max-w-full rounded-xl border border-zinc-200/90 bg-white p-2.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={questionImage.imageUrl}
+                      alt={
+                        questionImage.imageCaption ||
+                        `Hình minh họa Câu ${globalIndex + 1}`
+                      }
+                      className="max-h-64 w-auto max-w-full rounded-lg object-contain"
+                    />
+                    {questionImage.imageCaption && (
+                      <figcaption className="mt-1.5 text-center text-xs italic text-zinc-500">
+                        {questionImage.imageCaption}
+                      </figcaption>
+                    )}
+                  </figure>
+                )}
 
                 {/* Hiển thị đáp án theo 4 dạng */}
                 {item.question_type === "multiple_choice" && (() => {

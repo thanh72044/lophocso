@@ -1404,19 +1404,12 @@ export function TvPresentationHost({
         {/* Cột Phải: Bảng điểm Chia đội theo Tổ */}
         {showScoreboard && (
           <aside className="w-full rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-2xl backdrop-blur-md lg:w-80">
-            <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3.5">
-              <div>
+            <div className="space-y-2.5 border-b border-white/10 pb-3.5">
+              <div className="flex items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
-                  <Trophy className="h-3.5 w-3.5" />
+                  <Trophy className="h-3.5 w-3.5 shrink-0" />
                   Thi đua theo Tổ / Đội
                 </p>
-                <p className="mt-0.5 text-[11px] text-indigo-200/80">
-                  {hasPreassignedTeams
-                    ? "Đã tự động ghép học sinh theo Tổ của lớp"
-                    : "Lớp chưa chia Tổ — thêm HS hoặc chia đều nhanh"}
-                </p>
-              </div>
-              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1424,20 +1417,17 @@ export function TvPresentationHost({
                     setShowTeamModal(true);
                   }}
                   title="Quản lý & bổ sung học sinh vào từng đội"
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-400/40 bg-teal-500/15 px-2 text-[11px] font-bold text-teal-200 hover:bg-teal-500/25"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-400/45 bg-teal-500/15 px-2.5 text-[11px] font-bold text-teal-200 transition hover:bg-teal-500/25"
                 >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Chia HS
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTeamScores({})}
-                  title="Đặt lại điểm tất cả các đội về 0"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-indigo-200 hover:bg-white/10 hover:text-white"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                  {hasPreassignedTeams ? "Quản lý Tổ" : "Chia HS"}
                 </button>
               </div>
+              <p className="text-[11px] leading-4 text-indigo-200/80">
+                {hasPreassignedTeams
+                  ? "Đã tự động ghép học sinh theo Tổ của lớp"
+                  : "Lớp chưa chia Tổ — thêm HS hoặc chia đều nhanh"}
+              </p>
             </div>
 
             {/* Banner nhắc 1 chạm khi lớp chưa chia Tổ hoặc còn HS chưa vào đội */}
@@ -1583,7 +1573,22 @@ export function TvPresentationHost({
               })}
             </ul>
 
-            <div className="mt-5 rounded-2xl border border-white/10 bg-black/25 p-3.5 text-[11px] leading-5 text-indigo-200/80">
+            <button
+              type="button"
+              disabled={!standings.some((team) => team.score > 0)}
+              onClick={() => {
+                setTeamScores({});
+                showToast(
+                  "Đã đặt lại điểm các đội về 0 (giữ nguyên danh sách học sinh)."
+                );
+              }}
+              className="mt-3.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-bold text-indigo-100 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Đặt lại điểm thi đua về 0
+            </button>
+
+            <div className="mt-4 rounded-2xl border border-white/10 bg-black/25 p-3.5 text-[11px] leading-5 text-indigo-200/80">
               <p className="font-bold text-white">Phím tắt nhanh trên lớp:</p>
               <p className="mt-1">
                 <kbd className="rounded bg-white/15 px-1.5 py-0.5 text-white">

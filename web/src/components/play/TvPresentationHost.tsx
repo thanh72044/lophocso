@@ -31,6 +31,7 @@ import {
   extractInitialTeamNames,
   hasClassPreassignedTeams,
   rankTeamStandings,
+  renameTeamInState,
   type TeamAssignmentMap,
   type TvClassRecord,
   type TvStudentRecord,
@@ -40,6 +41,7 @@ import { LuckyWheelModal } from "./LuckyWheelPanel";
 import { TeamAssignmentModal } from "./TeamAssignmentModal";
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -53,6 +55,7 @@ import {
   Minimize2,
   Minus,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -265,6 +268,8 @@ export function TvPresentationHost({
   const [expandedTeams, setExpandedTeams] = useState<Record<string, boolean>>(
     {}
   );
+  const [renamingTeam, setRenamingTeam] = useState<string | null>(null);
+  const [renamingDraft, setRenamingDraft] = useState("");
   const [showSummary, setShowSummary] = useState(false);
   const [excludeCalled, setExcludeCalled] = useState(true);
   const [calledIds, setCalledIds] = useState<Set<string>>(() => new Set());
@@ -552,6 +557,36 @@ export function TvPresentationHost({
       ...prev,
       [selectedClassId]: nextAssignments,
     }));
+  }
+
+  function handleRenameTeam(oldName: string, newName: string): string | null {
+    const res = renameTeamInState({
+      teamNames: currentTeamNames,
+      assignments: currentAssignments,
+      scores: teamScores,
+      oldName,
+      newName,
+    });
+    if (!res.ok) {
+      if (res.error) showToast(res.error);
+      return res.error ?? "Không đổi được tên đội.";
+    }
+    handleUpdateTeamNames(res.teamNames);
+    handleUpdateAssignments(res.assignments);
+    setTeamScores(res.scores);
+    if (expandedTeams[oldName]) {
+      setExpandedTeams((prev) => {
+        const copy = { ...prev };
+        const trimmed = newName.trim();
+        delete copy[oldName];
+        copy[trimmed] = true;
+        return copy;
+      });
+    }
+    if (oldName !== newName.trim()) {
+      showToast(`Đã đổi tên "${oldName}" thành "${newName.trim()}".`);
+    }
+    return null;
   }
 
   function handleRestoreClassTeams() {
@@ -1466,21 +1501,82 @@ export function TvPresentationHost({
                 const palette = TEAM_COLOR_CLASSES[team.colorIndex];
                 const isLeader = team.rank === 1 && team.score > 0;
                 const isExpanded = Boolean(expandedTeams[team.name]);
+                const isRenaming = renamingTeam === team.name;
                 return (
                   <li
                     key={team.name}
                     className={`rounded-2xl border p-3.5 transition ${palette.bg} ${palette.border}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          {isLeader && (
-                            <Crown className="h-4 w-4 shrink-0 text-amber-300" />
-                          )}
-                          <span className="truncate text-base font-black text-white">
-                            {team.name}
-                          </span>
-                        </div>
+                      <div className="min-w-0 flex-1">
+                        {isRenaming ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              maxLength={32}
+                              aria-label={`Sửa tên ${team.name}`}
+                              value={renamingDraft}
+                              onChange={(e) => setRenamingDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  const err = handleRenameTeam(
+                                    team.name,
+                                    renamingDraft
+                                  );
+                                  if (!err) setRenamingTeam(null);
+                                } else if (e.key === "Escape") {
+                                  setRenamingTeam(null);
+                                }
+                              }}
+                              className="h-7 min-w-0 flex-1 rounded-lg border border-white/40 bg-black/45 px-2 text-xs font-bold text-white outline-none focus:border-teal-300"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const err = handleRenameTeam(
+                                  team.name,
+                                  renamingDraft
+                                );
+                                if (!err) setRenamingTeam(null);
+                              }}
+                              aria-label="Lưu tên đội mới"
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-400 text-zinc-950 hover:bg-teal-300"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRenamingTeam(null)}
+                              aria-label="Hủy sửa tên đội"
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            {isLeader && (
+                              <Crown className="h-4 w-4 shrink-0 text-amber-300" />
+                            )}
+                            <span className="truncate text-base font-black text-white">
+                              {team.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingTeam(team.name);
+                                setRenamingDraft(team.name);
+                              }}
+                              aria-label={`Sửa tên ${team.name}`}
+                              title="Sửa tên đội"
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white/60 transition hover:bg-black/30 hover:text-white"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
                         <div className="mt-0.5 flex items-center gap-2">
                           <button
                             type="button"
@@ -1663,6 +1759,7 @@ export function TvPresentationHost({
           initialFocusTeam={teamModalFocus}
           onChangeTeamNames={handleUpdateTeamNames}
           onChangeAssignments={handleUpdateAssignments}
+          onRenameTeam={handleRenameTeam}
           onRestoreClassTeams={handleRestoreClassTeams}
           onClose={() => setShowTeamModal(false)}
         />

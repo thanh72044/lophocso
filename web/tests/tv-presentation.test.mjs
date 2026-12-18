@@ -203,6 +203,9 @@ test("TvPresentationHost và LuckyWheelModal hiển thị sân khấu Tivi, KaTe
         assignments: { n1: "Đội 1" },
         onChangeTeamNames() {},
         onChangeAssignments() {},
+        onRenameTeam() {
+          return null;
+        },
         onRestoreClassTeams() {},
         onClose() {},
       })
@@ -267,5 +270,37 @@ test("buildInitialTeamAssignments tự động map Tổ lớp có chia Tổ và 
   assert.equal(res.unassigned.length, 0);
   const countsSorted = res.rosters.map((r) => r.memberCount).sort((a, b) => b - a);
   assert.deepEqual(countsSorted, [2, 1, 1, 1]);
+});
+
+test("renameTeamInState đổi tên đội an toàn: giữ nguyên học sinh, điểm số và chặn tên trống/trùng", () => {
+  const renamed = tvLib.renameTeamInState({
+    teamNames: ["Đội 1", "Đội 2"],
+    assignments: { s1: "Đội 1", s2: "Đội 2" },
+    scores: { "Đội 1": 5, "Đội 2": 3 },
+    oldName: "Đội 1",
+    newName: "  Đội Đại Bàng  ",
+  });
+  assert.equal(renamed.ok, true);
+  assert.deepEqual(renamed.teamNames, ["Đội Đại Bàng", "Đội 2"]);
+  assert.deepEqual(renamed.assignments, { s1: "Đội Đại Bàng", s2: "Đội 2" });
+  assert.deepEqual(renamed.scores, { "Đội Đại Bàng": 5, "Đội 2": 3 });
+
+  const emptyErr = tvLib.renameTeamInState({
+    teamNames: ["Đội 1", "Đội 2"],
+    assignments: {},
+    scores: {},
+    oldName: "Đội 1",
+    newName: "   ",
+  });
+  assert.equal(emptyErr.ok, false);
+
+  const dupErr = tvLib.renameTeamInState({
+    teamNames: ["Đội 1", "Đội 2"],
+    assignments: {},
+    scores: {},
+    oldName: "Đội 1",
+    newName: "đội 2",
+  });
+  assert.equal(dupErr.ok, false);
 });
 

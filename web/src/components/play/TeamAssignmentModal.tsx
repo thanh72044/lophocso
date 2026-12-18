@@ -10,7 +10,9 @@ import {
   type TvStudentRecord,
 } from "@/lib/play/tvSession";
 import {
+  Check,
   CheckCircle2,
+  Pencil,
   RotateCcw,
   Search,
   Shuffle,
@@ -31,6 +33,7 @@ interface TeamAssignmentModalProps {
   initialFocusTeam?: string | null;
   onChangeTeamNames: (nextNames: string[]) => void;
   onChangeAssignments: (next: TeamAssignmentMap) => void;
+  onRenameTeam: (oldName: string, newName: string) => string | null;
   onRestoreClassTeams: () => void;
   onClose: () => void;
 }
@@ -44,12 +47,16 @@ export function TeamAssignmentModal({
   initialFocusTeam = null,
   onChangeTeamNames,
   onChangeAssignments,
+  onRenameTeam,
   onRestoreClassTeams,
   onClose,
 }: TeamAssignmentModalProps) {
   const [filterMode, setFilterMode] = useState<"all" | "unassigned">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [focusTeam, setFocusTeam] = useState<string | null>(initialFocusTeam);
+  const [editingTeam, setEditingTeam] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   const { rosters, unassigned } = useMemo(
     () => buildTeamRosters(students, teamNames, assignments),
@@ -95,6 +102,27 @@ export function TeamAssignmentModal({
       next[studentId] = teamName;
     }
     onChangeAssignments(next);
+  }
+
+  function handleStartRename(name: string) {
+    setEditingTeam(name);
+    setEditingDraft(name);
+    setRenameError(null);
+  }
+
+  function handleCommitRename() {
+    if (!editingTeam) return;
+    const err = onRenameTeam(editingTeam, editingDraft);
+    if (err) {
+      setRenameError(err);
+      return;
+    }
+    if (focusTeam === editingTeam) {
+      setFocusTeam(editingDraft.trim());
+    }
+    setEditingTeam(null);
+    setEditingDraft("");
+    setRenameError(null);
   }
 
   function handleAutoDistribute(mode: "unassigned" | "all") {
@@ -215,11 +243,22 @@ export function TeamAssignmentModal({
             </div>
           </div>
 
+          {/* Lỗi đổi tên đội (nếu rỗng / trùng) */}
+          {renameError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-orange-400/50 bg-orange-500/15 px-4 py-2.5 text-xs font-semibold text-orange-100"
+            >
+              {renameError}
+            </div>
+          )}
+
           {/* Tổng quan thành viên trong từng Đội */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {rosters.map((team, idx) => {
               const palette = TEAM_COLOR_CLASSES[idx % TEAM_COLOR_CLASSES.length];
               const isFocused = focusTeam === team.name;
+              const isRenaming = editingTeam === team.name;
               return (
                 <div
                   key={team.name}
@@ -230,26 +269,81 @@ export function TeamAssignmentModal({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFocusTeam((prev) =>
-                          prev === team.name ? null : team.name
-                        )
-                      }
-                      className="flex min-w-0 items-center gap-1.5 text-left"
-                    >
-                      <span className="truncate text-sm font-black text-white">
-                        {team.name}
-                      </span>
-                      <span className="rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-bold text-white/90">
-                        {team.memberCount} HS
-                      </span>
-                    </button>
-                    {isFocused && (
-                      <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-black text-zinc-950">
-                        Đang thêm vào đội này
-                      </span>
+                    {isRenaming ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <input
+                          type="text"
+                          autoFocus
+                          maxLength={32}
+                          aria-label={`Đổi tên ${team.name}`}
+                          value={editingDraft}
+                          onChange={(e) => setEditingDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleCommitRename();
+                            } else if (e.key === "Escape") {
+                              setEditingTeam(null);
+                              setRenameError(null);
+                            }
+                          }}
+                          className="h-7 min-w-0 flex-1 rounded-lg border border-white/40 bg-black/45 px-2 text-xs font-bold text-white outline-none focus:border-teal-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCommitRename}
+                          aria-label="Lưu tên đội"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-400 text-zinc-950 hover:bg-teal-300"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTeam(null);
+                            setRenameError(null);
+                          }}
+                          aria-label="Hủy đổi tên đội"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFocusTeam((prev) =>
+                              prev === team.name ? null : team.name
+                            )
+                          }
+                          className="flex min-w-0 items-center gap-1.5 text-left"
+                        >
+                          <span className="truncate text-sm font-black text-white">
+                            {team.name}
+                          </span>
+                          <span className="rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-bold text-white/90">
+                            {team.memberCount} HS
+                          </span>
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isFocused && (
+                            <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-black text-zinc-950">
+                              Đang chọn
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleStartRename(team.name)}
+                            aria-label={`Sửa tên ${team.name}`}
+                            title="Sửa tên đội"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-black/25 text-white/80 transition hover:bg-black/45 hover:text-white"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </>
                     )}
                   </div>
 

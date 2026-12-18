@@ -353,6 +353,81 @@ export function applyTeamScoreDelta(
   };
 }
 
+/**
+ * Đổi tên một Tổ / Đội an toàn: tự động chuyển toàn bộ học sinh đã gán
+ * và điểm thi đua hiện tại sang tên mới (từ chối nếu rỗng hoặc trùng tên đội khác).
+ */
+export function renameTeamInState(params: {
+  teamNames: readonly string[];
+  assignments: TeamAssignmentMap;
+  scores: Record<string, number>;
+  oldName: string;
+  newName: string;
+}): {
+  ok: boolean;
+  error?: string;
+  teamNames: string[];
+  assignments: TeamAssignmentMap;
+  scores: Record<string, number>;
+} {
+  const trimmedNew = params.newName.trim().slice(0, 32);
+  if (!trimmedNew) {
+    return {
+      ok: false,
+      error: "Tên đội không được để trống.",
+      teamNames: [...params.teamNames],
+      assignments: { ...params.assignments },
+      scores: { ...params.scores },
+    };
+  }
+
+  if (trimmedNew === params.oldName) {
+    return {
+      ok: true,
+      teamNames: [...params.teamNames],
+      assignments: { ...params.assignments },
+      scores: { ...params.scores },
+    };
+  }
+
+  const normalizedNew = trimmedNew.toLowerCase();
+  const isDuplicate = params.teamNames.some(
+    (name) => name !== params.oldName && name.trim().toLowerCase() === normalizedNew
+  );
+  if (isDuplicate) {
+    return {
+      ok: false,
+      error: `Tên "${trimmedNew}" đã tồn tại ở đội khác.`,
+      teamNames: [...params.teamNames],
+      assignments: { ...params.assignments },
+      scores: { ...params.scores },
+    };
+  }
+
+  const nextTeamNames = params.teamNames.map((name) =>
+    name === params.oldName ? trimmedNew : name
+  );
+
+  const nextAssignments: TeamAssignmentMap = {};
+  for (const [studentId, teamName] of Object.entries(params.assignments)) {
+    nextAssignments[studentId] =
+      teamName === params.oldName ? trimmedNew : teamName;
+  }
+
+  const nextScores: Record<string, number> = { ...params.scores };
+  if (params.oldName in nextScores) {
+    nextScores[trimmedNew] = nextScores[params.oldName];
+    delete nextScores[params.oldName];
+  }
+
+  return {
+    ok: true,
+    teamNames: nextTeamNames,
+    assignments: nextAssignments,
+    scores: nextScores,
+  };
+}
+
 /** Xếp hạng các đội theo điểm giảm dần (xử lý đồng hạng chuẩn). */
 export function rankTeamStandings(
   teams: readonly {

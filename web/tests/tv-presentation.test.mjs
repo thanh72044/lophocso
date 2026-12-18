@@ -104,6 +104,9 @@ test("TvPresentationHost và LuckyWheelModal hiển thị sân khấu Tivi, KaTe
             answer_data: {
               options: ["8", "9", "10", "11"],
               correctIndex: 2,
+              imageUrl:
+                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+              imageCaption: "Hình 1: Minh họa trên Tivi",
             },
             sort_order: 1,
           }),
@@ -120,6 +123,13 @@ test("TvPresentationHost và LuckyWheelModal hiển thị sân khấu Tivi, KaTe
     assert.ok(hostHtml.includes("Tổ 1"));
     assert.ok(hostHtml.includes("Tổ 2"));
     assert.ok(hostHtml.includes("katex"));
+    assert.ok(hostHtml.includes("Hình 1: Minh họa trên Tivi"));
+    assert.ok(hostHtml.includes("Phóng to"));
+    assert.ok(hostHtml.includes("kahoot-option-pop"));
+    assert.ok(hostHtml.includes("#e21b3c"));
+    assert.ok(hostHtml.includes("#1368ce"));
+    assert.ok(hostHtml.includes("#d89e00"));
+    assert.ok(hostHtml.includes("#26890c"));
 
     const wheelHtml = renderToStaticMarkup(
       React.createElement(LuckyWheelModal, {

@@ -36,7 +36,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Crown,
   Dices,
   Eye,
@@ -53,7 +52,9 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
   XCircle,
+  ZoomIn,
 } from "lucide-react";
 
 interface TvPresentationHostProps {
@@ -72,22 +73,27 @@ interface TvPresentationHostProps {
   studentsByClass: Record<string, TvStudentRecord[]>;
 }
 
-const MC_OPTION_STYLES = [
+/** 4 màu & hình học đặc trưng chuẩn sân khấu Kahoot (Đỏ Tam giác, Xanh Thoi, Vàng Tròn, Lục Vuông). */
+const KAHOOT_OPTION_THEMES = [
   {
-    badge: "bg-sky-500 text-zinc-950",
-    idle: "border-sky-500/35 bg-sky-500/10 hover:border-sky-400 hover:bg-sky-500/20",
+    bg: "bg-[#e21b3c] hover:bg-[#eb2647]",
+    border: "border-b-4 border-[#a5112a]",
+    shape: "triangle" as const,
   },
   {
-    badge: "bg-teal-400 text-zinc-950",
-    idle: "border-teal-500/35 bg-teal-500/10 hover:border-teal-400 hover:bg-teal-500/20",
+    bg: "bg-[#1368ce] hover:bg-[#1974e0]",
+    border: "border-b-4 border-[#0c4a96]",
+    shape: "diamond" as const,
   },
   {
-    badge: "bg-amber-400 text-zinc-950",
-    idle: "border-amber-500/35 bg-amber-500/10 hover:border-amber-400 hover:bg-amber-500/20",
+    bg: "bg-[#d89e00] hover:bg-[#e5a800]",
+    border: "border-b-4 border-[#9f7400]",
+    shape: "circle" as const,
   },
   {
-    badge: "bg-violet-400 text-zinc-950",
-    idle: "border-violet-500/35 bg-violet-500/10 hover:border-violet-400 hover:bg-violet-500/20",
+    bg: "bg-[#26890c] hover:bg-[#2c9c0e]",
+    border: "border-b-4 border-[#195e07]",
+    shape: "square" as const,
   },
 ] as const;
 
@@ -95,7 +101,57 @@ const TIMER_PRESETS = [15, 30, 45, 60] as const;
 
 type FontScale = "normal" | "large" | "xlarge";
 
-function playBeep(freq: number, durationMs: number, volume = 0.08) {
+const CONFETTI_PIECES = Array.from({ length: 28 }, (_, idx) => ({
+  id: idx,
+  leftPct: (idx * 3.6 + (idx % 3) * 1.4) % 98,
+  color: ["#facc15", "#ef4444", "#3b82f6", "#22c55e", "#f97316", "#ec4899"][
+    idx % 6
+  ],
+  driftPx: ((idx % 2 === 0 ? 1 : -1) * (25 + (idx % 5) * 22)),
+  rotDeg: (idx % 2 === 0 ? 1 : -1) * (360 + (idx % 4) * 140),
+  durationSec: 1.7 + (idx % 5) * 0.28,
+  delaySec: (idx % 7) * 0.06,
+  sizePx: 8 + (idx % 3) * 4,
+}));
+
+function KahootShapeIcon({
+  shape,
+  className = "h-6 w-6",
+}: {
+  shape: "triangle" | "diamond" | "circle" | "square";
+  className?: string;
+}) {
+  if (shape === "triangle") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+        <polygon points="12,3 22,20 2,20" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (shape === "diamond") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+        <polygon points="12,2 22,12 12,22 2,12" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (shape === "circle") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+        <circle cx="12" cy="12" r="9.5" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function playSoundSequence(
+  notes: Array<{ freq: number; delayMs: number; durationMs: number; type?: OscillatorType; volume?: number }>
+) {
   if (typeof window === "undefined") return;
   try {
     const AudioCtx =
@@ -104,23 +160,58 @@ function playBeep(freq: number, durationMs: number, volume = 0.08) {
         .webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.value = volume;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    gain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      ctx.currentTime + durationMs / 1000
+    const maxEnd = Math.max(
+      ...notes.map((n) => n.delayMs + n.durationMs),
+      200
     );
-    osc.stop(ctx.currentTime + durationMs / 1000);
-    setTimeout(() => void ctx.close(), durationMs + 100);
+    for (const note of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const startAt = ctx.currentTime + note.delayMs / 1000;
+      const endAt = startAt + note.durationMs / 1000;
+      osc.type = note.type ?? "triangle";
+      osc.frequency.setValueAtTime(note.freq, startAt);
+      gain.gain.setValueAtTime(note.volume ?? 0.08, startAt);
+      gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startAt);
+      osc.stop(endAt);
+    }
+    setTimeout(() => void ctx.close(), maxEnd + 120);
   } catch {
-    // Bỏ qua nếu trình duyệt chặn audio
+    // Bỏ qua nếu trình duyệt chặn audio autoplay
   }
+}
+
+function ConfettiBurst({ burstKey }: { burstKey: number }) {
+  if (burstKey <= 0) return null;
+  return (
+    <div
+      key={burstKey}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
+    >
+      {CONFETTI_PIECES.map((piece) => (
+        <span
+          key={piece.id}
+          className="kahoot-confetti-piece absolute top-0 rounded-xs"
+          style={
+            {
+              left: `${piece.leftPct}%`,
+              width: `${piece.sizePx}px`,
+              height: `${Math.round(piece.sizePx * 1.4)}px`,
+              backgroundColor: piece.color,
+              "--confetti-drift": `${piece.driftPx}px`,
+              "--confetti-rot": `${piece.rotDeg}deg`,
+              "--confetti-dur": `${piece.durationSec}s`,
+              "--confetti-delay": `${piece.delaySec}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
 }
 
 export function TvPresentationHost({
@@ -133,7 +224,7 @@ export function TvPresentationHost({
   const supabase = useMemo(() => createClient(), []);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Chọn lớp để dùng cho Vòng quay & Chia đội theo Tổ
+  // Chọn lớp cho Vòng quay & Chia đội theo Tổ
   const [selectedClassId, setSelectedClassId] = useState<string>(() => {
     if (
       exam.linkedClassId &&
@@ -152,6 +243,8 @@ export function TvPresentationHost({
   const [fontScale, setFontScale] = useState<FontScale>("large");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [zoomedImageUrl, setZoomedImageUrl] = useState<string | null>(null);
+  const [confettiBurstKey, setConfettiBurstKey] = useState(0);
 
   // Bảng điểm Tổ & Vòng quay may mắn
   const [showScoreboard, setShowScoreboard] = useState(true);
@@ -202,7 +295,10 @@ export function TvPresentationHost({
 
   const currentQuestion = questions[currentIndex] ?? null;
 
-  // Hiện thông báo ngắn gọn tự tắt
+  const triggerConfetti = useCallback(() => {
+    setConfettiBurstKey((prev) => prev + 1);
+  }, []);
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
   }, []);
@@ -213,18 +309,25 @@ export function TvPresentationHost({
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  // Đồng hồ đếm ngược
+  // Đồng hồ đếm ngược kiểu Kahoot (5 giây cuối kêu nhịp nhanh + rung)
   useEffect(() => {
     if (!timerRunning) return;
     const interval = setInterval(() => {
       setTimerLeft((prev) => {
         if (prev <= 1) {
           setTimerRunning(false);
-          if (soundEnabled) playBeep(320, 420, 0.1);
+          if (soundEnabled) {
+            playSoundSequence([
+              { freq: 330, delayMs: 0, durationMs: 180, type: "sawtooth", volume: 0.08 },
+              { freq: 247, delayMs: 160, durationMs: 360, type: "sawtooth", volume: 0.09 },
+            ]);
+          }
           return 0;
         }
-        if (prev <= 4 && soundEnabled) {
-          playBeep(520, 80, 0.05);
+        if (prev <= 6 && soundEnabled) {
+          playSoundSequence([
+            { freq: prev <= 3 ? 880 : 660, delayMs: 0, durationMs: 90, type: "sine", volume: 0.07 },
+          ]);
         }
         return prev - 1;
       });
@@ -232,7 +335,6 @@ export function TvPresentationHost({
     return () => clearInterval(interval);
   }, [timerRunning, soundEnabled]);
 
-  // Theo dõi trạng thái Fullscreen
   useEffect(() => {
     function onFsChange() {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -248,11 +350,49 @@ export function TvPresentationHost({
       setCurrentIndex(clamped);
       setRevealed(false);
       setSelectedMcIdx(null);
+      setZoomedImageUrl(null);
       setTimerRunning(false);
       setTimerLeft(timerDuration);
+      if (soundEnabled) {
+        playSoundSequence([
+          { freq: 440, delayMs: 0, durationMs: 90, volume: 0.05 },
+          { freq: 587, delayMs: 85, durationMs: 130, volume: 0.06 },
+        ]);
+      }
     },
-    [questions.length, timerDuration]
+    [questions.length, timerDuration, soundEnabled]
   );
+
+  const toggleRevealAnswer = useCallback(() => {
+    setRevealed((prev) => {
+      const next = !prev;
+      if (next) {
+        setTimerRunning(false);
+        triggerConfetti();
+        if (soundEnabled) {
+          playSoundSequence([
+            { freq: 523, delayMs: 0, durationMs: 110, volume: 0.07 },
+            { freq: 659, delayMs: 95, durationMs: 110, volume: 0.08 },
+            { freq: 784, delayMs: 190, durationMs: 220, volume: 0.09 },
+          ]);
+        }
+      }
+      return next;
+    });
+  }, [soundEnabled, triggerConfetti]);
+
+  const openSummaryPodium = useCallback(() => {
+    setShowSummary(true);
+    triggerConfetti();
+    if (soundEnabled) {
+      playSoundSequence([
+        { freq: 523, delayMs: 0, durationMs: 120, volume: 0.08 },
+        { freq: 659, delayMs: 110, durationMs: 120, volume: 0.08 },
+        { freq: 784, delayMs: 220, durationMs: 140, volume: 0.09 },
+        { freq: 1046, delayMs: 360, durationMs: 360, volume: 0.1 },
+      ]);
+    }
+  }, [soundEnabled, triggerConfetti]);
 
   const toggleFullscreen = useCallback(async () => {
     if (typeof document === "undefined") return;
@@ -263,11 +403,11 @@ export function TvPresentationHost({
         await document.exitFullscreen();
       }
     } catch {
-      // Trình duyệt không cho phép fullscreen
+      // Bỏ qua nếu trình duyệt chặn fullscreen
     }
   }, []);
 
-  // Phím tắt tiện dụng khi giáo viên dùng bàn phím không dây / chuột bay trên lớp
+  // Phím tắt cho giáo viên dùng điều khiển / bàn phím không dây
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
@@ -277,6 +417,11 @@ export function TvPresentationHost({
           target.tagName === "SELECT" ||
           target.tagName === "TEXTAREA")
       ) {
+        return;
+      }
+
+      if (zoomedImageUrl) {
+        if (e.key === "Escape") setZoomedImageUrl(null);
         return;
       }
 
@@ -296,7 +441,7 @@ export function TvPresentationHost({
         goToQuestion(currentIndex - 1);
       } else if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
-        setRevealed((prev) => !prev);
+        toggleRevealAnswer();
       } else if (e.key === "w" || e.key === "W") {
         e.preventDefault();
         setShowWheel(true);
@@ -311,7 +456,15 @@ export function TvPresentationHost({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [currentIndex, goToQuestion, showSummary, showWheel, toggleFullscreen]);
+  }, [
+    currentIndex,
+    goToQuestion,
+    showSummary,
+    showWheel,
+    toggleFullscreen,
+    toggleRevealAnswer,
+    zoomedImageUrl,
+  ]);
 
   function handleChangeClass(nextClassId: string) {
     setSelectedClassId(nextClassId);
@@ -323,18 +476,19 @@ export function TvPresentationHost({
   function handleTeamDelta(teamName: string, delta: number) {
     setTeamScores((prev) => applyTeamScoreDelta(prev, teamName, delta));
     if (soundEnabled && delta > 0) {
-      playBeep(700, 120, 0.06);
+      playSoundSequence([
+        { freq: 659, delayMs: 0, durationMs: 90, volume: 0.06 },
+        { freq: 880, delayMs: 80, durationMs: 140, volume: 0.07 },
+      ]);
     }
   }
 
   async function handleAwardStudent(student: TvStudentRecord, stars: number) {
-    // 1. Cộng điểm vào Tổ của học sinh (nếu học sinh thuộc 1 tổ trong bảng điểm)
     const teamName = student.team_name?.trim();
     if (teamName && teams.some((t) => t.name === teamName)) {
       setTeamScores((prev) => applyTeamScoreDelta(prev, teamName, stars));
     }
 
-    // 2. Ghi nhận thành tích trong buổi ôn tập
     setSessionStarsByStudent((prev) => {
       const existing = prev[student.id];
       return {
@@ -347,11 +501,15 @@ export function TvPresentationHost({
       };
     });
 
+    triggerConfetti();
     if (soundEnabled) {
-      playBeep(784, 150, 0.08);
+      playSoundSequence([
+        { freq: 659, delayMs: 0, durationMs: 100, volume: 0.08 },
+        { freq: 880, delayMs: 90, durationMs: 110, volume: 0.08 },
+        { freq: 1046, delayMs: 180, durationMs: 220, volume: 0.09 },
+      ]);
     }
 
-    // 3. Nếu là học sinh thật từ /classes -> cộng luôn sao vào Supabase students.total_stars
     if (isUsingRealClassStudents && !student.id.startsWith("fallback-")) {
       const currentTotal =
         (student.total_stars ?? 0) +
@@ -380,22 +538,30 @@ export function TvPresentationHost({
 
   function handleSelectMcOption(idx: number, correctIndex: number) {
     setSelectedMcIdx(idx);
-    if (soundEnabled) {
-      if (idx === correctIndex) {
-        playBeep(660, 120, 0.07);
-        setTimeout(() => playBeep(880, 200, 0.08), 110);
-      } else {
-        playBeep(240, 220, 0.07);
+    if (idx === correctIndex) {
+      setTimerRunning(false);
+      triggerConfetti();
+      if (soundEnabled) {
+        playSoundSequence([
+          { freq: 523, delayMs: 0, durationMs: 100, volume: 0.08 },
+          { freq: 659, delayMs: 90, durationMs: 100, volume: 0.08 },
+          { freq: 784, delayMs: 180, durationMs: 240, volume: 0.1 },
+        ]);
       }
+    } else if (soundEnabled) {
+      playSoundSequence([
+        { freq: 240, delayMs: 0, durationMs: 140, type: "sawtooth", volume: 0.07 },
+        { freq: 185, delayMs: 120, durationMs: 220, type: "sawtooth", volume: 0.07 },
+      ]);
     }
   }
 
   const stemTextClass =
     fontScale === "xlarge"
-      ? "text-2xl leading-relaxed sm:text-4xl sm:leading-snug"
+      ? "text-2xl leading-snug sm:text-4xl sm:leading-tight"
       : fontScale === "large"
-        ? "text-xl leading-relaxed sm:text-3xl sm:leading-snug"
-        : "text-lg leading-relaxed sm:text-2xl sm:leading-snug";
+        ? "text-xl leading-snug sm:text-3xl sm:leading-snug"
+        : "text-lg leading-snug sm:text-2xl sm:leading-snug";
 
   const optionTextClass =
     fontScale === "xlarge"
@@ -412,15 +578,23 @@ export function TvPresentationHost({
     [sessionStarsByStudent]
   );
 
+  // Tính toán vòng tròn đồng hồ SVG kiểu Kahoot
+  const timerProgress =
+    timerDuration > 0 ? Math.max(0, Math.min(1, timerLeft / timerDuration)) : 0;
+  const ringRadius = 38;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - timerProgress);
+  const isTimerUrgent = timerRunning && timerLeft > 0 && timerLeft <= 5;
+
   if (questions.length === 0) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 px-6 text-center text-white">
-        <div className="max-w-md rounded-3xl border border-zinc-800 bg-zinc-900 p-8 shadow-2xl">
+      <div className="tv-stage-bg flex min-h-screen flex-col items-center justify-center px-6 text-center text-white">
+        <div className="max-w-md rounded-3xl border border-white/15 bg-zinc-950/75 p-8 shadow-2xl backdrop-blur-md">
           <Dices className="mx-auto h-12 w-12 text-teal-400" />
           <h1 className="mt-4 text-2xl font-bold">
             Đề thi này chưa có câu hỏi để trình chiếu
           </h1>
-          <p className="mt-2 text-sm text-zinc-400">
+          <p className="mt-2 text-sm text-zinc-300">
             Thầy cô hãy quay lại Ngân hàng câu hỏi để thêm câu hỏi thủ công hoặc
             dùng Trợ lý AI sinh câu trước khi chiếu lên Tivi nhé.
           </p>
@@ -440,43 +614,59 @@ export function TvPresentationHost({
     ? extractQuestionImage(currentQuestion.answer_data)
     : {};
 
+  // Sắp xếp 3 vị trí bục vinh danh Kahoot: [Hạng 2 (trái), Hạng 1 (giữa), Hạng 3 (phải)]
+  const podiumOrder = [standings[1], standings[0], standings[2]].filter(Boolean);
+
   return (
     <div
       ref={rootRef}
-      className="flex min-h-screen flex-col bg-zinc-950 text-white selection:bg-teal-500 selection:text-zinc-950"
+      className="tv-stage-bg flex min-h-screen flex-col text-white selection:bg-amber-400 selection:text-zinc-950"
     >
+      <ConfettiBurst burstKey={confettiBurstKey} />
+
+      {/* Thanh tiến độ thời gian chạy mượt sát mép trên giống Kahoot */}
+      <div className="h-1.5 w-full bg-white/10">
+        <div
+          className={`h-full transition-[width,background-color] duration-700 ease-linear ${
+            isTimerUrgent || timerLeft === 0
+              ? "bg-[#e21b3c]"
+              : "bg-gradient-to-r from-teal-400 via-sky-400 to-violet-400"
+          }`}
+          style={{ width: `${Math.round(timerProgress * 100)}%` }}
+        />
+      </div>
+
       {/* Thanh điều khiển trên cùng */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/90 bg-zinc-900/95 px-4 py-2.5 backdrop-blur-md sm:px-6">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 bg-[#130d29]/90 px-4 py-2.5 backdrop-blur-md sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href={`/exams/${exam.id}`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3 text-xs font-semibold text-zinc-200 transition hover:bg-zinc-700 hover:text-white"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-semibold text-white transition hover:bg-white/20"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Thoát chiếu
           </Link>
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-white sm:text-base">
+            <p className="truncate text-sm font-extrabold text-white sm:text-base">
               {exam.title}
             </p>
-            <p className="truncate text-[11px] text-zinc-400">
+            <p className="truncate text-[11px] text-indigo-200/80">
               {[exam.subject, exam.grade].filter(Boolean).join(" · ") ||
                 "Trình chiếu ôn tập trên lớp"}
             </p>
           </div>
         </div>
 
-        {/* Bộ chọn lớp, Vòng quay, Điểm tổ, Đồng hồ & Toàn màn hình */}
+        {/* Bộ chọn lớp, Vòng quay, Điểm tổ, Cỡ chữ, Âm thanh & Toàn màn hình */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Chọn lớp cho Vòng quay & Tổ */}
-          <div className="flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs">
-            <Users className="h-3.5 w-3.5 shrink-0 text-teal-400" />
+          <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs">
+            <Users className="h-3.5 w-3.5 shrink-0 text-teal-300" />
             <select
               aria-label="Chọn lớp cho vòng quay và bảng điểm tổ"
               value={selectedClassId}
               onChange={(e) => handleChangeClass(e.target.value)}
-              className="bg-zinc-800 font-semibold text-zinc-100 outline-none"
+              className="bg-[#1b1236] font-semibold text-white outline-none"
             >
               {classes.map((cls) => (
                 <option key={cls.id} value={cls.id}>
@@ -499,94 +689,35 @@ export function TvPresentationHost({
                     Math.max(2, Math.min(60, Number(e.target.value) || 30))
                   )
                 }
-                className="w-12 rounded-md border border-zinc-600 bg-zinc-900 px-1.5 py-0.5 text-center text-xs font-bold text-white outline-none"
+                className="w-12 rounded-md border border-white/25 bg-[#130d29] px-1.5 py-0.5 text-center text-xs font-bold text-white outline-none"
               />
             )}
           </div>
 
-          {/* Nút Vòng quay may mắn */}
           <button
             type="button"
             onClick={() => setShowWheel(true)}
             title="Mở Vòng quay may mắn gọi tên học sinh (Phím W)"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 px-3.5 text-xs font-extrabold text-zinc-950 shadow-sm transition hover:brightness-110"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border-b-2 border-teal-700 bg-teal-400 px-3.5 text-xs font-black text-zinc-950 shadow-sm transition hover:bg-teal-300 active:translate-y-0.5"
           >
             <Dices className="h-4 w-4" />
             Vòng quay gọi tên
           </button>
 
-          {/* Nút Bảng điểm Tổ */}
           <button
             type="button"
             onClick={() => setShowScoreboard((prev) => !prev)}
             title="Bật/tắt Bảng điểm thi đua theo Tổ (Phím T)"
-            className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition ${
               showScoreboard
-                ? "border-amber-400/50 bg-amber-400/15 text-amber-200"
-                : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                ? "border-amber-400/60 bg-amber-400/20 text-amber-200"
+                : "border-white/15 bg-white/10 text-indigo-100 hover:bg-white/20"
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
             Điểm Tổ
           </button>
 
-          {/* Đồng hồ đếm ngược mini */}
-          <div className="flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs">
-            <Clock
-              className={`h-3.5 w-3.5 ${
-                timerLeft <= 5 && timerRunning
-                  ? "animate-pulse text-orange-400"
-                  : "text-zinc-400"
-              }`}
-            />
-            <span
-              className={`min-w-8 text-center font-mono text-sm font-bold ${
-                timerLeft === 0
-                  ? "text-orange-400"
-                  : timerLeft <= 5 && timerRunning
-                    ? "text-amber-300"
-                    : "text-white"
-              }`}
-            >
-              {timerLeft}s
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (timerLeft === 0) setTimerLeft(timerDuration);
-                setTimerRunning((prev) => !prev);
-              }}
-              aria-label={timerRunning ? "Tạm dừng đồng hồ" : "Chạy đồng hồ"}
-              className="rounded-lg bg-zinc-700 p-1 text-zinc-100 hover:bg-zinc-600"
-            >
-              {timerRunning ? (
-                <Pause className="h-3 w-3" />
-              ) : (
-                <Play className="h-3 w-3" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const nextIdx =
-                  (TIMER_PRESETS.indexOf(
-                    timerDuration as (typeof TIMER_PRESETS)[number]
-                  ) +
-                    1) %
-                  TIMER_PRESETS.length;
-                const nextSec = TIMER_PRESETS[nextIdx];
-                setTimerDuration(nextSec);
-                setTimerLeft(nextSec);
-                setTimerRunning(false);
-              }}
-              title="Đổi thời gian đếm ngược (15s / 30s / 45s / 60s)"
-              className="rounded-lg px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 hover:bg-zinc-700"
-            >
-              {timerDuration}s
-            </button>
-          </div>
-
-          {/* Cỡ chữ */}
           <button
             type="button"
             onClick={() =>
@@ -599,7 +730,7 @@ export function TvPresentationHost({
               )
             }
             title="Đổi cỡ chữ hiển thị trên Tivi"
-            className="inline-flex h-9 items-center rounded-xl border border-zinc-700 bg-zinc-800 px-2.5 text-xs font-bold text-zinc-200 hover:bg-zinc-700"
+            className="inline-flex h-9 items-center rounded-xl border border-white/15 bg-white/10 px-2.5 text-xs font-bold text-white hover:bg-white/20"
           >
             {fontScale === "xlarge"
               ? "Chữ Rất lớn"
@@ -608,33 +739,30 @@ export function TvPresentationHost({
                 : "Chữ Vừa"}
           </button>
 
-          {/* Âm thanh */}
           <button
             type="button"
             onClick={() => setSoundEnabled((prev) => !prev)}
             aria-label={soundEnabled ? "Tắt âm thanh" : "Bật âm thanh"}
             title={soundEnabled ? "Đang bật âm thanh" : "Đang tắt âm thanh"}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
           >
             {soundEnabled ? (
-              <Volume2 className="h-4 w-4 text-teal-400" />
+              <Volume2 className="h-4 w-4 text-teal-300" />
             ) : (
-              <VolumeX className="h-4 w-4 text-zinc-500" />
+              <VolumeX className="h-4 w-4 text-indigo-300/60" />
             )}
           </button>
 
-          {/* Tổng kết vinh danh */}
           <button
             type="button"
-            onClick={() => setShowSummary(true)}
-            title="Xem tổng kết & vinh danh cuối tiết"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
+            onClick={openSummaryPodium}
+            title="Mở Bục Vinh Danh cuối tiết"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border-b-2 border-amber-700 bg-amber-400 px-3 text-xs font-black text-zinc-950 transition hover:bg-amber-300 active:translate-y-0.5"
           >
-            <Crown className="h-3.5 w-3.5 text-amber-400" />
+            <Crown className="h-3.5 w-3.5" />
             Vinh danh
           </button>
 
-          {/* Toàn màn hình */}
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
@@ -642,7 +770,7 @@ export function TvPresentationHost({
               isFullscreen ? "Thoát toàn màn hình" : "Phóng toàn màn hình"
             }
             title="Toàn màn hình (Phím F)"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white hover:bg-white/20"
           >
             {isFullscreen ? (
               <Minimize2 className="h-4 w-4" />
@@ -657,117 +785,262 @@ export function TvPresentationHost({
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-2xl border border-teal-400/50 bg-zinc-900/95 px-5 py-2.5 text-sm font-bold text-teal-200 shadow-2xl"
+          className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-2xl border border-teal-300/60 bg-[#130d29]/95 px-5 py-2.5 text-sm font-bold text-teal-200 shadow-2xl"
         >
           {toastMsg}
         </div>
       )}
 
-      {/* Khu vực chiếu chính + Bảng điểm Tổ */}
-      <main className="mx-auto grid w-full max-w-[1680px] flex-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto]">
-        {/* Cột Trái: Sân khấu trình chiếu câu hỏi */}
-        <section className="flex min-w-0 flex-col justify-between rounded-3xl border border-zinc-800 bg-zinc-900/80 p-6 shadow-2xl sm:p-8">
-          <div>
-            {/* Banner Học sinh đang được gọi từ Vòng quay */}
-            {activeStudent && (
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-400/40 bg-teal-500/15 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-400 text-zinc-950 font-extrabold">
-                    <Dices className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-teal-300">
-                      Học sinh đang trả lời
-                    </p>
-                    <p className="text-lg font-extrabold text-white">
-                      {activeStudent.full_name}
-                      {activeStudent.team_name && (
-                        <span className="ml-2 rounded-full bg-zinc-900/80 px-2.5 py-0.5 text-xs font-semibold text-teal-300">
-                          {activeStudent.team_name}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleAwardStudent(activeStudent, 1)}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl bg-teal-500 px-3 text-xs font-extrabold text-zinc-950 hover:bg-teal-400"
-                  >
-                    <Star className="h-3.5 w-3.5 fill-current" /> +1 sao
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleAwardStudent(activeStudent, 2)}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl bg-amber-400 px-3 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
-                  >
-                    <Star className="h-3.5 w-3.5 fill-current" /> +2 sao
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveStudent(null)}
-                    className="inline-flex h-9 items-center rounded-xl border border-zinc-700 px-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800"
-                  >
-                    Ẩn
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Nhãn thông tin câu hỏi */}
-            {currentQuestion && (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-xl bg-teal-500 px-3.5 py-1 text-sm font-extrabold text-zinc-950">
-                      Câu {currentIndex + 1} / {questions.length}
-                    </span>
-                    <span className="rounded-lg bg-zinc-800 px-3 py-1 text-xs font-semibold text-teal-300">
-                      {QUESTION_TYPE_LABELS[currentQuestion.question_type].short}
-                    </span>
-                    <span className="rounded-lg bg-zinc-800 px-3 py-1 text-xs font-semibold text-zinc-300">
-                      {levelLabels[currentQuestion.cognitive_level].full}
-                    </span>
-                    <span className="rounded-lg bg-orange-500/20 px-3 py-1 text-xs font-semibold text-orange-300">
-                      {formatScoreVi(currentQuestion.points)} điểm
-                    </span>
-                    {currentQuestion.topic && (
-                      <span className="text-xs font-medium text-zinc-400">
-                        · {currentQuestion.topic}
+      {/* Khu vực sân khấu chính + Cột Bảng điểm Tổ */}
+      <main className="mx-auto grid w-full max-w-[1720px] flex-1 gap-5 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+        {/* Sân khấu trình chiếu kiểu Kahoot 3 tầng (Câu hỏi trắng ở trên -> Đồng hồ + Hình LỚN ở giữa -> 4 nút màu đậm bên dưới) */}
+        <section
+          key={currentQuestion?.id ?? currentIndex}
+          className="flex min-w-0 flex-col justify-between gap-4 rounded-3xl border border-white/12 bg-black/25 p-4 shadow-2xl backdrop-blur-sm sm:p-6"
+        >
+          {/* Banner Học sinh đang trả lời (từ Vòng quay may mắn) */}
+          {activeStudent && (
+            <div className="kahoot-question-in flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-300/50 bg-teal-500/20 px-4 py-2.5 shadow-lg">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-400 font-black text-zinc-950">
+                  <Dices className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-teal-200">
+                    Đang mời trả lời
+                  </p>
+                  <p className="text-base font-black text-white sm:text-lg">
+                    {activeStudent.full_name}
+                    {activeStudent.team_name && (
+                      <span className="ml-2 rounded-full bg-black/40 px-2.5 py-0.5 text-xs font-bold text-teal-200">
+                        {activeStudent.team_name}
                       </span>
                     )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleAwardStudent(activeStudent, 1)}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl border-b-2 border-teal-700 bg-teal-400 px-3 text-xs font-black text-zinc-950 hover:bg-teal-300"
+                >
+                  <Star className="h-3.5 w-3.5 fill-current" /> +1 sao
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleAwardStudent(activeStudent, 2)}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl border-b-2 border-amber-700 bg-amber-400 px-3 text-xs font-black text-zinc-950 hover:bg-amber-300"
+                >
+                  <Star className="h-3.5 w-3.5 fill-current" /> +2 sao
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStudent(null)}
+                  className="inline-flex h-9 items-center rounded-xl border border-white/20 px-2.5 text-xs font-semibold text-white/80 hover:bg-white/10"
+                >
+                  Ẩn
+                </button>
+              </div>
+            </div>
+          )}
+
+          {currentQuestion && (
+            <>
+              {/* TẦNG 1: Thẻ Câu hỏi nền trắng tương phản cao căn giữa chuẩn Kahoot */}
+              <div className="kahoot-question-in rounded-2xl bg-white px-5 py-4 text-center text-zinc-900 shadow-[0_12px_35px_rgba(0,0,0,0.35)] sm:px-8 sm:py-5">
+                <div className="mb-2.5 flex flex-wrap items-center justify-center gap-2">
+                  <span className="rounded-full bg-[#46178f] px-3.5 py-1 text-xs font-black text-white">
+                    Câu {currentIndex + 1} / {questions.length}
+                  </span>
+                  <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">
+                    {QUESTION_TYPE_LABELS[currentQuestion.question_type].short}
+                  </span>
+                  <span className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold text-zinc-700">
+                    {levelLabels[currentQuestion.cognitive_level].full}
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                    {formatScoreVi(currentQuestion.points)} điểm
+                  </span>
+                  {currentQuestion.topic && (
+                    <span className="text-xs font-semibold text-zinc-500">
+                      · {currentQuestion.topic}
+                    </span>
+                  )}
+                </div>
+
+                <div className={`font-extrabold tracking-tight text-zinc-950 ${stemTextClass}`}>
+                  <MathText text={currentQuestion.content} />
+                </div>
+              </div>
+
+              {/* TẦNG 2: Trung tâm 3 cột kiểu Kahoot — Đồng hồ tròn trái | HÌNH ẢNH TO NẰM CHÍNH GIỮA | Phím điều khiển nhanh phải */}
+              <div className="grid items-center gap-4 md:grid-cols-[120px_minmax(0,1fr)_120px] xl:grid-cols-[148px_minmax(0,1fr)_148px]">
+                {/* Cột Trái: Đồng hồ tròn đếm ngược SVG kiểu Kahoot */}
+                <div className="flex flex-row items-center justify-center gap-3 md:flex-col">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (timerLeft === 0) setTimerLeft(timerDuration);
+                      setTimerRunning((prev) => !prev);
+                    }}
+                    title={
+                      timerRunning
+                        ? "Bấm để tạm dừng đồng hồ"
+                        : "Bấm để bắt đầu đếm ngược"
+                    }
+                    className={`group relative flex h-24 w-24 items-center justify-center rounded-full shadow-[0_8px_25px_rgba(0,0,0,0.4)] transition hover:scale-105 ${
+                      isTimerUrgent
+                        ? "kahoot-timer-urgent bg-[#e21b3c]"
+                        : timerLeft === 0
+                          ? "bg-[#991b1b]"
+                          : "bg-[#46178f]"
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 92 92"
+                      aria-hidden="true"
+                      className="absolute inset-0 h-full w-full -rotate-90"
+                    >
+                      <circle
+                        cx="46"
+                        cy="46"
+                        r={ringRadius}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.2)"
+                        strokeWidth="6"
+                      />
+                      <circle
+                        cx="46"
+                        cy="46"
+                        r={ringRadius}
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCircumference}
+                        strokeDashoffset={ringOffset}
+                        className="transition-[stroke-dashoffset] duration-700 ease-linear"
+                      />
+                    </svg>
+                    <div className="relative flex flex-col items-center">
+                      <span className="font-mono text-3xl font-black leading-none text-white">
+                        {timerLeft}
+                      </span>
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-bold uppercase text-white/80">
+                        {timerRunning ? (
+                          <>
+                            <Pause className="h-2.5 w-2.5" /> Dừng
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-2.5 w-2.5" /> Chạy
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    {TIMER_PRESETS.map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          setTimerDuration(sec);
+                          setTimerLeft(sec);
+                          setTimerRunning(false);
+                        }}
+                        className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                          timerDuration === sec
+                            ? "bg-white text-[#46178f]"
+                            : "bg-white/10 text-indigo-100 hover:bg-white/20"
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {/* Nội dung đề bài */}
-                <div
-                  className={`mt-6 font-semibold tracking-tight text-white ${stemTextClass}`}
-                >
-                  <MathText text={currentQuestion.content} />
+                {/* Cột Giữa: HÌNH MINH HỌA LỚN NẰM CHÍNH GIỮA (hoặc khoảng sân khấu gọn khi câu không có hình) */}
+                <div className="flex w-full items-center justify-center">
+                  {questionImage.imageUrl ? (
+                    <figure className="kahoot-media-in group relative mx-auto flex w-full max-w-4xl flex-col items-center rounded-2xl border-2 border-white/25 bg-white p-3 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-4">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedImageUrl(questionImage.imageUrl ?? null)
+                        }
+                        title="Bấm để phóng to hình ảnh toàn màn hình"
+                        className="relative flex w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl bg-white"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={questionImage.imageUrl}
+                          alt={
+                            questionImage.imageCaption ||
+                            `Hình minh họa Câu ${currentIndex + 1}`
+                          }
+                          className="max-h-[46vh] min-h-[220px] w-auto max-w-full rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+                        />
+                        <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-zinc-950/75 px-2.5 py-1 text-xs font-bold text-white opacity-90 shadow-md backdrop-blur-xs transition group-hover:bg-zinc-950">
+                          <ZoomIn className="h-3.5 w-3.5" />
+                          Phóng to
+                        </span>
+                      </button>
+                      {questionImage.imageCaption && (
+                        <figcaption className="mt-2.5 text-center text-sm font-semibold italic text-zinc-700 sm:text-base">
+                          {questionImage.imageCaption}
+                        </figcaption>
+                      )}
+                    </figure>
+                  ) : (
+                    <div className="hidden text-center md:block">
+                      <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-200/60">
+                        {revealed
+                          ? "Đáp án đã được mở"
+                          : "Sẵn sàng trả lời — bấm chọn đáp án hoặc Space để mở"}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                {/* Hình ảnh minh họa câu hỏi (nền trắng sắc nét trên Tivi) */}
-                {questionImage.imageUrl && (
-                  <figure className="mt-5 inline-block max-w-full rounded-2xl border border-zinc-700 bg-white p-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={questionImage.imageUrl}
-                      alt={
-                        questionImage.imageCaption ||
-                        `Hình minh họa Câu ${currentIndex + 1}`
-                      }
-                      className="max-h-72 w-auto max-w-full rounded-lg object-contain"
-                    />
-                    {questionImage.imageCaption && (
-                      <figcaption className="mt-2 text-center text-sm italic text-zinc-700">
-                        {questionImage.imageCaption}
-                      </figcaption>
+                {/* Cột Phải: Nút Mở đáp án nổi bật kiểu Kahoot Skip/Reveal */}
+                <div className="flex flex-row items-center justify-center gap-2 md:flex-col">
+                  <button
+                    type="button"
+                    onClick={toggleRevealAnswer}
+                    className={`flex min-h-12 w-full max-w-[160px] flex-col items-center justify-center gap-1 rounded-2xl border-b-4 px-3.5 py-2.5 text-center text-xs font-black shadow-lg transition active:translate-y-0.5 ${
+                      revealed
+                        ? "border-zinc-700 bg-white/15 text-white hover:bg-white/25"
+                        : "border-amber-700 bg-amber-400 text-zinc-950 hover:bg-amber-300"
+                    }`}
+                  >
+                    {revealed ? (
+                      <>
+                        <EyeOff className="h-5 w-5" />
+                        <span>Ẩn đáp án</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-5 w-5" />
+                        <span>
+                          {currentQuestion.question_type === "essay"
+                            ? "Mở biểu điểm"
+                            : "Hiện đáp án"}
+                        </span>
+                      </>
                     )}
-                  </figure>
-                )}
+                  </button>
+                  <span className="hidden text-[11px] font-semibold text-indigo-200/75 md:inline">
+                    Phím Space
+                  </span>
+                </div>
+              </div>
 
-                {/* 4 dạng câu hỏi tương tác trực tiếp */}
+              {/* TẦNG 3: 4 Khối đáp án màu & hình học kiểu Kahoot */}
+              <div className="mt-1">
                 {currentQuestion.question_type === "multiple_choice" &&
                   (() => {
                     const mc = normalizeAnswerData(
@@ -775,15 +1048,20 @@ export function TvPresentationHost({
                       currentQuestion.answer_data
                     ) as MultipleChoiceAnswerData;
                     return (
-                      <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                      <div className="grid gap-3.5 sm:grid-cols-2">
                         {OPTION_LETTERS.map((letter, idx) => {
+                          const theme = KAHOOT_OPTION_THEMES[idx];
                           const isCorrect = mc.correctIndex === idx;
                           const isPicked = selectedMcIdx === idx;
                           const showAsCorrect =
                             (revealed && isCorrect) ||
                             (isPicked && isCorrect);
                           const showAsWrong = isPicked && !isCorrect;
-                          const dimmed = revealed && !isCorrect && !isPicked;
+                          const dimmed =
+                            (revealed && !isCorrect && !isPicked) ||
+                            (selectedMcIdx !== null &&
+                              selectedMcIdx === mc.correctIndex &&
+                              !isCorrect);
 
                           return (
                             <button
@@ -792,37 +1070,38 @@ export function TvPresentationHost({
                               onClick={() =>
                                 handleSelectMcOption(idx, mc.correctIndex)
                               }
-                              className={`flex items-start gap-4 rounded-2xl border-2 p-4 text-left transition sm:p-5 ${
+                              style={{
+                                animationDelay: `${70 + idx * 75}ms`,
+                              }}
+                              className={`kahoot-option-pop flex min-h-20 items-center gap-4 rounded-2xl px-5 py-4 text-left text-white shadow-xl transition-all duration-200 active:translate-y-0.5 sm:min-h-24 sm:px-6 ${theme.bg} ${theme.border} ${
                                 showAsCorrect
-                                  ? "border-emerald-400 bg-emerald-500/25 shadow-[0_0_25px_rgba(16,185,129,0.25)]"
+                                  ? "kahoot-correct-pulse ring-4 ring-white shadow-[0_0_35px_rgba(255,255,255,0.5)]"
                                   : showAsWrong
-                                    ? "border-red-400 bg-red-500/20"
+                                    ? "kahoot-wrong-shake opacity-85 ring-4 ring-red-200"
                                     : dimmed
-                                      ? "border-zinc-800 bg-zinc-900/40 opacity-45"
-                                      : MC_OPTION_STYLES[idx].idle
+                                      ? "scale-[0.98] opacity-30 saturate-50"
+                                      : ""
                               }`}
                             >
-                              <span
-                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg font-black ${
-                                  showAsCorrect
-                                    ? "bg-emerald-400 text-zinc-950"
-                                    : showAsWrong
-                                      ? "bg-red-500 text-white"
-                                      : MC_OPTION_STYLES[idx].badge
-                                }`}
-                              >
-                                {letter}
+                              <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-black/20 text-white">
+                                <KahootShapeIcon
+                                  shape={theme.shape}
+                                  className="h-5 w-5"
+                                />
+                                <span className="text-[10px] font-black leading-none">
+                                  {letter}
+                                </span>
                               </span>
                               <span
-                                className={`min-w-0 flex-1 pt-1 font-semibold text-white ${optionTextClass}`}
+                                className={`min-w-0 flex-1 font-extrabold drop-shadow-xs ${optionTextClass}`}
                               >
                                 <MathText text={mc.options[idx]} />
                               </span>
                               {showAsCorrect && (
-                                <CheckCircle2 className="mt-1 h-7 w-7 shrink-0 text-emerald-300" />
+                                <CheckCircle2 className="h-9 w-9 shrink-0 text-white drop-shadow" />
                               )}
                               {showAsWrong && (
-                                <XCircle className="mt-1 h-7 w-7 shrink-0 text-red-300" />
+                                <XCircle className="h-9 w-9 shrink-0 text-white/95 drop-shadow" />
                               )}
                             </button>
                           );
@@ -838,41 +1117,39 @@ export function TvPresentationHost({
                       currentQuestion.answer_data
                     ) as TrueFalse4AnswerData;
                     return (
-                      <ul className="mt-7 space-y-3">
+                      <ul className="grid gap-3 sm:grid-cols-2">
                         {STATEMENT_LETTERS.map((letter, idx) => {
                           const st = tf.statements[idx];
+                          const theme = KAHOOT_OPTION_THEMES[idx];
                           return (
                             <li
                               key={letter}
-                              className={`flex items-center justify-between gap-4 rounded-2xl border px-5 py-4 transition ${
+                              style={{ animationDelay: `${70 + idx * 70}ms` }}
+                              className={`kahoot-option-pop flex items-center justify-between gap-3 rounded-2xl border-2 px-5 py-4 transition ${
                                 revealed
                                   ? st.isTrue
-                                    ? "border-emerald-400/60 bg-emerald-500/15"
-                                    : "border-orange-400/60 bg-orange-500/15"
-                                  : "border-zinc-700/80 bg-zinc-800/60"
+                                    ? "border-emerald-300 bg-[#26890c]/85 text-white shadow-lg"
+                                    : "border-rose-300 bg-[#e21b3c]/80 text-white shadow-lg"
+                                  : "border-white/15 bg-white/10 text-white"
                               }`}
                             >
                               <div
-                                className={`flex items-start gap-3 font-medium text-white ${optionTextClass}`}
+                                className={`flex items-start gap-3 font-bold ${optionTextClass}`}
                               >
-                                <span className="font-extrabold text-teal-300">
+                                <span
+                                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-black text-white ${theme.bg}`}
+                                >
                                   {letter})
                                 </span>
                                 <MathText text={st.text} />
                               </div>
                               {revealed ? (
-                                <span
-                                  className={`shrink-0 rounded-full px-4 py-1 text-sm font-black uppercase ${
-                                    st.isTrue
-                                      ? "bg-emerald-400 text-zinc-950"
-                                      : "bg-orange-400 text-zinc-950"
-                                  }`}
-                                >
-                                  {st.isTrue ? "Đúng" : "Sai"}
+                                <span className="shrink-0 rounded-xl bg-white px-3.5 py-1 text-sm font-black uppercase text-zinc-950 shadow">
+                                  {st.isTrue ? "Đúng ✓" : "Sai ✗"}
                                 </span>
                               ) : (
-                                <span className="shrink-0 rounded-full border border-zinc-600 px-3 py-1 text-xs font-semibold text-zinc-400">
-                                  Đúng / Sai ?
+                                <span className="shrink-0 rounded-xl border border-white/25 bg-black/25 px-3 py-1 text-xs font-bold text-indigo-100">
+                                  Đ / S ?
                                 </span>
                               )}
                             </li>
@@ -888,31 +1165,27 @@ export function TvPresentationHost({
                       "short_answer",
                       currentQuestion.answer_data
                     ) as ShortAnswerData;
-                    return (
-                      <div className="mt-7">
-                        {revealed ? (
-                          <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-500/15 p-6">
-                            <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                              Đáp án chính xác
-                            </p>
-                            <p className="mt-2 text-3xl font-extrabold text-white">
-                              <MathText text={sa.answer} />
-                            </p>
-                            {sa.acceptVariants.length > 0 && (
-                              <p className="mt-2 text-sm text-emerald-200">
-                                Chấp nhận thêm: {sa.acceptVariants.join(" · ")}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/50 p-6 text-center text-sm text-zinc-400">
-                            Đáp án đang được ẩn. Bấm{" "}
-                            <strong className="text-white">
-                              Hiện đáp án (Space)
-                            </strong>{" "}
-                            sau khi học sinh trả lời.
-                          </div>
+                    return revealed ? (
+                      <div className="kahoot-correct-pulse rounded-2xl border-2 border-emerald-300 bg-[#26890c]/90 p-6 text-center shadow-xl">
+                        <p className="text-xs font-black uppercase tracking-widest text-emerald-100">
+                          Đáp án chính xác
+                        </p>
+                        <p className="mt-2 text-4xl font-black text-white">
+                          <MathText text={sa.answer} />
+                        </p>
+                        {sa.acceptVariants.length > 0 && (
+                          <p className="mt-2 text-sm font-semibold text-emerald-100">
+                            Chấp nhận thêm: {sa.acceptVariants.join(" · ")}
+                          </p>
                         )}
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border-2 border-dashed border-white/25 bg-white/5 p-6 text-center text-sm font-semibold text-indigo-100">
+                        Đáp án đang ẩn — bấm{" "}
+                        <strong className="text-amber-300">
+                          Hiện đáp án (Space)
+                        </strong>{" "}
+                        sau khi học sinh trả lời.
                       </div>
                     );
                   })()}
@@ -923,122 +1196,91 @@ export function TvPresentationHost({
                       "essay",
                       currentQuestion.answer_data
                     ) as EssayAnswerData;
-                    return (
-                      <div className="mt-7">
-                        {revealed ? (
-                          <div className="rounded-2xl border border-teal-400/50 bg-teal-500/10 p-6">
-                            <p className="text-xs font-bold uppercase tracking-wider text-teal-300">
-                              Hướng dẫn chấm / Biểu điểm
-                            </p>
-                            <div
-                              className={`mt-2 leading-relaxed text-zinc-100 ${optionTextClass}`}
-                            >
-                              <MathText
-                                text={
-                                  essay.rubric ||
-                                  "Chưa nhập hướng dẫn chấm chi tiết."
-                                }
-                              />
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/50 p-6 text-center text-sm text-zinc-400">
-                            Câu tự luận — bấm{" "}
-                            <strong className="text-white">
-                              Hiện hướng dẫn chấm (Space)
-                            </strong>{" "}
-                            để chiếu biểu điểm chữa bài.
-                          </div>
-                        )}
+                    return revealed ? (
+                      <div className="kahoot-question-in rounded-2xl border-2 border-teal-300/60 bg-white px-6 py-5 text-zinc-900 shadow-xl">
+                        <p className="text-xs font-black uppercase tracking-wider text-teal-700">
+                          Hướng dẫn chấm / Biểu điểm
+                        </p>
+                        <div
+                          className={`mt-2 leading-relaxed font-medium text-zinc-900 ${optionTextClass}`}
+                        >
+                          <MathText
+                            text={
+                              essay.rubric ||
+                              "Chưa nhập hướng dẫn chấm chi tiết."
+                            }
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-2xl border-2 border-dashed border-white/25 bg-white/5 p-6 text-center text-sm font-semibold text-indigo-100">
+                        Câu tự luận — bấm{" "}
+                        <strong className="text-amber-300">
+                          Mở biểu điểm (Space)
+                        </strong>{" "}
+                        để chiếu hướng dẫn chữa bài.
                       </div>
                     );
                   })()}
 
-                {/* Lời giải chi tiết (hiện khi mở đáp án) */}
+                {/* Lời giải chi tiết */}
                 {revealed && currentQuestion.explanation && (
-                  <div className="mt-5 rounded-2xl border border-zinc-700 bg-zinc-950/70 px-5 py-4 text-base leading-relaxed text-zinc-200">
-                    <p className="mb-1 text-xs font-bold uppercase tracking-wider text-amber-300">
+                  <div className="kahoot-question-in mt-3.5 rounded-2xl border border-amber-300/40 bg-[#130d29]/90 px-5 py-3.5 text-base leading-relaxed text-amber-50">
+                    <p className="mb-1 text-xs font-black uppercase tracking-wider text-amber-300">
                       Giải thích / Chữa bài
                     </p>
                     <MathText text={currentQuestion.explanation} />
                   </div>
                 )}
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          )}
 
-          {/* Thanh điều hướng dưới cùng của sân khấu */}
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-5">
+          {/* Thanh chuyển câu đáy sân khấu */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3.5">
             <button
               type="button"
               disabled={currentIndex <= 0}
               onClick={() => goToQuestion(currentIndex - 1)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-4 text-sm font-bold text-white transition hover:bg-zinc-700 disabled:opacity-35"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-35"
             >
               <ChevronLeft className="h-5 w-5" />
               Câu trước
             </button>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setRevealed((prev) => !prev)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-sm font-extrabold transition ${
-                  revealed
-                    ? "border border-zinc-600 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
-                    : "bg-amber-400 text-zinc-950 hover:bg-amber-300"
-                }`}
-              >
-                {revealed ? (
-                  <>
-                    <EyeOff className="h-4 w-4" />
-                    Ẩn đáp án
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-4 w-4" />
-                    {currentQuestion?.question_type === "essay"
-                      ? "Hiện hướng dẫn chấm"
-                      : "Hiện đáp án"}
-                  </>
-                )}
-              </button>
-
-              {/* Thanh chấm tiến độ chọn nhanh câu */}
-              <div className="hidden max-w-md flex-wrap items-center justify-center gap-1.5 xl:flex">
-                {questions.map((q, idx) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => goToQuestion(idx)}
-                    aria-label={`Chuyển đến câu ${idx + 1}`}
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold transition ${
-                      idx === currentIndex
-                        ? "bg-teal-400 text-zinc-950"
-                        : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white"
-                    }`}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-              </div>
+            <div className="hidden max-w-xl flex-wrap items-center justify-center gap-1.5 lg:flex">
+              {questions.map((q, idx) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => goToQuestion(idx)}
+                  aria-label={`Chuyển đến câu ${idx + 1}`}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-black transition ${
+                    idx === currentIndex
+                      ? "scale-110 bg-amber-400 text-zinc-950 shadow"
+                      : "bg-white/10 text-indigo-100 hover:bg-white/20"
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              ))}
             </div>
 
             <button
               type="button"
               onClick={() => {
                 if (currentIndex >= questions.length - 1) {
-                  setShowSummary(true);
+                  openSummaryPodium();
                 } else {
                   goToQuestion(currentIndex + 1);
                 }
               }}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-teal-500 px-5 text-sm font-extrabold text-zinc-950 transition hover:bg-teal-400"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-b-4 border-teal-700 bg-teal-400 px-5 text-sm font-black text-zinc-950 shadow-lg transition hover:bg-teal-300 active:translate-y-0.5"
             >
               {currentIndex >= questions.length - 1 ? (
                 <>
                   <Trophy className="h-4 w-4" />
-                  Tổng kết tiết
+                  Bục Vinh Danh
                 </>
               ) : (
                 <>
@@ -1052,14 +1294,14 @@ export function TvPresentationHost({
 
         {/* Cột Phải: Bảng điểm Chia đội theo Tổ */}
         {showScoreboard && (
-          <aside className="w-full rounded-3xl border border-zinc-800 bg-zinc-900/90 p-5 lg:w-80">
-            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3.5">
+          <aside className="w-full rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-2xl backdrop-blur-md lg:w-76">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3.5">
               <div>
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
                   <Trophy className="h-3.5 w-3.5" />
                   Thi đua theo Tổ / Đội
                 </p>
-                <p className="mt-0.5 text-xs text-zinc-400">
+                <p className="mt-0.5 text-xs text-indigo-200/75">
                   Bấm +1 / +2 để cộng điểm trực tiếp
                 </p>
               </div>
@@ -1067,7 +1309,7 @@ export function TvPresentationHost({
                 type="button"
                 onClick={() => setTeamScores({})}
                 title="Đặt lại điểm tất cả các đội về 0"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-indigo-200 hover:bg-white/10 hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
@@ -1088,12 +1330,12 @@ export function TvPresentationHost({
                           {isLeader && (
                             <Crown className="h-4 w-4 shrink-0 text-amber-300" />
                           )}
-                          <span className="truncate text-base font-extrabold text-white">
+                          <span className="truncate text-base font-black text-white">
                             {team.name}
                           </span>
                         </div>
                         {team.memberCount > 0 && (
-                          <p className="text-[11px] text-zinc-300/80">
+                          <p className="text-[11px] text-white/75">
                             {team.memberCount} học sinh
                           </p>
                         )}
@@ -1110,7 +1352,7 @@ export function TvPresentationHost({
                         type="button"
                         onClick={() => handleTeamDelta(team.name, -1)}
                         aria-label={`Trừ 1 điểm cho ${team.name}`}
-                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-900/70 text-xs font-bold text-zinc-300 hover:bg-zinc-800"
+                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-white/15 bg-black/30 text-xs font-bold text-white/80 hover:bg-black/45"
                       >
                         <Minus className="h-3.5 w-3.5" />1
                       </button>
@@ -1118,7 +1360,7 @@ export function TvPresentationHost({
                         type="button"
                         onClick={() => handleTeamDelta(team.name, 1)}
                         aria-label={`Cộng 1 điểm cho ${team.name}`}
-                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-white/15 text-xs font-extrabold text-white hover:bg-white/25"
+                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-white/20 text-xs font-black text-white hover:bg-white/30"
                       >
                         <Plus className="h-3.5 w-3.5" />1
                       </button>
@@ -1126,7 +1368,7 @@ export function TvPresentationHost({
                         type="button"
                         onClick={() => handleTeamDelta(team.name, 2)}
                         aria-label={`Cộng 2 điểm cho ${team.name}`}
-                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-amber-400 text-xs font-extrabold text-zinc-950 hover:bg-amber-300"
+                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-amber-400 text-xs font-black text-zinc-950 hover:bg-amber-300"
                       >
                         +2
                       </button>
@@ -1136,25 +1378,25 @@ export function TvPresentationHost({
               })}
             </ul>
 
-            <div className="mt-5 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-3.5 text-[11px] leading-5 text-zinc-400">
-              <p className="font-bold text-zinc-300">Phím tắt nhanh trên lớp:</p>
+            <div className="mt-5 rounded-2xl border border-white/10 bg-black/25 p-3.5 text-[11px] leading-5 text-indigo-200/80">
+              <p className="font-bold text-white">Phím tắt nhanh trên lớp:</p>
               <p className="mt-1">
-                <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
+                <kbd className="rounded bg-white/15 px-1.5 py-0.5 text-white">
                   ←
                 </kbd>{" "}
-                <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
+                <kbd className="rounded bg-white/15 px-1.5 py-0.5 text-white">
                   →
                 </kbd>{" "}
                 Đổi câu ·{" "}
-                <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
+                <kbd className="rounded bg-white/15 px-1.5 py-0.5 text-white">
                   Space
                 </kbd>{" "}
                 Đáp án ·{" "}
-                <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
+                <kbd className="rounded bg-white/15 px-1.5 py-0.5 text-white">
                   W
                 </kbd>{" "}
                 Vòng quay ·{" "}
-                <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
+                <kbd className="rounded bg-white/15 px-1.5 py-0.5 text-white">
                   F
                 </kbd>{" "}
                 Toàn màn hình
@@ -1163,6 +1405,42 @@ export function TvPresentationHost({
           </aside>
         )}
       </main>
+
+      {/* Lightbox phóng to hình ảnh toàn màn hình */}
+      {zoomedImageUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Phóng to hình ảnh câu hỏi"
+          onClick={() => setZoomedImageUrl(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm sm:p-8"
+        >
+          <button
+            type="button"
+            onClick={() => setZoomedImageUrl(null)}
+            aria-label="Đóng ảnh phóng to"
+            className="fixed top-5 right-5 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="kahoot-media-in flex max-h-[92vh] max-w-[94vw] flex-col items-center rounded-2xl bg-white p-3 shadow-2xl sm:p-4"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={zoomedImageUrl}
+              alt={questionImage.imageCaption || "Hình minh họa phóng to"}
+              className="max-h-[82vh] w-auto max-w-full rounded-xl object-contain"
+            />
+            {questionImage.imageCaption && (
+              <p className="mt-2.5 text-center text-base font-semibold italic text-zinc-800">
+                {questionImage.imageCaption}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modal Vòng quay may mắn */}
       {showWheel && (
@@ -1187,67 +1465,96 @@ export function TvPresentationHost({
         />
       )}
 
-      {/* Modal Tổng kết Vinh danh cuối tiết */}
+      {/* Modal Bục Vinh Danh Podium 1-2-3 phong cách Kahoot */}
       {showSummary && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="tv-summary-title"
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#120b26]/92 p-4 backdrop-blur-md"
         >
-          <div className="my-auto w-full max-w-2xl rounded-3xl border border-amber-400/40 bg-zinc-900 p-6 text-white shadow-2xl sm:p-8">
+          <div className="my-auto w-full max-w-3xl rounded-3xl border border-amber-400/40 bg-[#1e1440] p-6 text-white shadow-2xl sm:p-8">
             <div className="text-center">
-              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300">
-                <Trophy className="h-8 w-8" />
+              <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-[0_0_30px_rgba(251,191,36,0.45)]">
+                <Trophy className="h-9 w-9" />
               </span>
               <h2
                 id="tv-summary-title"
-                className="mt-3 text-2xl font-extrabold tracking-tight"
+                className="mt-3 text-3xl font-black tracking-tight"
               >
-                Tổng kết &amp; Vinh danh tiết ôn tập
+                Bục Vinh Danh Tiết Ôn Tập
               </h2>
-              <p className="mt-1 text-sm text-zinc-400">{exam.title}</p>
+              <p className="mt-1 text-sm text-indigo-200">{exam.title}</p>
             </div>
 
-            <div className="mt-6 space-y-2.5">
-              {standings.map((team) => (
-                <div
-                  key={team.name}
-                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 ${
-                    team.rank === 1 && team.score > 0
-                      ? "border-amber-400 bg-amber-400/15"
-                      : "border-zinc-800 bg-zinc-950/60"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`flex h-8 w-8 items-center justify-center rounded-xl text-sm font-black ${
-                        team.rank === 1 && team.score > 0
-                          ? "bg-amber-400 text-zinc-950"
-                          : "bg-zinc-800 text-zinc-300"
-                      }`}
+            {/* Bục Podium 2 - 1 - 3 trồi từ dưới lên */}
+            {podiumOrder.length > 0 && (
+              <div className="mt-8 grid grid-cols-3 items-end gap-3 sm:gap-5">
+                {podiumOrder.map((team) => {
+                  const isFirst = team.rank === 1;
+                  const isSecond = team.rank === 2;
+                  const heightClass = isFirst
+                    ? "min-h-44 bg-gradient-to-b from-amber-400 to-amber-500 text-zinc-950"
+                    : isSecond
+                      ? "min-h-34 bg-gradient-to-b from-slate-200 to-slate-300 text-zinc-950"
+                      : "min-h-28 bg-gradient-to-b from-orange-400 to-orange-500 text-zinc-950";
+                  const delayMs = isFirst ? 300 : isSecond ? 150 : 0;
+
+                  return (
+                    <div
+                      key={team.name}
+                      style={{ animationDelay: `${delayMs}ms` }}
+                      className="kahoot-podium-rise flex flex-col items-center"
                     >
-                      #{team.rank}
+                      {isFirst && (
+                        <Crown className="mb-1.5 h-8 w-8 text-amber-300 drop-shadow" />
+                      )}
+                      <p className="mb-2 text-center text-base font-black text-white sm:text-lg">
+                        {team.name}
+                      </p>
+                      <div
+                        className={`flex w-full flex-col items-center justify-center rounded-t-2xl px-2 py-4 shadow-xl ${heightClass}`}
+                      >
+                        <span className="text-3xl font-black">#{team.rank}</span>
+                        <span className="mt-1 text-lg font-extrabold">
+                          {team.score} điểm
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Các đội hạng 4 trở đi nếu có */}
+            {standings.length > 3 && (
+              <div className="mt-4 space-y-2">
+                {standings.slice(3).map((team) => (
+                  <div
+                    key={team.name}
+                    className="flex items-center justify-between rounded-xl border border-white/10 bg-black/25 px-4 py-2.5 text-sm"
+                  >
+                    <span className="font-bold">
+                      #{team.rank} · {team.name}
                     </span>
-                    <span className="text-base font-bold">{team.name}</span>
+                    <span className="font-black text-amber-300">
+                      {team.score} điểm
+                    </span>
                   </div>
-                  <span className="text-xl font-black text-amber-300">
-                    {team.score} điểm
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
 
             {topStudentsInSession.length > 0 && (
-              <div className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-teal-300">
-                  Học sinh tích cực trong tiết học
+              <div className="mt-6 rounded-2xl border border-white/15 bg-black/25 p-4">
+                <p className="text-xs font-black uppercase tracking-wider text-teal-300">
+                  Học sinh tích cực nhất tiết học
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {topStudentsInSession.map((st) => (
                     <span
                       key={st.name}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/15 px-3 py-1 text-xs font-bold text-teal-100"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/50 bg-teal-400/20 px-3 py-1 text-xs font-bold text-teal-100"
                     >
                       <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                       {st.name} (+{st.stars})
@@ -1261,13 +1568,13 @@ export function TvPresentationHost({
               <button
                 type="button"
                 onClick={() => setShowSummary(false)}
-                className="inline-flex min-h-11 items-center rounded-xl border border-zinc-700 bg-zinc-800 px-5 text-sm font-bold text-white hover:bg-zinc-700"
+                className="inline-flex min-h-11 items-center rounded-xl border border-white/20 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/20"
               >
                 Quay lại câu hỏi
               </button>
               <Link
                 href={`/exams/${exam.id}`}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-500 px-5 text-sm font-extrabold text-zinc-950 hover:bg-teal-400"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border-b-4 border-teal-700 bg-teal-400 px-5 text-sm font-black text-zinc-950 hover:bg-teal-300"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Về Ngân hàng câu hỏi
@@ -1279,4 +1586,3 @@ export function TvPresentationHost({
     </div>
   );
 }
-

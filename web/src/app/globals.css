@@ -158,3 +158,174 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+
+/* Hiệu ứng sân khấu trình chiếu Tivi phong cách Kahoot */
+@keyframes kahoot-question-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kahoot-media-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kahoot-option-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kahoot-correct-pulse {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.035);
+  }
+  65% {
+    transform: scale(0.99);
+  }
+  100% {
+    transform: scale(1.01);
+  }
+}
+
+@keyframes kahoot-wrong-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes kahoot-timer-urgent {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+}
+
+@keyframes kahoot-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-drift, 40px), 95vh, 0)
+      rotate(var(--confetti-rot, 540deg));
+  }
+}
+
+@keyframes kahoot-podium-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(48px) scaleY(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+.tv-stage-bg {
+  background: radial-gradient(
+      circle at 18% 12%,
+      rgba(99, 102, 241, 0.28),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 82% 18%,
+      rgba(20, 184, 166, 0.22),
+      transparent 40%
+    ),
+    radial-gradient(
+      circle at 50% 90%,
+      rgba(168, 85, 247, 0.2),
+      transparent 50%
+    ),
+    #1b1236;
+}
+
+.kahoot-question-in {
+  animation: kahoot-question-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kahoot-media-in {
+  animation: kahoot-media-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+.kahoot-option-pop {
+  animation: kahoot-option-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kahoot-correct-pulse {
+  animation: kahoot-correct-pulse 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kahoot-wrong-shake {
+  animation: kahoot-wrong-shake 0.42s ease-in-out both;
+}
+
+.kahoot-timer-urgent {
+  animation: kahoot-timer-urgent 0.55s ease-in-out infinite;
+}
+
+.kahoot-confetti-piece {
+  animation: kahoot-confetti-fall var(--confetti-dur, 2.2s)
+    cubic-bezier(0.2, 0.7, 0.35, 1) var(--confetti-delay, 0s) forwards;
+}
+
+.kahoot-podium-rise {
+  transform-origin: bottom center;
+  animation: kahoot-podium-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kahoot-question-in,
+  .kahoot-media-in,
+  .kahoot-option-pop,
+  .kahoot-correct-pulse,
+  .kahoot-wrong-shake,
+  .kahoot-timer-urgent,
+  .kahoot-confetti-piece,
+  .kahoot-podium-rise {
+    animation: none !important;
+  }
+}

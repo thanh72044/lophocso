@@ -52,6 +52,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Tv,
   Users,
 } from "lucide-react";
 
@@ -579,6 +580,16 @@ export function QuestionBankWorkspace({
             <Download aria-hidden="true" className="h-4 w-4" />
             Trộn &amp; Xuất đề Word
           </button>
+          {questions.length > 0 && (
+            <Link
+              href={`/play/${exam.id}/host`}
+              title="Trình chiếu câu hỏi to rõ lên Tivi kèm Vòng quay may mắn & Bảng điểm Tổ"
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+            >
+              <Tv aria-hidden="true" className="h-4 w-4 text-amber-700" />
+              Chiếu Tivi &amp; Vòng quay
+            </Link>
+          )}
         </div>
       </section>
 

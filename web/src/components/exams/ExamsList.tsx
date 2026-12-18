@@ -17,6 +17,7 @@ import {
   AlertCircle,
   Copy,
   Sparkles,
+  Tv,
   Users,
 } from "lucide-react";
 
@@ -304,6 +305,16 @@ export function ExamsList({
                     <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-teal-300" />
                     Câu hỏi &amp; AI
                   </Link>
+                  {(exam.question_count ?? 0) > 0 && (
+                    <Link
+                      href={`/play/${exam.id}/host`}
+                      title="Chiếu câu hỏi lên Tivi kèm Vòng quay may mắn & Chia đội theo Tổ"
+                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                    >
+                      <Tv aria-hidden="true" className="h-3.5 w-3.5 text-amber-700" />
+                      Chiếu Tivi
+                    </Link>
+                  )}
                   <Link
                     href={`/exams/matrix?examId=${exam.id}`}
                     className="desk-button text-xs"
@@ -336,9 +347,9 @@ export function ExamsList({
       )}
       <p className="flex items-start gap-2 text-xs leading-5 text-zinc-500">
         <Lock aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Trộn nhiều mã đề và xuất đề thi Word sẽ được bổ sung ở bước tiếp theo.
-        Khung Ma trận hiện tại là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên
-        môn.
+        Mở mục Câu hỏi &amp; AI để soạn câu hỏi, trộn mã đề xuất file Word hoặc
+        bấm Chiếu Tivi để ôn bài kèm Vòng quay may mắn ngay trên lớp. Khung Ma
+        trận hiện tại là mẫu tham khảo, vẫn cần thầy cô duyệt chuyên môn.
       </p>
     </div>
   );

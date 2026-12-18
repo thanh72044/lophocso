@@ -12,6 +12,9 @@ const { TvPresentationHost } = loadTypeScript(
 const { LuckyWheelModal } = loadTypeScript(
   "src/components/play/LuckyWheelPanel.tsx"
 );
+const { TeamAssignmentModal } = loadTypeScript(
+  "src/components/play/TeamAssignmentModal.tsx"
+);
 
 test("extractTeamsFromStudents gom đúng Tổ của lớp và tự tạo đội dự phòng khi lớp không chia Tổ", () => {
   const students = [
@@ -148,11 +151,121 @@ test("TvPresentationHost và LuckyWheelModal hiển thị sân khấu Tivi, KaTe
     assert.ok(wheelHtml.includes("Vòng quay may mắn gọi tên học sinh"));
     assert.ok(wheelHtml.includes("QUAY NGAY"));
     assert.ok(wheelHtml.includes("Nguyễn Văn An"));
+
+    // Kiểm tra lớp KHÔNG chia Tổ: hiện banner chia đều tự động + nút + Thêm HS
+    const noTeamStudents = [
+      { id: "n1", class_id: "c2", order_no: 1, full_name: "Phạm Minh Dung", team_name: null, total_stars: 0 },
+      { id: "n2", class_id: "c2", order_no: 2, full_name: "Lê Hoàng Cường", team_name: null, total_stars: 0 },
+    ];
+    const noTeamHostHtml = renderToStaticMarkup(
+      React.createElement(TvPresentationHost, {
+        userId: "u-1",
+        exam: {
+          id: "ex-tv-2",
+          title: "Ôn tập Lớp 3/2",
+          subject: "Tiếng Anh",
+          grade: "Lớp 3",
+          standard: "tt27",
+          linkedClassId: "c2",
+          linkedClassName: "3/2",
+        },
+        questions: [
+          normalizeQuestionRow({
+            id: "q-2",
+            exam_id: "ex-tv-2",
+            user_id: "u-1",
+            topic: "My friends",
+            question_type: "multiple_choice",
+            cognitive_level: "nhan_biet",
+            points: 0.5,
+            content: "She ___ playing football.",
+            answer_data: {
+              options: ["is", "am", "are", "be"],
+              correctIndex: 0,
+            },
+            sort_order: 1,
+          }),
+        ],
+        classes: [{ id: "c2", name: "3/2", grade: "Lớp 3" }],
+        studentsByClass: { c2: noTeamStudents },
+      })
+    );
+    assert.ok(noTeamHostHtml.includes("Còn 2 / 2 học sinh chưa vào đội"));
+    assert.ok(noTeamHostHtml.includes("Chia đều tự động"));
+    assert.ok(noTeamHostHtml.includes("+ Thêm HS"));
+
+    const modalHtml = renderToStaticMarkup(
+      React.createElement(TeamAssignmentModal, {
+        classLabel: "Lớp 3/2",
+        students: noTeamStudents,
+        hasPreassignedTeams: false,
+        teamNames: ["Đội 1", "Đội 2", "Đội 3", "Đội 4"],
+        assignments: { n1: "Đội 1" },
+        onChangeTeamNames() {},
+        onChangeAssignments() {},
+        onRestoreClassTeams() {},
+        onClose() {},
+      })
+    );
+    assert.ok(modalHtml.includes("Bổ sung học sinh vào từng Đội thi đua"));
+    assert.ok(modalHtml.includes("Phạm Minh Dung"));
+    assert.ok(modalHtml.includes("Lê Hoàng Cường"));
+    assert.ok(modalHtml.includes("Chia đều 1 bạn chưa có đội"));
   } finally {
     names.forEach((name, index) => {
       if (before[index] === undefined) delete process.env[name];
       else process.env[name] = before[index];
     });
   }
+});
+
+test("buildInitialTeamAssignments tự động map Tổ lớp có chia Tổ và autoDistributeStudentsToTeams chia đều lớp không chia Tổ", () => {
+  const preassigned = [
+    { id: "a1", class_id: "c1", order_no: 1, full_name: "An", team_name: "Tổ 1", total_stars: 0 },
+    { id: "a2", class_id: "c1", order_no: 2, full_name: "Bình", team_name: "Tổ 2", total_stars: 0 },
+    { id: "a3", class_id: "c1", order_no: 3, full_name: "Chi", team_name: "Tổ 1", total_stars: 0 },
+  ];
+  assert.equal(tvLib.hasClassPreassignedTeams(preassigned), true);
+  const autoMap = tvLib.buildInitialTeamAssignments(preassigned);
+  const teamNames = tvLib.extractInitialTeamNames(preassigned);
+  const { rosters, unassigned } = tvLib.buildTeamRosters(
+    preassigned,
+    teamNames,
+    autoMap
+  );
+  assert.equal(unassigned.length, 0);
+  assert.deepEqual(
+    rosters.map((r) => [r.name, r.memberCount]),
+    [
+      ["Tổ 1", 2],
+      ["Tổ 2", 1],
+    ]
+  );
+
+  // Lớp không chia Tổ (5 học sinh) -> chia đều vào 4 đội phải cho sĩ số [2, 1, 1, 1]
+  const noTeam = Array.from({ length: 5 }, (_, i) => ({
+    id: `u${i + 1}`,
+    class_id: "c2",
+    order_no: i + 1,
+    full_name: `HS ${i + 1}`,
+    team_name: null,
+    total_stars: 0,
+  }));
+  assert.equal(tvLib.hasClassPreassignedTeams(noTeam), false);
+  const distributed = tvLib.autoDistributeStudentsToTeams(
+    noTeam,
+    ["Đội 1", "Đội 2", "Đội 3", "Đội 4"],
+    {},
+    "all",
+    () => 0.3
+  );
+  const res = tvLib.buildTeamRosters(
+    noTeam,
+    ["Đội 1", "Đội 2", "Đội 3", "Đội 4"],
+    distributed
+  );
+  assert.equal(res.unassigned.length, 0);
+  const countsSorted = res.rosters.map((r) => r.memberCount).sort((a, b) => b - a);
+  assert.deepEqual(countsSorted, [2, 1, 1, 1]);
 });
 

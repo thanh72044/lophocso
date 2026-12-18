@@ -22,20 +22,29 @@ import {
 } from "@/lib/exams/questions";
 import {
   TEAM_COLOR_CLASSES,
+  applyTeamAssignmentsToStudents,
   applyTeamScoreDelta,
+  autoDistributeStudentsToTeams,
   buildFallbackNumberedStudents,
-  extractTeamsFromStudents,
+  buildInitialTeamAssignments,
+  buildTeamRosters,
+  extractInitialTeamNames,
+  hasClassPreassignedTeams,
   rankTeamStandings,
+  type TeamAssignmentMap,
   type TvClassRecord,
   type TvStudentRecord,
 } from "@/lib/play/tvSession";
 import { MathText } from "@/components/exams/MathText";
 import { LuckyWheelModal } from "./LuckyWheelPanel";
+import { TeamAssignmentModal } from "./TeamAssignmentModal";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Crown,
   Dices,
   Eye,
@@ -47,8 +56,10 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Shuffle,
   Star,
   Trophy,
+  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -249,12 +260,15 @@ export function TvPresentationHost({
   // Bảng điểm Tổ & Vòng quay may mắn
   const [showScoreboard, setShowScoreboard] = useState(true);
   const [showWheel, setShowWheel] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [teamModalFocus, setTeamModalFocus] = useState<string | null>(null);
+  const [expandedTeams, setExpandedTeams] = useState<Record<string, boolean>>(
+    {}
+  );
   const [showSummary, setShowSummary] = useState(false);
   const [excludeCalled, setExcludeCalled] = useState(true);
   const [calledIds, setCalledIds] = useState<Set<string>>(() => new Set());
-  const [activeStudent, setActiveStudent] = useState<TvStudentRecord | null>(
-    null
-  );
+  const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
   const [teamScores, setTeamScores] = useState<Record<string, number>>({});
   const [sessionStarsByStudent, setSessionStarsByStudent] = useState<
     Record<string, { name: string; team: string | null; stars: number }>
@@ -271,7 +285,8 @@ export function TvPresentationHost({
     [exam.standard]
   );
 
-  const activeStudents = useMemo(() => {
+  // Danh sách học sinh gốc của lớp đang chọn (chưa áp dụng chỉnh đội tạm)
+  const rawStudents = useMemo(() => {
     if (selectedClassId !== "fallback") {
       const real = studentsByClass[selectedClassId] ?? [];
       if (real.length > 0) return real;
@@ -283,15 +298,64 @@ export function TvPresentationHost({
     selectedClassId !== "fallback" &&
     (studentsByClass[selectedClassId]?.length ?? 0) > 0;
 
-  const teams = useMemo(
-    () => extractTeamsFromStudents(activeStudents, 4),
-    [activeStudents]
+  const hasPreassignedTeams = useMemo(
+    () => hasClassPreassignedTeams(rawStudents),
+    [rawStudents]
+  );
+
+  // Lưu cấu hình tên đội & gán học sinh tách riêng theo từng lớp đang chọn
+  const [teamNamesByClass, setTeamNamesByClass] = useState<
+    Record<string, string[]>
+  >({});
+  const [assignmentsByClass, setAssignmentsByClass] = useState<
+    Record<string, TeamAssignmentMap>
+  >({});
+
+  const currentTeamNames = useMemo(
+    () =>
+      teamNamesByClass[selectedClassId] ??
+      extractInitialTeamNames(rawStudents, 4),
+    [teamNamesByClass, selectedClassId, rawStudents]
+  );
+
+  // Lớp có chia Tổ -> tự động map sẵn từ team_name; lớp chưa chia Tổ -> rỗng chờ giáo viên chia hoặc bấm Chia đều
+  const currentAssignments = useMemo(
+    () =>
+      assignmentsByClass[selectedClassId] ??
+      buildInitialTeamAssignments(rawStudents),
+    [assignmentsByClass, selectedClassId, rawStudents]
+  );
+
+  const activeStudents = useMemo(
+    () => applyTeamAssignmentsToStudents(rawStudents, currentAssignments),
+    [rawStudents, currentAssignments]
+  );
+
+  const { rosters: teamRosters, unassigned: unassignedStudents } = useMemo(
+    () => buildTeamRosters(rawStudents, currentTeamNames, currentAssignments),
+    [rawStudents, currentTeamNames, currentAssignments]
   );
 
   const standings = useMemo(
-    () => rankTeamStandings(teams, teamScores),
-    [teams, teamScores]
+    () => rankTeamStandings(teamRosters, teamScores),
+    [teamRosters, teamScores]
   );
+
+  const activeStudent = useMemo(
+    () =>
+      activeStudentId
+        ? activeStudents.find((st) => st.id === activeStudentId) ?? null
+        : null,
+    [activeStudentId, activeStudents]
+  );
+
+  const selectedClassLabel = useMemo(() => {
+    if (selectedClassId === "fallback") {
+      return `Danh sách số 1–${fallbackStudentCount}`;
+    }
+    const found = classes.find((cls) => cls.id === selectedClassId);
+    return found ? `Lớp ${found.name}` : "Lớp học";
+  }, [selectedClassId, fallbackStudentCount, classes]);
 
   const currentQuestion = questions[currentIndex] ?? null;
 
@@ -425,10 +489,11 @@ export function TvPresentationHost({
         return;
       }
 
-      if (showWheel || showSummary) {
+      if (showWheel || showSummary || showTeamModal) {
         if (e.key === "Escape") {
           setShowWheel(false);
           setShowSummary(false);
+          setShowTeamModal(false);
         }
         return;
       }
@@ -460,6 +525,7 @@ export function TvPresentationHost({
     currentIndex,
     goToQuestion,
     showSummary,
+    showTeamModal,
     showWheel,
     toggleFullscreen,
     toggleRevealAnswer,
@@ -469,8 +535,50 @@ export function TvPresentationHost({
   function handleChangeClass(nextClassId: string) {
     setSelectedClassId(nextClassId);
     setCalledIds(new Set());
-    setActiveStudent(null);
+    setActiveStudentId(null);
     setTeamScores({});
+    setExpandedTeams({});
+  }
+
+  function handleUpdateTeamNames(nextNames: string[]) {
+    setTeamNamesByClass((prev) => ({
+      ...prev,
+      [selectedClassId]: nextNames,
+    }));
+  }
+
+  function handleUpdateAssignments(nextAssignments: TeamAssignmentMap) {
+    setAssignmentsByClass((prev) => ({
+      ...prev,
+      [selectedClassId]: nextAssignments,
+    }));
+  }
+
+  function handleRestoreClassTeams() {
+    setTeamNamesByClass((prev) => {
+      const copy = { ...prev };
+      delete copy[selectedClassId];
+      return copy;
+    });
+    setAssignmentsByClass((prev) => {
+      const copy = { ...prev };
+      delete copy[selectedClassId];
+      return copy;
+    });
+    showToast("Đã khôi phục phân chia tự động theo Tổ gốc của lớp.");
+  }
+
+  function handleQuickAutoSplit() {
+    const next = autoDistributeStudentsToTeams(
+      rawStudents,
+      currentTeamNames,
+      currentAssignments,
+      unassignedStudents.length > 0 ? "unassigned" : "all"
+    );
+    handleUpdateAssignments(next);
+    showToast(
+      `Đã tự động chia đều ${rawStudents.length} học sinh vào ${currentTeamNames.length} đội!`
+    );
   }
 
   function handleTeamDelta(teamName: string, delta: number) {
@@ -484,8 +592,9 @@ export function TvPresentationHost({
   }
 
   async function handleAwardStudent(student: TvStudentRecord, stars: number) {
-    const teamName = student.team_name?.trim();
-    if (teamName && teams.some((t) => t.name === teamName)) {
+    const teamName =
+      currentAssignments[student.id]?.trim() || student.team_name?.trim() || "";
+    if (teamName && teamRosters.some((t) => t.name === teamName)) {
       setTeamScores((prev) => applyTeamScoreDelta(prev, teamName, stars));
     }
 
@@ -836,7 +945,7 @@ export function TvPresentationHost({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveStudent(null)}
+                  onClick={() => setActiveStudentId(null)}
                   className="inline-flex h-9 items-center rounded-xl border border-white/20 px-2.5 text-xs font-semibold text-white/80 hover:bg-white/10"
                 >
                   Ẩn
@@ -1294,31 +1403,79 @@ export function TvPresentationHost({
 
         {/* Cột Phải: Bảng điểm Chia đội theo Tổ */}
         {showScoreboard && (
-          <aside className="w-full rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-2xl backdrop-blur-md lg:w-76">
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+          <aside className="w-full rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-2xl backdrop-blur-md lg:w-80">
+            <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3.5">
               <div>
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
                   <Trophy className="h-3.5 w-3.5" />
                   Thi đua theo Tổ / Đội
                 </p>
-                <p className="mt-0.5 text-xs text-indigo-200/75">
-                  Bấm +1 / +2 để cộng điểm trực tiếp
+                <p className="mt-0.5 text-[11px] text-indigo-200/80">
+                  {hasPreassignedTeams
+                    ? "Đã tự động ghép học sinh theo Tổ của lớp"
+                    : "Lớp chưa chia Tổ — thêm HS hoặc chia đều nhanh"}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setTeamScores({})}
-                title="Đặt lại điểm tất cả các đội về 0"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-indigo-200 hover:bg-white/10 hover:text-white"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeamModalFocus(null);
+                    setShowTeamModal(true);
+                  }}
+                  title="Quản lý & bổ sung học sinh vào từng đội"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-400/40 bg-teal-500/15 px-2 text-[11px] font-bold text-teal-200 hover:bg-teal-500/25"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Chia HS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamScores({})}
+                  title="Đặt lại điểm tất cả các đội về 0"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-indigo-200 hover:bg-white/10 hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
-            <ul className="mt-4 space-y-3">
+            {/* Banner nhắc 1 chạm khi lớp chưa chia Tổ hoặc còn HS chưa vào đội */}
+            {unassignedStudents.length > 0 && (
+              <div className="mt-3 rounded-2xl border border-dashed border-teal-400/45 bg-teal-500/10 p-3 text-xs">
+                <p className="font-bold text-teal-100">
+                  Còn {unassignedStudents.length} / {rawStudents.length} học sinh
+                  chưa vào đội
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleQuickAutoSplit}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-teal-400 px-2.5 text-[11px] font-black text-zinc-950 hover:bg-teal-300"
+                  >
+                    <Shuffle className="h-3 w-3" />
+                    Chia đều tự động
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTeamModalFocus(null);
+                      setShowTeamModal(true);
+                    }}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2.5 text-[11px] font-bold text-white hover:bg-white/20"
+                  >
+                    <UserPlus className="h-3 w-3" />
+                    Tự chọn vào đội
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <ul className="mt-3.5 space-y-3">
               {standings.map((team) => {
                 const palette = TEAM_COLOR_CLASSES[team.colorIndex];
                 const isLeader = team.rank === 1 && team.score > 0;
+                const isExpanded = Boolean(expandedTeams[team.name]);
                 return (
                   <li
                     key={team.name}
@@ -1334,11 +1491,38 @@ export function TvPresentationHost({
                             {team.name}
                           </span>
                         </div>
-                        {team.memberCount > 0 && (
-                          <p className="text-[11px] text-white/75">
-                            {team.memberCount} học sinh
-                          </p>
-                        )}
+                        <div className="mt-0.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedTeams((prev) => ({
+                                ...prev,
+                                [team.name]: !prev[team.name],
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/80 hover:text-white"
+                          >
+                            <span>{team.memberCount} học sinh</span>
+                            {team.memberCount > 0 &&
+                              (isExpanded ? (
+                                <ChevronUp className="h-3 w-3" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3" />
+                              ))}
+                          </button>
+                          {!hasPreassignedTeams && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTeamModalFocus(team.name);
+                                setShowTeamModal(true);
+                              }}
+                              className="text-[11px] font-bold text-teal-200 underline-offset-2 hover:underline"
+                            >
+                              + Thêm HS
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <span
                         className={`text-3xl font-black tabular-nums ${palette.accent}`}
@@ -1346,6 +1530,27 @@ export function TvPresentationHost({
                         {team.score}
                       </span>
                     </div>
+
+                    {/* Danh sách thành viên thuộc Tổ / Đội khi mở rộng (hoặc bấm vào tên để gọi nhanh) */}
+                    {isExpanded && team.members.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1 border-t border-white/10 pt-2">
+                        {team.members.map((member) => (
+                          <button
+                            key={member.id}
+                            type="button"
+                            onClick={() => setActiveStudentId(member.id)}
+                            title={`Mời ${member.full_name} trả lời`}
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold transition ${
+                              activeStudentId === member.id
+                                ? "bg-teal-400 text-zinc-950"
+                                : "bg-black/30 text-white/90 hover:bg-white/20"
+                            }`}
+                          >
+                            {member.full_name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="mt-3 flex items-center gap-1.5">
                       <button
@@ -1442,6 +1647,22 @@ export function TvPresentationHost({
         </div>
       )}
 
+      {/* Modal Chia đội & Bổ sung học sinh vào từng Đội */}
+      {showTeamModal && (
+        <TeamAssignmentModal
+          classLabel={selectedClassLabel}
+          students={rawStudents}
+          hasPreassignedTeams={hasPreassignedTeams}
+          teamNames={currentTeamNames}
+          assignments={currentAssignments}
+          initialFocusTeam={teamModalFocus}
+          onChangeTeamNames={handleUpdateTeamNames}
+          onChangeAssignments={handleUpdateAssignments}
+          onRestoreClassTeams={handleRestoreClassTeams}
+          onClose={() => setShowTeamModal(false)}
+        />
+      )}
+
       {/* Modal Vòng quay may mắn */}
       {showWheel && (
         <LuckyWheelModal
@@ -1453,7 +1674,7 @@ export function TvPresentationHost({
           onToggleExcludeCalled={setExcludeCalled}
           onResetCalled={() => setCalledIds(new Set())}
           onSelectWinner={(student) => {
-            setActiveStudent(student);
+            setActiveStudentId(student.id);
             setCalledIds((prev) => {
               const next = new Set(prev);
               next.add(student.id);

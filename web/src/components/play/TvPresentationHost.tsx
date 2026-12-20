@@ -60,6 +60,7 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
+  Sparkles,
   Star,
   Trophy,
   UserPlus,
@@ -223,6 +224,68 @@ function ConfettiBurst({ burstKey }: { burstKey: number }) {
             } as React.CSSProperties
           }
         />
+      ))}
+    </div>
+  );
+}
+
+const FIREWORK_CLUSTERS = [
+  { id: "fw-left", left: "14%", top: "20%", delay: 0.15, colors: ["#facc15", "#f97316", "#fde047"] },
+  { id: "fw-right", left: "86%", top: "18%", delay: 0.85, colors: ["#38bdf8", "#a855f7", "#f472b6"] },
+  { id: "fw-top", left: "50%", top: "11%", delay: 1.4, colors: ["#34d399", "#facc15", "#fb7185"] },
+] as const;
+
+const FIREWORK_SPARK_ANGLES = Array.from({ length: 12 }, (_, i) => i * 30);
+
+/** Nền pháo hoa nổ liên tiếp + mưa pháo giấy liên tục cho lễ Bục Vinh Danh. */
+function PodiumCelebrationBackdrop() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+    >
+      {/* Mưa pháo giấy rơi liên tục */}
+      {CONFETTI_PIECES.map((piece) => (
+        <span
+          key={`loop-${piece.id}`}
+          className="kahoot-confetti-loop absolute top-0 rounded-xs"
+          style={
+            {
+              left: `${piece.leftPct}%`,
+              width: `${piece.sizePx}px`,
+              height: `${Math.round(piece.sizePx * 1.45)}px`,
+              backgroundColor: piece.color,
+              "--confetti-drift": `${piece.driftPx}px`,
+              "--confetti-rot": `${piece.rotDeg}deg`,
+              "--confetti-dur": `${2.8 + (piece.id % 5) * 0.55}s`,
+              "--confetti-delay": `${(piece.id % 9) * 0.35}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+
+      {/* 3 cụm pháo hoa nổ tỏa tròn 12 tia */}
+      {FIREWORK_CLUSTERS.map((cluster) => (
+        <div
+          key={cluster.id}
+          className="absolute h-0 w-0"
+          style={{ left: cluster.left, top: cluster.top }}
+        >
+          {FIREWORK_SPARK_ANGLES.map((angle, idx) => (
+            <span
+              key={angle}
+              className="kahoot-firework-spark absolute -top-1.5 -left-1 h-4 w-2 rounded-full shadow-[0_0_10px_currentColor]"
+              style={
+                {
+                  backgroundColor: cluster.colors[idx % cluster.colors.length],
+                  color: cluster.colors[idx % cluster.colors.length],
+                  "--fw-angle": `${angle}deg`,
+                  "--fw-delay": `${cluster.delay}s`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
       ))}
     </div>
   );
@@ -485,18 +548,25 @@ export function TvPresentationHost({
     }
   }, [currentQuestion, revealed, soundEnabled, timerDuration, triggerConfetti]);
 
-  const openSummaryPodium = useCallback(() => {
-    setShowSummary(true);
+  const playVictoryFanfare = useCallback(() => {
     triggerConfetti();
     if (soundEnabled) {
       playSoundSequence([
-        { freq: 523, delayMs: 0, durationMs: 120, volume: 0.08 },
-        { freq: 659, delayMs: 110, durationMs: 120, volume: 0.08 },
-        { freq: 784, delayMs: 220, durationMs: 140, volume: 0.09 },
-        { freq: 1046, delayMs: 360, durationMs: 360, volume: 0.1 },
+        // Nhịp trống mở màn cho Hạng 3 -> Hạng 2 -> Quán quân #1
+        { freq: 392, delayMs: 0, durationMs: 110, volume: 0.07 },
+        { freq: 523, delayMs: 140, durationMs: 120, volume: 0.08 },
+        { freq: 659, delayMs: 280, durationMs: 130, volume: 0.08 },
+        { freq: 784, delayMs: 440, durationMs: 160, volume: 0.09 },
+        { freq: 659, delayMs: 620, durationMs: 110, volume: 0.08 },
+        { freq: 1046, delayMs: 760, durationMs: 420, volume: 0.11 },
       ]);
     }
   }, [soundEnabled, triggerConfetti]);
+
+  const openSummaryPodium = useCallback(() => {
+    setShowSummary(true);
+    playVictoryFanfare();
+  }, [playVictoryFanfare]);
 
   const toggleFullscreen = useCallback(async () => {
     if (typeof document === "undefined") return;
@@ -1893,7 +1963,7 @@ export function TvPresentationHost({
         />
       )}
 
-      {/* Modal Bục Vinh Danh Podium 1-2-3 phong cách Kahoot */}
+      {/* Modal Bục Vinh Danh Podium 1-2-3 phong cách Kahoot kèm Pháo hoa & Mưa pháo giấy */}
       {showSummary && (
         <div
           role="dialog"
@@ -1901,32 +1971,45 @@ export function TvPresentationHost({
           aria-labelledby="tv-summary-title"
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#120b26]/92 p-4 backdrop-blur-md"
         >
-          <div className="my-auto w-full max-w-3xl rounded-3xl border border-amber-400/40 bg-[#1e1440] p-6 text-white shadow-2xl sm:p-8">
+          <PodiumCelebrationBackdrop />
+
+          <div className="relative z-10 my-auto w-full max-w-3xl overflow-hidden rounded-3xl border border-amber-400/50 bg-[#1e1440]/95 p-6 text-white shadow-[0_0_70px_rgba(251,191,36,0.28)] sm:p-8">
             <div className="text-center">
-              <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-[0_0_30px_rgba(251,191,36,0.45)]">
-                <Trophy className="h-9 w-9" />
-              </span>
+              {/* Hào quang xoay quanh chiếc Cúp Vàng */}
+              <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+                <div
+                  aria-hidden="true"
+                  className="kahoot-sunburst-spin absolute inset-0 rounded-full opacity-55"
+                  style={{
+                    background:
+                      "conic-gradient(from 0deg, rgba(251,191,36,0.55) 0deg 20deg, transparent 20deg 45deg, rgba(251,191,36,0.55) 45deg 65deg, transparent 65deg 90deg, rgba(251,191,36,0.55) 90deg 110deg, transparent 110deg 135deg, rgba(251,191,36,0.55) 135deg 155deg, transparent 155deg 180deg, rgba(251,191,36,0.55) 180deg 200deg, transparent 200deg 225deg, rgba(251,191,36,0.55) 225deg 245deg, transparent 245deg 270deg, rgba(251,191,36,0.55) 270deg 290deg, transparent 290deg 315deg, rgba(251,191,36,0.55) 315deg 335deg, transparent 335deg 360deg)",
+                  }}
+                />
+                <span className="kahoot-winner-glow relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-zinc-950">
+                  <Trophy className="h-9 w-9" />
+                </span>
+              </div>
               <h2
                 id="tv-summary-title"
-                className="mt-3 text-3xl font-black tracking-tight"
+                className="kahoot-question-in mt-2 text-3xl font-black tracking-tight text-amber-100 sm:text-4xl"
               >
                 Bục Vinh Danh Tiết Ôn Tập
               </h2>
               <p className="mt-1 text-sm text-indigo-200">{exam.title}</p>
             </div>
 
-            {/* Bục Podium 2 - 1 - 3 trồi từ dưới lên */}
+            {/* Bục Podium 2 - 1 - 3 trồi theo nhịp hồi hộp (Hạng 3 -> Hạng 2 -> Quán quân #1) */}
             {podiumOrder.length > 0 && (
               <div className="mt-8 grid grid-cols-3 items-end gap-3 sm:gap-5">
                 {podiumOrder.map((team) => {
                   const isFirst = team.rank === 1;
                   const isSecond = team.rank === 2;
                   const heightClass = isFirst
-                    ? "min-h-44 bg-gradient-to-b from-amber-400 to-amber-500 text-zinc-950"
+                    ? "kahoot-winner-glow min-h-48 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-zinc-950"
                     : isSecond
-                      ? "min-h-34 bg-gradient-to-b from-slate-200 to-slate-300 text-zinc-950"
-                      : "min-h-28 bg-gradient-to-b from-orange-400 to-orange-500 text-zinc-950";
-                  const delayMs = isFirst ? 300 : isSecond ? 150 : 0;
+                      ? "min-h-36 bg-gradient-to-b from-slate-100 to-slate-300 text-zinc-950"
+                      : "min-h-28 bg-gradient-to-b from-orange-300 to-orange-500 text-zinc-950";
+                  const delayMs = isFirst ? 850 : isSecond ? 450 : 120;
 
                   return (
                     <div
@@ -1935,16 +2018,30 @@ export function TvPresentationHost({
                       className="kahoot-podium-rise flex flex-col items-center"
                     >
                       {isFirst && (
-                        <Crown className="mb-1.5 h-8 w-8 text-amber-300 drop-shadow" />
+                        <>
+                          <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-400/25 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-200 ring-1 ring-amber-300/60">
+                            <Sparkles className="h-3 w-3" />
+                            Quán quân
+                          </span>
+                          <Crown className="kahoot-crown-float mb-1 h-9 w-9 text-amber-300 drop-shadow-[0_0_12px_rgba(251,191,36,0.85)]" />
+                        </>
                       )}
                       <p className="mb-2 text-center text-base font-black text-white sm:text-lg">
                         {team.name}
                       </p>
                       <div
-                        className={`flex w-full flex-col items-center justify-center rounded-t-2xl px-2 py-4 shadow-xl ${heightClass}`}
+                        className={`relative flex w-full flex-col items-center justify-center overflow-hidden rounded-t-2xl px-2 py-4 shadow-xl ${heightClass}`}
                       >
-                        <span className="text-3xl font-black">#{team.rank}</span>
-                        <span className="mt-1 text-lg font-extrabold">
+                        {isFirst && (
+                          <span
+                            aria-hidden="true"
+                            className="kahoot-shimmer-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                          />
+                        )}
+                        <span className="relative text-3xl font-black sm:text-4xl">
+                          #{team.rank}
+                        </span>
+                        <span className="relative mt-1 text-lg font-extrabold">
                           {team.score} điểm
                         </span>
                       </div>
@@ -1993,6 +2090,14 @@ export function TvPresentationHost({
             )}
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={playVictoryFanfare}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-b-4 border-amber-700 bg-amber-400 px-5 text-sm font-black text-zinc-950 shadow-lg transition hover:bg-amber-300 active:translate-y-0.5"
+              >
+                <Sparkles className="h-4 w-4" />
+                Bắn pháo hoa
+              </button>
               <button
                 type="button"
                 onClick={() => setShowSummary(false)}

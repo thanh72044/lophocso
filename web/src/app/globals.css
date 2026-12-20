@@ -256,11 +256,92 @@ body {
 @keyframes kahoot-podium-rise {
   0% {
     opacity: 0;
-    transform: translateY(48px) scaleY(0.6);
+    transform: translateY(56px) scaleY(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-6px) scaleY(1.03);
   }
   100% {
     opacity: 1;
     transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes kahoot-sunburst-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes kahoot-crown-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg) scale(1);
+  }
+  50% {
+    transform: translateY(-8px) rotate(4deg) scale(1.1);
+  }
+}
+
+@keyframes kahoot-winner-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.45),
+      0 0 55px rgba(251, 191, 36, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 38px rgba(251, 191, 36, 0.85),
+      0 0 80px rgba(245, 158, 11, 0.45);
+  }
+}
+
+@keyframes kahoot-shimmer-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+@keyframes kahoot-firework-spark {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--fw-angle, 0deg)) translateY(0) scale(0.3);
+  }
+  18% {
+    opacity: 1;
+    transform: rotate(var(--fw-angle, 0deg)) translateY(-22px) scale(1.15);
+  }
+  75% {
+    opacity: 0.9;
+    transform: rotate(var(--fw-angle, 0deg)) translateY(-66px) scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--fw-angle, 0deg)) translateY(-84px) scale(0.2);
+  }
+}
+
+@keyframes kahoot-confetti-loop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-drift, 40px), 105vh, 0)
+      rotate(var(--confetti-rot, 540deg));
   }
 }
 
@@ -312,9 +393,35 @@ body {
     cubic-bezier(0.2, 0.7, 0.35, 1) var(--confetti-delay, 0s) forwards;
 }
 
+.kahoot-confetti-loop {
+  animation: kahoot-confetti-loop var(--confetti-dur, 3.6s) linear
+    var(--confetti-delay, 0s) infinite;
+}
+
 .kahoot-podium-rise {
   transform-origin: bottom center;
-  animation: kahoot-podium-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: kahoot-podium-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kahoot-sunburst-spin {
+  animation: kahoot-sunburst-spin 16s linear infinite;
+}
+
+.kahoot-crown-float {
+  animation: kahoot-crown-float 2.1s ease-in-out infinite;
+}
+
+.kahoot-winner-glow {
+  animation: kahoot-winner-glow 2s ease-in-out infinite;
+}
+
+.kahoot-shimmer-sweep {
+  animation: kahoot-shimmer-sweep 2.6s ease-in-out infinite;
+}
+
+.kahoot-firework-spark {
+  animation: kahoot-firework-spark 1.9s cubic-bezier(0.16, 1, 0.3, 1)
+    var(--fw-delay, 0s) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -325,7 +432,13 @@ body {
   .kahoot-wrong-shake,
   .kahoot-timer-urgent,
   .kahoot-confetti-piece,
-  .kahoot-podium-rise {
+  .kahoot-confetti-loop,
+  .kahoot-podium-rise,
+  .kahoot-sunburst-spin,
+  .kahoot-crown-float,
+  .kahoot-winner-glow,
+  .kahoot-shimmer-sweep,
+  .kahoot-firework-spark {
     animation: none !important;
   }
 }

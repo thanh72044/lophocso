@@ -15,6 +15,7 @@ const PROTECTED_API_PREFIXES = [
   "/api/classes/parse-excel",
   "/api/ai",
   "/api/exams",
+  "/api/game/sessions",
 ];
 
 function copyCookies(source: NextResponse, target: NextResponse) {

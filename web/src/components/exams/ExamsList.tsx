@@ -16,6 +16,7 @@ import {
   ArrowLeft,
   AlertCircle,
   Copy,
+  Gamepad2,
   Sparkles,
   Tv,
   Users,
@@ -306,14 +307,30 @@ export function ExamsList({
                     Câu hỏi &amp; AI
                   </Link>
                   {(exam.question_count ?? 0) > 0 && (
-                    <Link
-                      href={`/play/${exam.id}/host`}
-                      title="Chiếu câu hỏi lên Tivi kèm Vòng quay may mắn & Chia đội theo Tổ"
-                      className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
-                    >
-                      <Tv aria-hidden="true" className="h-3.5 w-3.5 text-amber-700" />
-                      Chiếu Tivi
-                    </Link>
+                    <>
+                      <Link
+                        href={`/play/${exam.id}/host`}
+                        title="Chiếu câu hỏi lên Tivi kèm Vòng quay may mắn & Chia đội theo Tổ"
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+                      >
+                        <Tv
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 text-amber-700"
+                        />
+                        Chiếu Tivi
+                      </Link>
+                      <Link
+                        href={`/play/${exam.id}/live`}
+                        title="Mở phòng Game Live quét QR / nhập PIN 6 số cho học sinh chơi trên điện thoại"
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-3 text-xs font-semibold text-violet-900 transition hover:bg-violet-100"
+                      >
+                        <Gamepad2
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 text-violet-700"
+                        />
+                        Game Live QR
+                      </Link>
+                    </>
                   )}
                   <Link
                     href={`/exams/matrix?examId=${exam.id}`}

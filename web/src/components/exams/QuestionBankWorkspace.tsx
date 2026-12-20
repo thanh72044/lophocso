@@ -45,6 +45,7 @@ import {
   CopyPlus,
   Download,
   FileSpreadsheet,
+  Gamepad2,
   Loader2,
   Pencil,
   Plus,
@@ -581,14 +582,27 @@ export function QuestionBankWorkspace({
             Trộn &amp; Xuất đề Word
           </button>
           {questions.length > 0 && (
-            <Link
-              href={`/play/${exam.id}/host`}
-              title="Trình chiếu câu hỏi to rõ lên Tivi kèm Vòng quay may mắn & Bảng điểm Tổ"
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
-            >
-              <Tv aria-hidden="true" className="h-4 w-4 text-amber-700" />
-              Chiếu Tivi &amp; Vòng quay
-            </Link>
+            <>
+              <Link
+                href={`/play/${exam.id}/host`}
+                title="Trình chiếu câu hỏi to rõ lên Tivi kèm Vòng quay may mắn & Bảng điểm Tổ"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+              >
+                <Tv aria-hidden="true" className="h-4 w-4 text-amber-700" />
+                Chiếu Tivi &amp; Vòng quay
+              </Link>
+              <Link
+                href={`/play/${exam.id}/live`}
+                title="Mở phòng Game Live quét QR / nhập PIN 6 số cho học sinh chơi trực tiếp trên điện thoại"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-bold text-violet-900 transition hover:bg-violet-100"
+              >
+                <Gamepad2
+                  aria-hidden="true"
+                  className="h-4 w-4 text-violet-700"
+                />
+                Game Live QR
+              </Link>
+            </>
           )}
         </div>
       </section>

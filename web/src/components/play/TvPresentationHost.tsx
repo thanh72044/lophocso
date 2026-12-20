@@ -2092,14 +2092,6 @@ export function TvPresentationHost({
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={playVictoryFanfare}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-b-4 border-amber-700 bg-amber-400 px-5 text-sm font-black text-zinc-950 shadow-lg transition hover:bg-amber-300 active:translate-y-0.5"
-              >
-                <Sparkles className="h-4 w-4" />
-                Bắn pháo hoa
-              </button>
-              <button
-                type="button"
                 onClick={() => setShowSummary(false)}
                 className="inline-flex min-h-11 items-center rounded-xl border border-white/20 bg-white/10 px-5 text-sm font-bold text-white hover:bg-white/20"
               >

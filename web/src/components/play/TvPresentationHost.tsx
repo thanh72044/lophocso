@@ -250,10 +250,14 @@ export function TvPresentationHost({
   });
   const [fallbackStudentCount, setFallbackStudentCount] = useState<number>(30);
 
-  // Trạng thái trình chiếu câu hỏi
+  // Trạng thái trình chiếu câu hỏi (ghi nhớ từng câu trong phiên để quay lại vẫn thấy đã giải)
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const [selectedMcIdx, setSelectedMcIdx] = useState<number | null>(null);
+  const [questionProgress, setQuestionProgress] = useState<
+    Record<
+      string,
+      { revealed: boolean; selectedMcIdx: number | null; completed: boolean }
+    >
+  >({});
   const [fontScale, setFontScale] = useState<FontScale>("large");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -363,6 +367,25 @@ export function TvPresentationHost({
   }, [selectedClassId, fallbackStudentCount, classes]);
 
   const currentQuestion = questions[currentIndex] ?? null;
+  const currentProgress = currentQuestion
+    ? questionProgress[currentQuestion.id] ?? {
+        revealed: false,
+        selectedMcIdx: null,
+        completed: false,
+      }
+    : { revealed: false, selectedMcIdx: null, completed: false };
+  const revealed = currentProgress.revealed;
+  const selectedMcIdx = currentProgress.selectedMcIdx;
+  const isCurrentCompleted = currentProgress.completed;
+
+  const completedCount = useMemo(
+    () =>
+      questions.reduce(
+        (sum, q) => sum + (questionProgress[q.id]?.completed ? 1 : 0),
+        0
+      ),
+    [questions, questionProgress]
+  );
 
   const triggerConfetti = useCallback(() => {
     setConfettiBurstKey((prev) => prev + 1);
@@ -417,8 +440,6 @@ export function TvPresentationHost({
       if (questions.length === 0) return;
       const clamped = Math.max(0, Math.min(questions.length - 1, nextIdx));
       setCurrentIndex(clamped);
-      setRevealed(false);
-      setSelectedMcIdx(null);
       setZoomedImageUrl(null);
       setTimerRunning(false);
       setTimerLeft(timerDuration);
@@ -433,22 +454,36 @@ export function TvPresentationHost({
   );
 
   const toggleRevealAnswer = useCallback(() => {
-    setRevealed((prev) => {
-      const next = !prev;
-      if (next) {
-        setTimerRunning(false);
-        triggerConfetti();
-        if (soundEnabled) {
-          playSoundSequence([
-            { freq: 523, delayMs: 0, durationMs: 110, volume: 0.07 },
-            { freq: 659, delayMs: 95, durationMs: 110, volume: 0.08 },
-            { freq: 784, delayMs: 190, durationMs: 220, volume: 0.09 },
-          ]);
-        }
-      }
-      return next;
+    if (!currentQuestion) return;
+    const nextRevealed = !revealed;
+    setQuestionProgress((prev) => {
+      const prevEntry = prev[currentQuestion.id] ?? {
+        revealed: false,
+        selectedMcIdx: null,
+        completed: false,
+      };
+      return {
+        ...prev,
+        [currentQuestion.id]: nextRevealed
+          ? { ...prevEntry, revealed: true, completed: true }
+          : { revealed: false, selectedMcIdx: null, completed: false },
+      };
     });
-  }, [soundEnabled, triggerConfetti]);
+
+    if (nextRevealed) {
+      setTimerRunning(false);
+      triggerConfetti();
+      if (soundEnabled) {
+        playSoundSequence([
+          { freq: 523, delayMs: 0, durationMs: 110, volume: 0.07 },
+          { freq: 659, delayMs: 95, durationMs: 110, volume: 0.08 },
+          { freq: 784, delayMs: 190, durationMs: 220, volume: 0.09 },
+        ]);
+      }
+    } else {
+      setTimerLeft(timerDuration);
+    }
+  }, [currentQuestion, revealed, soundEnabled, timerDuration, triggerConfetti]);
 
   const openSummaryPodium = useCallback(() => {
     setShowSummary(true);
@@ -543,6 +578,7 @@ export function TvPresentationHost({
     setActiveStudentId(null);
     setTeamScores({});
     setExpandedTeams({});
+    setQuestionProgress({});
   }
 
   function handleUpdateTeamNames(nextNames: string[]) {
@@ -681,8 +717,25 @@ export function TvPresentationHost({
   }
 
   function handleSelectMcOption(idx: number, correctIndex: number) {
-    setSelectedMcIdx(idx);
-    if (idx === correctIndex) {
+    if (!currentQuestion) return;
+    const isCorrect = idx === correctIndex;
+    setQuestionProgress((prev) => {
+      const prevEntry = prev[currentQuestion.id] ?? {
+        revealed: false,
+        selectedMcIdx: null,
+        completed: false,
+      };
+      return {
+        ...prev,
+        [currentQuestion.id]: {
+          selectedMcIdx: idx,
+          revealed: isCorrect ? true : prevEntry.revealed,
+          completed: isCorrect ? true : prevEntry.completed,
+        },
+      };
+    });
+
+    if (isCorrect) {
       setTimerRunning(false);
       triggerConfetti();
       if (soundEnabled) {
@@ -997,6 +1050,12 @@ export function TvPresentationHost({
                   <span className="rounded-full bg-[#46178f] px-3.5 py-1 text-xs font-black text-white">
                     Câu {currentIndex + 1} / {questions.length}
                   </span>
+                  {isCurrentCompleted && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">
+                      <Check className="h-3.5 w-3.5" />
+                      Đã xong
+                    </span>
+                  )}
                   <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">
                     {QUESTION_TYPE_LABELS[currentQuestion.question_type].short}
                   </span>
@@ -1392,22 +1451,68 @@ export function TvPresentationHost({
               Câu trước
             </button>
 
-            <div className="hidden max-w-xl flex-wrap items-center justify-center gap-1.5 lg:flex">
-              {questions.map((q, idx) => (
+            <div className="hidden max-w-2xl flex-wrap items-center justify-center gap-1.5 lg:flex">
+              {questions.map((q, idx) => {
+                const isDone = Boolean(questionProgress[q.id]?.completed);
+                const isCurrent = idx === currentIndex;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => goToQuestion(idx)}
+                    aria-label={
+                      isDone
+                        ? `Chuyển đến câu ${idx + 1} (Đã xong)`
+                        : `Chuyển đến câu ${idx + 1}`
+                    }
+                    title={
+                      isDone
+                        ? `Câu ${idx + 1} — Đã hoàn thành`
+                        : `Câu ${idx + 1} — Chưa làm`
+                    }
+                    className={`relative flex h-8 w-8 items-center justify-center rounded-lg text-xs font-black transition ${
+                      isCurrent
+                        ? "scale-110 bg-amber-400 text-zinc-950 shadow"
+                        : isDone
+                          ? "bg-emerald-500/85 text-white hover:bg-emerald-400 hover:text-zinc-950"
+                          : "bg-white/10 text-indigo-100 hover:bg-white/20"
+                    }`}
+                  >
+                    {idx + 1}
+                    {isDone && (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-black ${
+                          isCurrent
+                            ? "bg-emerald-600 text-white"
+                            : "bg-white text-emerald-700"
+                        }`}
+                      >
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {completedCount > 0 && (
                 <button
-                  key={q.id}
                   type="button"
-                  onClick={() => goToQuestion(idx)}
-                  aria-label={`Chuyển đến câu ${idx + 1}`}
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-black transition ${
-                    idx === currentIndex
-                      ? "scale-110 bg-amber-400 text-zinc-950 shadow"
-                      : "bg-white/10 text-indigo-100 hover:bg-white/20"
-                  }`}
+                  onClick={() => {
+                    setQuestionProgress({});
+                    setTimerRunning(false);
+                    setTimerLeft(timerDuration);
+                    showToast(
+                      "Đã đặt lại trạng thái tất cả câu hỏi về chưa làm."
+                    );
+                  }}
+                  title="Ẩn lại đáp án tất cả câu để chơi lại ván mới"
+                  className="ml-2 inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 text-[11px] font-bold text-indigo-100 transition hover:bg-white/15"
                 >
-                  {idx + 1}
+                  <RotateCcw className="h-3 w-3" />
+                  Đã xong {completedCount}/{questions.length} · Làm lại
                 </button>
-              ))}
+              )}
             </div>
 
             <button

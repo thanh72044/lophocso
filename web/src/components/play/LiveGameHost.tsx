@@ -48,6 +48,7 @@ interface LiveGameHostProps {
   gradableQuestions: readonly ExamQuestionRecord[];
   skippedEssayCount: number;
   skippedEssayQuestions?: readonly ExamQuestionRecord[];
+  initialSession?: ActiveSessionInfo | null;
   maxPlayers: number;
   isPro: boolean;
 }
@@ -89,11 +90,37 @@ function formatCountdownMmSs(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function readStoredEndsAt(sessionId: string): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(`lophocso_live_ends_${sessionId}`);
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredEndsAt(sessionId: string, endsAtMs: number | null) {
+  if (typeof window === "undefined") return;
+  try {
+    const key = `lophocso_live_ends_${sessionId}`;
+    if (endsAtMs === null) {
+      window.sessionStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, String(endsAtMs));
+    }
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn sessionStorage
+  }
+}
+
 export function LiveGameHost({
   exam,
   gradableQuestions,
   skippedEssayCount,
   skippedEssayQuestions = [],
+  initialSession = null,
   maxPlayers,
   isPro,
 }: LiveGameHostProps) {
@@ -106,9 +133,14 @@ export function LiveGameHost({
   );
   const totalExamQuestions = gradableQuestions.length + effectiveSkippedCount;
 
-  const [session, setSession] = useState<ActiveSessionInfo | null>(null);
+  const [session, setSession] = useState<ActiveSessionInfo | null>(
+    () => initialSession
+  );
   const [showEssayNotice, setShowEssayNotice] = useState<boolean>(
-    () => effectiveSkippedCount > 0 && gradableQuestions.length > 0
+    () =>
+      !initialSession &&
+      effectiveSkippedCount > 0 &&
+      gradableQuestions.length > 0
   );
   const [creating, setCreating] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -126,10 +158,23 @@ export function LiveGameHost({
   const [completedAllCount, setCompletedAllCount] = useState(0);
   const [questionStats, setQuestionStats] = useState<QuestionStatItem[]>([]);
 
-  // Tổng thời gian làm bài cho cả ván (phút)
+  // Tổng thời gian làm bài cho cả ván (phút) & mốc thời gian kết thúc chuẩn theo đồng hồ thực
   const [durationMinutes, setDurationMinutes] = useState<number>(5);
-  const [secondsLeft, setSecondsLeft] = useState<number>(5 * 60);
-  const [timerRunning, setTimerRunning] = useState(false);
+  const [endsAtMs, setEndsAtMs] = useState<number | null>(() => {
+    if (initialSession?.status === "playing") {
+      return readStoredEndsAt(initialSession.id);
+    }
+    return null;
+  });
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => {
+    if (initialSession?.status === "playing") {
+      const stored = readStoredEndsAt(initialSession.id);
+      if (stored) {
+        return Math.max(0, Math.ceil((stored - new Date().getTime()) / 1000));
+      }
+    }
+    return 5 * 60;
+  });
   const autoFinishingRef = useRef(false);
 
   // Tạo QR code khi có mã PIN
@@ -228,10 +273,13 @@ export function LiveGameHost({
         setSession(data.session);
         if (nextStatus === "playing") {
           autoFinishingRef.current = false;
+          const nextEndsAt = new Date().getTime() + durationMinutes * 60 * 1000;
+          saveStoredEndsAt(data.session.id, nextEndsAt);
+          setEndsAtMs(nextEndsAt);
           setSecondsLeft(durationMinutes * 60);
-          setTimerRunning(true);
         } else {
-          setTimerRunning(false);
+          saveStoredEndsAt(data.session.id, null);
+          setEndsAtMs(null);
         }
 
         await broadcastStateChange({
@@ -280,24 +328,31 @@ export function LiveGameHost({
     };
   }, [session, supabase, refreshSessionState]);
 
-  // Đồng hồ đếm ngược tổng thời gian làm bài -> hết giờ tự động công bố kết quả!
+  // Đồng hồ đếm ngược theo mốc thời gian thực (chính xác kể cả khi chuyển tab nền)
   useEffect(() => {
-    if (!timerRunning || session?.status !== "playing") return;
+    if (session?.status !== "playing" || endsAtMs === null) return;
     const id = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          if (!autoFinishingRef.current) {
-            autoFinishingRef.current = true;
-            void updateRoomState("finished", 0);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      const remaining = Math.max(
+        0,
+        Math.ceil((endsAtMs - new Date().getTime()) / 1000)
+      );
+      setSecondsLeft(remaining);
+    }, 500);
     return () => clearInterval(id);
-  }, [timerRunning, session?.status, updateRoomState]);
+  }, [session?.status, endsAtMs]);
+
+  // Tự động công bố kết quả an toàn khi đồng hồ về 00:00 (tách riêng ngoài updater state)
+  useEffect(() => {
+    if (
+      session?.status === "playing" &&
+      endsAtMs !== null &&
+      secondsLeft === 0 &&
+      !autoFinishingRef.current
+    ) {
+      autoFinishingRef.current = true;
+      void updateRoomState("finished", 0);
+    }
+  }, [session?.status, endsAtMs, secondsLeft, updateRoomState]);
 
   async function handleCreateRoom() {
     setErrorMsg(null);
@@ -737,12 +792,14 @@ export function LiveGameHost({
               <div className="flex items-center gap-4">
                 <div
                   className={`flex h-20 w-28 items-center justify-center rounded-2xl font-mono text-3xl font-black shadow-lg ${
-                    secondsLeft <= 30
+                    endsAtMs !== null && secondsLeft <= 30
                       ? "kahoot-timer-urgent bg-[#e21b3c] text-white"
                       : "bg-[#46178f] text-amber-300"
                   }`}
                 >
-                  {formatCountdownMmSs(secondsLeft)}
+                  {endsAtMs !== null
+                    ? formatCountdownMmSs(secondsLeft)
+                    : "Đang mở"}
                 </div>
                 <div>
                   <p className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-teal-300">
@@ -773,6 +830,27 @@ export function LiveGameHost({
                 Kết thúc sớm &amp; Công bố kết quả
               </button>
             </div>
+
+            {playerCount > 0 && completedAllCount >= playerCount && (
+              <div className="kahoot-question-in flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/55 bg-emerald-500/20 px-5 py-3.5 text-sm">
+                <div className="flex items-center gap-2.5 font-bold text-emerald-100">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" />
+                  <span>
+                    Tất cả {completedAllCount}/{playerCount} học sinh đã hoàn
+                    thành hết bài! Thầy cô có thể bấm Công bố kết quả ngay.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={updating}
+                  onClick={() => void updateRoomState("finished", 0)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-400 px-4 text-xs font-black text-zinc-950 hover:bg-emerald-300 disabled:opacity-50"
+                >
+                  <Trophy className="h-4 w-4" />
+                  Công bố kết quả ngay
+                </button>
+              </div>
+            )}
 
             {/* Danh sách tiến độ làm bài từng học sinh + nút Kick out */}
             <div>

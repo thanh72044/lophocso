@@ -275,6 +275,35 @@ test("LiveGameHost và StudentJoinGame render SSR đầy đủ giới hạn phò
     assert.ok(hostHtml.includes("/play/ex-1/host"));
     assert.ok(hostHtml.includes("Tiếp tục Game Live QR (3 câu)"));
 
+    // Khi khôi phục phòng đang chơi (F5 / tab tự reload), KHÔNG hiện lại hộp thoại hỏi câu Tự luận
+    const restoredHostHtml = renderToStaticMarkup(
+      React.createElement(LiveGameHost, {
+        exam: {
+          id: "ex-1",
+          title: "Kiểm tra Toán 8A1",
+          subject: "Toán",
+          grade: "Lớp 8",
+          standard: "cv7991",
+        },
+        gradableQuestions: gradable,
+        skippedEssayCount: essays.length,
+        skippedEssayQuestions: essays,
+        initialSession: {
+          id: "sess-active-1",
+          pin_code: "275980",
+          status: "playing",
+          current_question_index: 0,
+        },
+        maxPlayers: 15,
+        isPro: false,
+      })
+    );
+    assert.ok(restoredHostHtml.includes("275 980"));
+    assert.ok(restoredHostHtml.includes("Phòng đã khóa"));
+    assert.ok(
+      !restoredHostHtml.includes("Đề có 1 câu Tự luận sẽ không đưa vào")
+    );
+
     const studentHtml = renderToStaticMarkup(
       React.createElement(StudentJoinGame, { initialPin: "482915" })
     );

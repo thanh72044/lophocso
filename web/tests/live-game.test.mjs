@@ -247,7 +247,9 @@ test("LiveGameHost và StudentJoinGame render SSR đầy đủ giới hạn phò
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://live-test.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "live-test-anon-key";
   try {
-    const gradable = gameLib.filterAutoGradableQuestions(makeSampleQuestions());
+    const allSample = makeSampleQuestions();
+    const gradable = gameLib.filterAutoGradableQuestions(allSample);
+    const essays = allSample.filter((q) => q.question_type === "essay");
     const hostHtml = renderToStaticMarkup(
       React.createElement(LiveGameHost, {
         exam: {
@@ -258,15 +260,20 @@ test("LiveGameHost và StudentJoinGame render SSR đầy đủ giới hạn phò
           standard: "cv7991",
         },
         gradableQuestions: gradable,
-        skippedEssayCount: 1,
+        skippedEssayCount: essays.length,
+        skippedEssayQuestions: essays,
         maxPlayers: 15,
         isPro: false,
       })
     );
     assert.ok(hostHtml.includes("Mở Phòng Game Live Quét QR"));
     assert.ok(hostHtml.includes("Tối đa 15 HS"));
-    assert.ok(hostHtml.includes("3 câu"));
+    assert.ok(hostHtml.includes("3 / 4 câu"));
     assert.ok(hostHtml.includes("bỏ qua 1 câu tự luận"));
+    assert.ok(hostHtml.includes("Đề có 1 câu Tự luận sẽ không đưa vào Game Live QR"));
+    assert.ok(hostHtml.includes("Chứng minh định lí..."));
+    assert.ok(hostHtml.includes("/play/ex-1/host"));
+    assert.ok(hostHtml.includes("Tiếp tục Game Live QR (3 câu)"));
 
     const studentHtml = renderToStaticMarkup(
       React.createElement(StudentJoinGame, { initialPin: "482915" })

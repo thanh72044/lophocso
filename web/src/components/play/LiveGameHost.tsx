@@ -26,6 +26,7 @@ import {
 } from "@/lib/game/liveGame";
 import { MathText } from "@/components/exams/MathText";
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
@@ -40,6 +41,7 @@ import {
   QrCode,
   Sparkles,
   Trophy,
+  Tv,
   Users,
   X,
 } from "lucide-react";
@@ -54,6 +56,7 @@ interface LiveGameHostProps {
   };
   gradableQuestions: readonly ExamQuestionRecord[];
   skippedEssayCount: number;
+  skippedEssayQuestions?: readonly ExamQuestionRecord[];
   maxPlayers: number;
   isPro: boolean;
 }
@@ -91,13 +94,23 @@ export function LiveGameHost({
   exam,
   gradableQuestions,
   skippedEssayCount,
+  skippedEssayQuestions = [],
   maxPlayers,
   isPro,
 }: LiveGameHostProps) {
   const supabase = useMemo(() => createClient(), []);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
+  const effectiveSkippedCount = Math.max(
+    skippedEssayCount,
+    skippedEssayQuestions.length
+  );
+  const totalExamQuestions = gradableQuestions.length + effectiveSkippedCount;
+
   const [session, setSession] = useState<ActiveSessionInfo | null>(null);
+  const [showEssayNotice, setShowEssayNotice] = useState<boolean>(
+    () => effectiveSkippedCount > 0 && gradableQuestions.length > 0
+  );
   const [creating, setCreating] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -388,9 +401,9 @@ export function LiveGameHost({
               Game Live QR · {exam.title}
             </p>
             <p className="truncate text-[11px] text-indigo-200/80">
-              {gradableQuestions.length} câu tự chấm realtime
-              {skippedEssayCount > 0
-                ? ` (tự động bỏ qua ${skippedEssayCount} câu tự luận)`
+              {gradableQuestions.length} / {totalExamQuestions} câu tự chấm realtime
+              {effectiveSkippedCount > 0
+                ? ` (bỏ qua ${effectiveSkippedCount} câu tự luận)`
                 : ""}
             </p>
           </div>
@@ -443,8 +456,19 @@ export function LiveGameHost({
                   Số câu tự chấm
                 </p>
                 <p className="mt-1 text-2xl font-black text-white">
-                  {gradableQuestions.length} câu
+                  {effectiveSkippedCount > 0
+                    ? `${gradableQuestions.length} / ${totalExamQuestions} câu`
+                    : `${gradableQuestions.length} câu`}
                 </p>
+                {effectiveSkippedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEssayNotice(true)}
+                    className="mt-0.5 text-left text-[11px] font-semibold text-amber-300 underline-offset-2 hover:underline"
+                  >
+                    Bỏ qua {effectiveSkippedCount} câu Tự luận (xem)
+                  </button>
+                )}
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
                 <p className="text-[11px] font-bold uppercase text-amber-300">
@@ -1079,6 +1103,112 @@ export function LiveGameHost({
             </div>
           </div>
         </main>
+      )}
+
+      {/* Hộp thoại lưu ý khi đề có câu Tự luận: hiển thị câu tự luận để giáo viên quyết định Tiếp tục hay chuyển sang Chiếu Tivi */}
+      {showEssayNotice && effectiveSkippedCount > 0 && !session && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="live-essay-notice-title"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#120b26]/85 p-4 backdrop-blur-sm"
+        >
+          <div className="my-auto flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-amber-400/45 bg-[#1b1236] text-white shadow-2xl">
+            <div className="flex items-start gap-3 border-b border-white/10 px-6 py-4">
+              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300">
+                <AlertTriangle className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                  Lưu ý trước khi mở Game Live QR
+                </p>
+                <h2
+                  id="live-essay-notice-title"
+                  className="mt-0.5 text-lg font-extrabold text-white"
+                >
+                  Đề có {effectiveSkippedCount} câu Tự luận sẽ không đưa vào
+                  Game Live QR
+                </h2>
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+              <p className="text-sm leading-6 text-indigo-100">
+                Game Live QR chỉ chơi và chấm tự động nhanh trên điện thoại cho{" "}
+                <strong className="text-teal-300">
+                  {gradableQuestions.length} / {totalExamQuestions} câu
+                </strong>{" "}
+                (Trắc nghiệm A/B/C/D, Đúng/Sai 4 ý, Trả lời ngắn). Nếu thầy cô
+                muốn chiếu chữa đủ cả câu Tự luận trên lớp, hãy chuyển sang chế
+                độ <strong className="text-amber-300">Chiếu Tivi &amp; Vòng quay</strong>.
+              </p>
+
+              {skippedEssayQuestions.length > 0 && (
+                <div className="space-y-2.5 rounded-2xl border border-white/12 bg-black/25 p-4">
+                  <p className="text-xs font-black uppercase tracking-wider text-amber-200">
+                    Danh sách {skippedEssayQuestions.length} câu Tự luận được
+                    tạm bỏ qua:
+                  </p>
+                  <ul className="space-y-2.5">
+                    {skippedEssayQuestions.map((q, idx) => (
+                      <li
+                        key={q.id}
+                        className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm"
+                      >
+                        <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="rounded-md bg-amber-400/20 px-2 py-0.5 font-bold text-amber-200">
+                            Câu tự luận {idx + 1}
+                          </span>
+                          <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold text-indigo-200">
+                            {formatScoreVi(q.points)} điểm
+                          </span>
+                          {q.topic && (
+                            <span className="text-indigo-200/75">
+                              · {q.topic}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-semibold leading-6 text-white">
+                          <MathText text={q.content} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <p className="text-xs text-indigo-200/80">
+                Thầy cô muốn tiếp tục mở Game Live QR với{" "}
+                <strong className="text-white">
+                  {gradableQuestions.length} câu
+                </strong>{" "}
+                hay chuyển sang màn hình Chiếu Tivi để dùng đủ cả{" "}
+                <strong className="text-white">
+                  {totalExamQuestions} câu
+                </strong>
+                ?
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-white/10 px-6 py-4">
+              <Link
+                href={`/play/${exam.id}/host`}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-400/15 px-4 text-xs font-black text-amber-200 transition hover:bg-amber-400/25 sm:text-sm"
+              >
+                <Tv className="h-4 w-4" />
+                Không, chuyển sang Chiếu Tivi ({totalExamQuestions} câu)
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowEssayNotice(false)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border-b-4 border-teal-700 bg-teal-400 px-5 text-xs font-black text-zinc-950 transition hover:bg-teal-300 active:translate-y-0.5 sm:text-sm"
+              >
+                <Gamepad2 className="h-4 w-4" />
+                Tiếp tục Game Live QR ({gradableQuestions.length} câu)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

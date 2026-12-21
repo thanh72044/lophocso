@@ -69,6 +69,9 @@ async function LiveGameHostContent({
     (questionRows as Record<string, unknown>[] | null) ?? []
   ).map(normalizeQuestionRow);
   const gradable = filterAutoGradableQuestions(allQuestions);
+  const skippedEssayQuestions = allQuestions.filter(
+    (q) => q.question_type === "essay"
+  );
 
   const standard: StandardType =
     examData.standard_type === "tt27" ? "tt27" : "cv7991";
@@ -84,7 +87,8 @@ async function LiveGameHostContent({
         standard,
       }}
       gradableQuestions={gradable}
-      skippedEssayCount={allQuestions.length - gradable.length}
+      skippedEssayCount={skippedEssayQuestions.length}
+      skippedEssayQuestions={skippedEssayQuestions}
       maxPlayers={limits.maxLivePlayers}
       isPro={hasProAccess(access)}
     />

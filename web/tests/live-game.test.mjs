@@ -289,3 +289,50 @@ test("LiveGameHost và StudentJoinGame render SSR đầy đủ giới hạn phò
   }
 });
 
+test("splitSubmissionsByAdmission, sanitizeAllQuestionsForStudent và buildStudentResultReview hoạt động chuẩn cho phòng tự khóa & tự tốc độ", () => {
+  const mixed = [
+    {
+      id: "s-ok",
+      student_name: "An",
+      class_name: "8A1",
+      answers_json: { _token: "a", admissionStatus: "approved" },
+    },
+    {
+      id: "s-wait",
+      student_name: "Minh",
+      class_name: "8A1",
+      answers_json: { _token: "b", admissionStatus: "pending" },
+    },
+  ];
+  const { approved, pending } = gameLib.splitSubmissionsByAdmission(mixed);
+  assert.equal(approved.length, 1);
+  assert.equal(approved[0].id, "s-ok");
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].studentName, "Minh");
+
+  const allSample = makeSampleQuestions();
+  const safeAll = gameLib.sanitizeAllQuestionsForStudent(allSample);
+  assert.equal(safeAll.length, 3);
+  assert.equal(JSON.stringify(safeAll).includes("correctIndex"), false);
+  assert.equal(JSON.stringify(safeAll).includes("isTrue"), false);
+  assert.equal(JSON.stringify(safeAll).includes("2,5"), false);
+
+  const gradable = gameLib.filterAutoGradableQuestions(allSample);
+  const review = gameLib.buildStudentResultReview(gradable, {
+    "q-mc": {
+      questionId: "q-mc",
+      questionType: "multiple_choice",
+      submitted: { type: "multiple_choice", selectedIndex: 1 },
+      isCorrect: true,
+      accuracy: 1,
+      earnedExamPoints: 1,
+      livePoints: 920,
+      answeredAt: "2026-12-21T00:00:00Z",
+    },
+  });
+  assert.equal(review.length, 3);
+  assert.equal(review[0].isCorrect, true);
+  assert.equal(review[0].correctAnswerText, "B. 5");
+  assert.equal(review[1].answered, false);
+});
+

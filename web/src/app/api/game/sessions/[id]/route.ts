@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlanLimits, resolveUserRole } from "@/lib/auth/permissions";
 import { normalizeQuestionRow } from "@/lib/exams/questions";
 import {
   computeQuestionResponseStats,
   filterAutoGradableQuestions,
+  parseSubmissionAnswersBlob,
   rankLiveLeaderboard,
+  splitSubmissionsByAdmission,
   type LiveGameStatus,
 } from "@/lib/game/liveGame";
 
@@ -71,30 +74,42 @@ export async function GET(
     class_name: string | null;
     score: number;
     answers_json: unknown;
+    submitted_at?: string;
   }[];
+
+  const { approved, pending } = splitSubmissionsByAdmission(rawSubs);
 
   const gradable = filterAutoGradableQuestions(
     ((questionRows as Record<string, unknown>[] | null) ?? []).map(
       normalizeQuestionRow
     )
   );
-  const currentQ = gradable[sessionData.current_question_index] ?? null;
 
-  const leaderboard = rankLiveLeaderboard(rawSubs);
-  const responseStats = currentQ
-    ? computeQuestionResponseStats(rawSubs, currentQ.id)
-    : {
-        answeredCount: 0,
-        correctCount: 0,
-        mcCounts: [0, 0, 0, 0] as [number, number, number, number],
-      };
+  const leaderboard = rankLiveLeaderboard(approved);
+  const completedAllCount = leaderboard.filter(
+    (entry) => gradable.length > 0 && entry.answeredCount >= gradable.length
+  ).length;
+
+  const questionStats = gradable.map((q, idx) => {
+    const st = computeQuestionResponseStats(approved, q.id);
+    return {
+      questionId: q.id,
+      index: idx,
+      content: q.content,
+      answeredCount: st.answeredCount,
+      correctCount: st.correctCount,
+    };
+  });
 
   return NextResponse.json(
     {
       session: sessionData,
-      playerCount: rawSubs.length,
+      isLocked: sessionData.status === "playing",
+      playerCount: approved.length,
+      completedAllCount,
+      pendingPlayers: pending,
       leaderboard,
-      responseStats,
+      questionStats,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -128,6 +143,7 @@ export async function PATCH(
     status?: LiveGameStatus;
     currentQuestionIndex?: number;
     kickSubmissionId?: string;
+    approveSubmissionId?: string;
   } = {};
   try {
     body = (await request.json()) as typeof body;
@@ -135,7 +151,6 @@ export async function PATCH(
     body = {};
   }
 
-  // Kiểm tra quyền sở hữu phòng
   const { data: existing } = await supabase
     .from("game_sessions")
     .select("id, exam_id, pin_code, status, current_question_index")
@@ -150,7 +165,7 @@ export async function PATCH(
     );
   }
 
-  // Xóa 1 học sinh ra khỏi phòng (dùng Admin client vì RLS student_submissions chỉ có policy SELECT cho GV)
+  // 1. Mời ra khỏi phòng (Kick out) hoặc từ chối yêu cầu chờ duyệt
   if (body.kickSubmissionId && UUID_RE.test(body.kickSubmissionId)) {
     const admin = createAdminClient();
     const { error: kickErr } = await admin
@@ -171,6 +186,77 @@ export async function PATCH(
     );
   }
 
+  // 2. Chấp nhận học sinh từ hàng chờ duyệt vào phòng đang chơi
+  if (body.approveSubmissionId && UUID_RE.test(body.approveSubmissionId)) {
+    const admin = createAdminClient();
+    const [{ data: profileData }, { data: allSubs }] = await Promise.all([
+      supabase.from("profiles").select("plan, role").eq("id", user.id).maybeSingle(),
+      admin
+        .from("student_submissions")
+        .select("id, student_name, class_name, answers_json")
+        .eq("session_id", id),
+    ]);
+
+    const profileRow = profileData as {
+      role?: "teacher" | "admin";
+      plan?: "free" | "pro";
+    } | null;
+    const limits = getPlanLimits({
+      role: resolveUserRole(profileRow?.role, user.app_metadata),
+      plan: profileRow?.plan ?? "free",
+    });
+
+    const typedSubs = (allSubs ?? []) as {
+      id: string;
+      student_name: string;
+      class_name: string | null;
+      answers_json: unknown;
+    }[];
+    const { approved } = splitSubmissionsByAdmission(typedSubs);
+    const target = typedSubs.find((s) => s.id === body.approveSubmissionId);
+
+    if (!target) {
+      return NextResponse.json(
+        { error: "Không tìm thấy học sinh này trong hàng chờ." },
+        { status: 404 }
+      );
+    }
+
+    if (approved.length >= limits.maxLivePlayers) {
+      return NextResponse.json(
+        {
+          error: `Phòng đã đủ tối đa ${limits.maxLivePlayers} học sinh theo gói hiện tại.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const blob = parseSubmissionAnswersBlob(target.answers_json);
+    const { error: approveErr } = await admin
+      .from("student_submissions")
+      .update({
+        answers_json: {
+          ...blob,
+          admissionStatus: "approved",
+        },
+      })
+      .eq("id", target.id)
+      .eq("session_id", id);
+
+    if (approveErr) {
+      return NextResponse.json(
+        { error: "Không chấp nhận được học sinh này vào phòng." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { ok: true, session: existing },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  // 3. Cập nhật trạng thái phòng (waiting -> playing [tự khóa] -> finished [công bố kết quả])
   const updates: Record<string, unknown> = {};
   if (
     body.status === "waiting" ||
@@ -214,4 +300,3 @@ export async function PATCH(
     { headers: { "Cache-Control": "no-store" } }
   );
 }
-

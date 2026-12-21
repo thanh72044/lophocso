@@ -4,25 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { createClient } from "@/lib/supabase/client";
-import {
-  QUESTION_TYPE_LABELS,
-  formatScoreVi,
-  type StandardType,
-} from "@/lib/exams/matrix";
-import {
-  OPTION_LETTERS,
-  STATEMENT_LETTERS,
-  extractQuestionImage,
-  normalizeAnswerData,
-  type ExamQuestionRecord,
-  type MultipleChoiceAnswerData,
-  type ShortAnswerData,
-  type TrueFalse4AnswerData,
-} from "@/lib/exams/questions";
+import { formatScoreVi, type StandardType } from "@/lib/exams/matrix";
+import { type ExamQuestionRecord } from "@/lib/exams/questions";
 import {
   formatPinDisplay,
   type LiveGameStatus,
   type LiveLeaderboardEntry,
+  type PendingPlayerEntry,
 } from "@/lib/game/liveGame";
 import { MathText } from "@/components/exams/MathText";
 import {
@@ -30,18 +18,21 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  ChevronRight,
+  Clock,
   Copy,
   Crown,
   ExternalLink,
-  Eye,
+  Flag,
   Gamepad2,
   Loader2,
+  Lock,
   Play,
   QrCode,
   Sparkles,
   Trophy,
   Tv,
+  UserCheck,
+  UserX,
   Users,
   X,
 } from "lucide-react";
@@ -68,14 +59,15 @@ interface ActiveSessionInfo {
   current_question_index: number;
 }
 
-const KAHOOT_COLORS = [
-  { bg: "bg-[#e21b3c]", border: "border-b-4 border-[#a5112a]", label: "▲" },
-  { bg: "bg-[#1368ce]", border: "border-b-4 border-[#0c4a96]", label: "◆" },
-  { bg: "bg-[#d89e00]", border: "border-b-4 border-[#9f7400]", label: "●" },
-  { bg: "bg-[#26890c]", border: "border-b-4 border-[#195e07]", label: "■" },
-] as const;
+interface QuestionStatItem {
+  questionId: string;
+  index: number;
+  content: string;
+  answeredCount: number;
+  correctCount: number;
+}
 
-const TIMER_OPTIONS = [20, 30, 45, 60] as const;
+const DURATION_MINUTE_OPTIONS = [3, 5, 10, 15] as const;
 
 const CONFETTI_ITEMS = Array.from({ length: 24 }, (_, idx) => ({
   id: idx,
@@ -89,6 +81,13 @@ const CONFETTI_ITEMS = Array.from({ length: 24 }, (_, idx) => ({
   delaySec: (idx % 8) * 0.3,
   sizePx: 8 + (idx % 3) * 4,
 }));
+
+function formatCountdownMmSs(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export function LiveGameHost({
   exam,
@@ -113,23 +112,25 @@ export function LiveGameHost({
   );
   const [creating, setCreating] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
 
   const [leaderboard, setLeaderboard] = useState<LiveLeaderboardEntry[]>([]);
+  const [pendingPlayers, setPendingPlayers] = useState<PendingPlayerEntry[]>(
+    []
+  );
   const [playerCount, setPlayerCount] = useState(0);
-  const [responseStats, setResponseStats] = useState<{
-    answeredCount: number;
-    correctCount: number;
-    mcCounts: [number, number, number, number];
-  }>({ answeredCount: 0, correctCount: 0, mcCounts: [0, 0, 0, 0] });
+  const [completedAllCount, setCompletedAllCount] = useState(0);
+  const [questionStats, setQuestionStats] = useState<QuestionStatItem[]>([]);
 
-  const [revealed, setRevealed] = useState(false);
-  const [timerDuration, setTimerDuration] = useState<number>(30);
-  const [timerLeft, setTimerLeft] = useState<number>(30);
+  // Tổng thời gian làm bài cho cả ván (phút)
+  const [durationMinutes, setDurationMinutes] = useState<number>(5);
+  const [secondsLeft, setSecondsLeft] = useState<number>(5 * 60);
   const [timerRunning, setTimerRunning] = useState(false);
+  const autoFinishingRef = useRef(false);
 
   // Tạo QR code khi có mã PIN
   useEffect(() => {
@@ -152,7 +153,22 @@ export function LiveGameHost({
     };
   }, [session?.pin_code]);
 
-  // Đồng bộ bảng điểm & số người trả lời từ server
+  const broadcastStateChange = useCallback(
+    async (payload: { status: LiveGameStatus; currentQuestionIndex: number }) => {
+      if (!channelRef.current) return;
+      try {
+        await channelRef.current.send({
+          type: "broadcast",
+          event: "state_changed",
+          payload,
+        });
+      } catch {
+        // Học sinh có polling dự phòng nên không bị mất đồng bộ
+      }
+    },
+    []
+  );
+
   const refreshSessionState = useCallback(async (sessionId: string) => {
     try {
       const res = await fetch(`/api/game/sessions/${sessionId}`, {
@@ -160,30 +176,77 @@ export function LiveGameHost({
       });
       if (!res.ok) return;
       const data = (await res.json()) as {
-        session?: ActiveSessionInfo;
         playerCount?: number;
+        completedAllCount?: number;
+        pendingPlayers?: PendingPlayerEntry[];
         leaderboard?: LiveLeaderboardEntry[];
-        responseStats?: {
-          answeredCount: number;
-          correctCount: number;
-          mcCounts: [number, number, number, number];
-        };
+        questionStats?: QuestionStatItem[];
       };
       if (typeof data.playerCount === "number") {
         setPlayerCount(data.playerCount);
       }
+      if (typeof data.completedAllCount === "number") {
+        setCompletedAllCount(data.completedAllCount);
+      }
+      if (Array.isArray(data.pendingPlayers)) {
+        setPendingPlayers(data.pendingPlayers);
+      }
       if (Array.isArray(data.leaderboard)) {
         setLeaderboard(data.leaderboard);
       }
-      if (data.responseStats) {
-        setResponseStats(data.responseStats);
+      if (Array.isArray(data.questionStats)) {
+        setQuestionStats(data.questionStats);
       }
     } catch {
-      // Bỏ qua lỗi mạng thoáng qua, lần đồng bộ sau sẽ cập nhật
+      // Bỏ qua lỗi mạng thoáng qua
     }
   }, []);
 
-  // Kết nối kênh Supabase Realtime Broadcast + polling dự phòng 2.5s
+  const updateRoomState = useCallback(
+    async (nextStatus: LiveGameStatus, nextQuestionIndex = 0) => {
+      if (!session) return;
+      setUpdating(true);
+      setErrorMsg(null);
+      try {
+        const res = await fetch(`/api/game/sessions/${session.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: nextStatus,
+            currentQuestionIndex: nextQuestionIndex,
+          }),
+        });
+        const data = (await res.json()) as {
+          session?: ActiveSessionInfo;
+          error?: string;
+        };
+        if (!res.ok || !data.session) {
+          setErrorMsg(data.error ?? "Không cập nhật được trạng thái phòng.");
+          return;
+        }
+
+        setSession(data.session);
+        if (nextStatus === "playing") {
+          autoFinishingRef.current = false;
+          setSecondsLeft(durationMinutes * 60);
+          setTimerRunning(true);
+        } else {
+          setTimerRunning(false);
+        }
+
+        await broadcastStateChange({
+          status: data.session.status,
+          currentQuestionIndex: data.session.current_question_index,
+        });
+        void refreshSessionState(data.session.id);
+      } finally {
+        setUpdating(false);
+      }
+    },
+    [session, durationMinutes, broadcastStateChange, refreshSessionState]
+  );
+
+  // Kết nối Supabase Realtime Broadcast + polling dự phòng 2.5s
   useEffect(() => {
     if (!session) return;
 
@@ -217,37 +280,24 @@ export function LiveGameHost({
     };
   }, [session, supabase, refreshSessionState]);
 
-  // Đồng hồ đếm ngược khi đang mở câu hỏi
+  // Đồng hồ đếm ngược tổng thời gian làm bài -> hết giờ tự động công bố kết quả!
   useEffect(() => {
     if (!timerRunning || session?.status !== "playing") return;
     const id = setInterval(() => {
-      setTimerLeft((prev) => {
+      setSecondsLeft((prev) => {
         if (prev <= 1) {
           setTimerRunning(false);
-          setRevealed(true);
+          if (!autoFinishingRef.current) {
+            autoFinishingRef.current = true;
+            void updateRoomState("finished", 0);
+          }
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [timerRunning, session?.status]);
-
-  async function broadcastStateChange(payload: {
-    status: LiveGameStatus;
-    currentQuestionIndex: number;
-  }) {
-    if (!channelRef.current) return;
-    try {
-      await channelRef.current.send({
-        type: "broadcast",
-        event: "state_changed",
-        payload,
-      });
-    } catch {
-      // Học sinh vẫn có polling dự phòng nên không bị kẹt
-    }
-  }
+  }, [timerRunning, session?.status, updateRoomState]);
 
   async function handleCreateRoom() {
     setErrorMsg(null);
@@ -268,9 +318,10 @@ export function LiveGameHost({
       }
       setSession(data.session);
       setLeaderboard([]);
+      setPendingPlayers([]);
       setPlayerCount(0);
-      setRevealed(false);
-      setResponseStats({ answeredCount: 0, correctCount: 0, mcCounts: [0, 0, 0, 0] });
+      setCompletedAllCount(0);
+      setQuestionStats([]);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Lỗi kết nối khi tạo phòng Game."
@@ -280,60 +331,54 @@ export function LiveGameHost({
     }
   }
 
-  async function updateRoomState(
-    nextStatus: LiveGameStatus,
-    nextQuestionIndex: number
-  ) {
+  async function handleApprovePlayer(submissionId: string) {
     if (!session) return;
-    setUpdating(true);
+    setActionBusyId(submissionId);
     setErrorMsg(null);
     try {
       const res = await fetch(`/api/game/sessions/${session.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: nextStatus,
-          currentQuestionIndex: nextQuestionIndex,
-        }),
+        body: JSON.stringify({ approveSubmissionId: submissionId }),
       });
-      const data = (await res.json()) as {
-        session?: ActiveSessionInfo;
-        error?: string;
-      };
-      if (!res.ok || !data.session) {
-        setErrorMsg(data.error ?? "Không cập nhật được trạng thái phòng.");
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error ?? "Không chấp nhận được học sinh này.");
         return;
       }
-
-      setSession(data.session);
-      setRevealed(false);
-      setResponseStats({ answeredCount: 0, correctCount: 0, mcCounts: [0, 0, 0, 0] });
-
-      if (nextStatus === "playing") {
-        setTimerLeft(timerDuration);
-        setTimerRunning(true);
-      } else {
-        setTimerRunning(false);
-      }
-
       await broadcastStateChange({
-        status: data.session.status,
-        currentQuestionIndex: data.session.current_question_index,
+        status: session.status,
+        currentQuestionIndex: session.current_question_index,
       });
-      void refreshSessionState(data.session.id);
+      void refreshSessionState(session.id);
     } finally {
-      setUpdating(false);
+      setActionBusyId(null);
     }
   }
 
-  async function handleKickPlayer(submissionId: string) {
+  async function handleKickOrRejectPlayer(submissionId: string) {
     if (!session) return;
-    await fetch(`/api/game/sessions/${session.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kickSubmissionId: submissionId }),
-    });
-    void refreshSessionState(session.id);
+    setActionBusyId(submissionId);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/game/sessions/${session.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kickSubmissionId: submissionId }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(data.error ?? "Không thể mời học sinh này ra khỏi phòng.");
+        return;
+      }
+      await broadcastStateChange({
+        status: session.status,
+        currentQuestionIndex: session.current_question_index,
+      });
+      void refreshSessionState(session.id);
+    } finally {
+      setActionBusyId(null);
+    }
   }
 
   async function handleCopyJoinUrl() {
@@ -374,12 +419,13 @@ export function LiveGameHost({
     );
   }
 
-  const currentQuestion = session
-    ? gradableQuestions[session.current_question_index] ?? null
-    : null;
-  const questionImage = currentQuestion
-    ? extractQuestionImage(currentQuestion.answer_data)
-    : {};
+  // Khi đang làm bài, sắp xếp danh sách học sinh theo tiến độ số câu đã làm (không lộ điểm/đúng sai!)
+  const progressOrderedPlayers = [...leaderboard].sort(
+    (a, b) =>
+      b.answeredCount - a.answeredCount ||
+      a.studentName.localeCompare(b.studentName, "vi")
+  );
+
   const podiumOrder = [leaderboard[1], leaderboard[0], leaderboard[2]].filter(
     Boolean
   );
@@ -401,7 +447,7 @@ export function LiveGameHost({
               Game Live QR · {exam.title}
             </p>
             <p className="truncate text-[11px] text-indigo-200/80">
-              {gradableQuestions.length} / {totalExamQuestions} câu tự chấm realtime
+              {gradableQuestions.length} / {totalExamQuestions} câu tự chấm
               {effectiveSkippedCount > 0
                 ? ` (bỏ qua ${effectiveSkippedCount} câu tự luận)`
                 : ""}
@@ -410,10 +456,16 @@ export function LiveGameHost({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {session && session.status === "playing" && (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-black text-amber-200">
+              <Lock className="h-3.5 w-3.5" />
+              Phòng đã khóa
+            </span>
+          )}
           {session && (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-400/15 px-3 py-1.5 text-xs font-black text-amber-200">
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-black text-indigo-100">
               <span>PIN:</span>
-              <span className="font-mono text-base tracking-wider text-white">
+              <span className="font-mono text-base tracking-wider text-amber-300">
                 {formatPinDisplay(session.pin_code)}
               </span>
             </div>
@@ -434,7 +486,7 @@ export function LiveGameHost({
         </div>
       )}
 
-      {/* TRẠNG THÁI 0: Chưa mở phòng -> Chọn cấu hình & Bấm mở phòng Game Live */}
+      {/* TRẠNG THÁI 0: CHỌN THỜI GIAN & TẠO PHÒNG */}
       {!session && (
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-4 py-10">
           <div className="w-full rounded-3xl border border-white/15 bg-[#130d29]/85 p-7 text-center shadow-2xl backdrop-blur-md sm:p-10">
@@ -445,9 +497,10 @@ export function LiveGameHost({
               Mở Phòng Game Live Quét QR
             </h1>
             <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-indigo-200">
-              Học sinh quét mã QR hoặc mở trang <strong>/join</strong> nhập mã
-              PIN 6 số (không cần đăng nhập). Hệ thống chấm điểm bảo mật trên
-              máy chủ và cập nhật bảng xếp hạng trực tiếp lên Tivi!
+              Học sinh quét QR / nhập PIN 6 số và tự làm lần lượt từng câu theo
+              tốc độ riêng. Phòng <strong>tự động khóa</strong> khi bắt đầu (người
+              vào sau chờ thầy cô duyệt), và chỉ công bố kết quả khi hết giờ
+              hoặc thầy cô bấm kết thúc sớm!
             </p>
 
             <div className="mt-6 grid gap-3 text-left sm:grid-cols-3">
@@ -483,21 +536,21 @@ export function LiveGameHost({
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
                 <p className="text-[11px] font-bold uppercase text-sky-300">
-                  Thời gian mỗi câu
+                  Tổng thời gian làm bài
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1">
-                  {TIMER_OPTIONS.map((sec) => (
+                  {DURATION_MINUTE_OPTIONS.map((mins) => (
                     <button
-                      key={sec}
+                      key={mins}
                       type="button"
-                      onClick={() => setTimerDuration(sec)}
+                      onClick={() => setDurationMinutes(mins)}
                       className={`rounded-lg px-2 py-1 text-xs font-black transition ${
-                        timerDuration === sec
+                        durationMinutes === mins
                           ? "bg-teal-400 text-zinc-950"
                           : "bg-white/10 text-indigo-100 hover:bg-white/20"
                       }`}
                     >
-                      {sec}s
+                      {mins}p
                     </button>
                   ))}
                 </div>
@@ -526,10 +579,9 @@ export function LiveGameHost({
         </main>
       )}
 
-      {/* TRẠNG THÁI 1: PHÒNG CHỜ (WAITING) — Mã PIN 6 số lớn + QR + Danh sách HS đang vào */}
+      {/* TRẠNG THÁI 1: PHÒNG CHỜ (WAITING) */}
       {session && session.status === "waiting" && (
         <main className="mx-auto grid w-full max-w-[1440px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[420px_minmax(0,1fr)]">
-          {/* Cột Trái: Mã PIN + Mã QR */}
           <section className="flex flex-col items-center justify-between rounded-3xl border border-white/15 bg-white p-6 text-center text-zinc-900 shadow-2xl">
             <div className="w-full">
               <p className="text-xs font-black uppercase tracking-widest text-[#46178f]">
@@ -586,18 +638,18 @@ export function LiveGameHost({
             </div>
 
             <p className="mt-4 text-xs text-zinc-500">
-              Bảo mật đáp án: trình duyệt học sinh chỉ nhận đề bài, server tự
-              chấm điểm 100%.
+              Khi bấm <strong>Bắt đầu</strong>, phòng sẽ tự khóa — bạn nào vào
+              sau phải chờ thầy cô chấp nhận.
             </p>
           </section>
 
-          {/* Cột Phải: Phòng chờ học sinh & nút Bắt đầu */}
           <section className="flex flex-col justify-between rounded-3xl border border-white/15 bg-[#130d29]/85 p-6 shadow-2xl backdrop-blur-md">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div>
                   <p className="text-xs font-black uppercase tracking-wider text-teal-300">
-                    Phòng chờ học sinh
+                    Phòng chờ học sinh · Thời gian làm bài: {durationMinutes}{" "}
+                    phút
                   </p>
                   <h2 className="mt-0.5 text-2xl font-black text-white">
                     {playerCount} / {maxPlayers} học sinh đã tham gia
@@ -614,7 +666,7 @@ export function LiveGameHost({
                   ) : (
                     <Play className="h-5 w-5 fill-current" />
                   )}
-                  Bắt đầu Game ({gradableQuestions.length} câu)
+                  Bắt đầu &amp; Khóa phòng
                 </button>
               </div>
 
@@ -625,8 +677,9 @@ export function LiveGameHost({
                     Đang chờ học sinh quét QR hoặc nhập mã PIN...
                   </p>
                   <p className="mt-1 max-w-md text-sm text-indigo-200/80">
-                    Thầy cô có thể bấm <strong>“Mở thử màn hình HS”</strong> ở
-                    cột trái trong 1 tab mới để tự trải nghiệm luồng chơi ngay!
+                    Bấm <strong>“Mở thử màn hình HS”</strong> ở cột trái để test
+                    luồng học sinh làm bài, hoặc bấm dấu <strong>×</strong> trên
+                    tên bất kỳ bạn nào để mời ra khỏi phòng.
                   </p>
                 </div>
               ) : (
@@ -644,9 +697,12 @@ export function LiveGameHost({
                       )}
                       <button
                         type="button"
-                        onClick={() => void handleKickPlayer(player.submissionId)}
+                        disabled={actionBusyId === player.submissionId}
+                        onClick={() =>
+                          void handleKickOrRejectPlayer(player.submissionId)
+                        }
                         title={`Mời ${player.studentName} ra khỏi phòng`}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-rose-500 hover:text-white"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-white/60 hover:bg-rose-500 hover:text-white disabled:opacity-40"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -658,7 +714,8 @@ export function LiveGameHost({
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-indigo-200/80">
               <span>
-                Đáp án sẽ tự động chấm khi học sinh nộp bài trên điện thoại.
+                Học sinh làm tự tốc độ qua từng câu; kết quả chỉ công bố khi hết
+                giờ hoặc thầy cô kết thúc sớm.
               </span>
               {!isPro && (
                 <span className="font-semibold text-amber-300">
@@ -670,301 +727,230 @@ export function LiveGameHost({
         </main>
       )}
 
-      {/* TRẠNG THÁI 2: ĐANG CHƠI (PLAYING) — Sân khấu câu hỏi + Đếm số HS trả lời + BXH realtime */}
-      {session && session.status === "playing" && currentQuestion && (
-        <main className="mx-auto grid w-full max-w-[1680px] flex-1 gap-5 px-4 py-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <section
-            key={currentQuestion.id}
-            className="flex min-w-0 flex-col justify-between gap-4 rounded-3xl border border-white/12 bg-black/25 p-5 shadow-2xl backdrop-blur-sm sm:p-6"
-          >
-            {/* Tầng 1: Câu hỏi trắng căn giữa */}
-            <div className="kahoot-question-in rounded-2xl bg-white px-6 py-4 text-center text-zinc-900 shadow-xl">
-              <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
-                <span className="rounded-full bg-[#46178f] px-3.5 py-1 text-xs font-black text-white">
-                  Câu {session.current_question_index + 1} /{" "}
-                  {gradableQuestions.length}
-                </span>
-                <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">
-                  {QUESTION_TYPE_LABELS[currentQuestion.question_type].short}
-                </span>
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                  {formatScoreVi(currentQuestion.points)} điểm
-                </span>
-              </div>
-              <div className="text-xl font-extrabold text-zinc-950 sm:text-3xl">
-                <MathText text={currentQuestion.content} />
-              </div>
-            </div>
-
-            {/* Tầng 2: Đồng hồ | Hình ảnh lớn ở giữa | Bộ đếm số HS đã trả lời */}
-            <div className="grid items-center gap-4 md:grid-cols-[130px_minmax(0,1fr)_165px]">
-              <div className="flex flex-col items-center">
+      {/* TRẠNG THÁI 2: ĐANG LÀM BÀI (PLAYING — PHÒNG ĐÃ TỰ KHÓA, THEO DÕI TIẾN ĐỘ + DUYỆT NGƯỜI VÀO SAU + KICK OUT) */}
+      {session && session.status === "playing" && (
+        <main className="mx-auto grid w-full max-w-[1520px] flex-1 gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          {/* Cột Trái: Đồng hồ tổng + Bảng tiến độ làm bài trực tiếp toàn lớp */}
+          <section className="flex flex-col gap-5 rounded-3xl border border-white/15 bg-[#130d29]/85 p-6 shadow-2xl backdrop-blur-md">
+            {/* Thanh đồng hồ + nút Kết thúc sớm */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/12 bg-black/30 p-5">
+              <div className="flex items-center gap-4">
                 <div
-                  className={`flex h-22 w-22 items-center justify-center rounded-full font-mono text-3xl font-black shadow-xl ${
-                    timerRunning && timerLeft <= 5
-                      ? "kahoot-timer-urgent bg-[#e21b3c]"
-                      : "bg-[#46178f]"
+                  className={`flex h-20 w-28 items-center justify-center rounded-2xl font-mono text-3xl font-black shadow-lg ${
+                    secondsLeft <= 30
+                      ? "kahoot-timer-urgent bg-[#e21b3c] text-white"
+                      : "bg-[#46178f] text-amber-300"
                   }`}
                 >
-                  {timerLeft}s
+                  {formatCountdownMmSs(secondsLeft)}
                 </div>
-                <p className="mt-1.5 text-[11px] font-bold text-indigo-200">
-                  {revealed ? "Đã chốt câu" : "Đang nhận đáp án"}
-                </p>
-              </div>
-
-              <div className="flex items-center justify-center">
-                {questionImage.imageUrl ? (
-                  <figure className="kahoot-media-in mx-auto flex max-w-3xl flex-col items-center rounded-2xl bg-white p-3 shadow-xl">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={questionImage.imageUrl}
-                      alt={questionImage.imageCaption || "Hình minh họa"}
-                      className="max-h-[38vh] w-auto max-w-full rounded-xl object-contain"
-                    />
-                    {questionImage.imageCaption && (
-                      <figcaption className="mt-2 text-center text-sm italic text-zinc-700">
-                        {questionImage.imageCaption}
-                      </figcaption>
-                    )}
-                  </figure>
-                ) : (
-                  <p className="text-center text-sm font-semibold text-indigo-200/80">
-                    Học sinh đang chọn đáp án trên điện thoại...
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-teal-300">
+                    <Clock className="h-3.5 w-3.5" />
+                    Cả lớp đang làm bài ({gradableQuestions.length} câu)
                   </p>
+                  <h2 className="mt-1 text-xl font-black text-white sm:text-2xl">
+                    {completedAllCount} / {playerCount} học sinh đã làm xong hết
+                  </h2>
+                  <p className="mt-0.5 text-xs text-indigo-200/80">
+                    Kết quả &amp; bảng xếp hạng đang được giữ kín cho đến khi
+                    hết giờ hoặc thầy cô kết thúc sớm.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={updating}
+                onClick={() => void updateRoomState("finished", 0)}
+                className="inline-flex min-h-12 items-center gap-2 rounded-2xl border-b-4 border-amber-700 bg-amber-400 px-5 text-sm font-black text-zinc-950 shadow-xl transition hover:bg-amber-300 active:translate-y-0.5 disabled:opacity-50"
+              >
+                {updating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Flag className="h-4 w-4" />
                 )}
-              </div>
-
-              <div className="flex flex-col items-center gap-2 rounded-2xl border border-white/15 bg-white/10 p-3 text-center">
-                <span className="text-3xl font-black text-teal-300 tabular-nums">
-                  {responseStats.answeredCount}
-                  <span className="text-base text-white/60">
-                    /{playerCount}
-                  </span>
-                </span>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-100">
-                  Đã trả lời
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRevealed(true);
-                    setTimerRunning(false);
-                  }}
-                  disabled={revealed}
-                  className="inline-flex h-9 w-full items-center justify-center gap-1 rounded-xl bg-amber-400 px-2.5 text-xs font-black text-zinc-950 hover:bg-amber-300 disabled:opacity-45"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  {revealed ? "Đã mở đáp án" : "Chốt & Mở đáp án"}
-                </button>
-              </div>
+                Kết thúc sớm &amp; Công bố kết quả
+              </button>
             </div>
 
-            {/* Tầng 3: Các lựa chọn + biểu đồ phân bố khi mở đáp án */}
+            {/* Danh sách tiến độ làm bài từng học sinh + nút Kick out */}
             <div>
-              {currentQuestion.question_type === "multiple_choice" &&
-                (() => {
-                  const mc = normalizeAnswerData(
-                    "multiple_choice",
-                    currentQuestion.answer_data
-                  ) as MultipleChoiceAnswerData;
-                  return (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {OPTION_LETTERS.map((letter, idx) => {
-                        const isCorrect = mc.correctIndex === idx;
-                        const pickedCount = responseStats.mcCounts[idx];
-                        const theme = KAHOOT_COLORS[idx];
-                        return (
-                          <div
-                            key={letter}
-                            className={`flex items-center justify-between gap-3 rounded-2xl px-5 py-4 text-white shadow-lg transition ${theme.bg} ${theme.border} ${
-                              revealed
-                                ? isCorrect
-                                  ? "kahoot-correct-pulse ring-4 ring-white"
-                                  : "opacity-35 saturate-50"
-                                : ""
-                            }`}
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/25 text-base font-black">
-                                {letter}
-                              </span>
-                              <span className="min-w-0 text-lg font-extrabold">
-                                <MathText text={mc.options[idx]} />
-                              </span>
-                            </div>
-                            {revealed && (
-                              <div className="flex shrink-0 items-center gap-2">
-                                <span className="rounded-lg bg-black/30 px-2.5 py-1 text-xs font-black">
-                                  {pickedCount} bạn
-                                </span>
-                                {isCorrect && (
-                                  <CheckCircle2 className="h-7 w-7 text-white" />
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-black uppercase tracking-wider text-indigo-100">
+                  Tiến độ trực tiếp ({playerCount} học sinh trong phòng)
+                </h3>
+                <span className="text-xs text-indigo-200/75">
+                  Tự động cập nhật realtime
+                </span>
+              </div>
 
-              {currentQuestion.question_type === "true_false_4" &&
-                (() => {
-                  const tf = normalizeAnswerData(
-                    "true_false_4",
-                    currentQuestion.answer_data
-                  ) as TrueFalse4AnswerData;
-                  return (
-                    <ul className="grid gap-2.5 sm:grid-cols-2">
-                      {STATEMENT_LETTERS.map((letter, idx) => {
-                        const st = tf.statements[idx];
-                        return (
-                          <li
-                            key={letter}
-                            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-base font-bold ${
-                              revealed
-                                ? st.isTrue
-                                  ? "border-emerald-300 bg-[#26890c]/85"
-                                  : "border-rose-300 bg-[#e21b3c]/80"
-                                : "border-white/15 bg-white/10"
-                            }`}
-                          >
-                            <span>
-                              {letter}) <MathText text={st.text} />
-                            </span>
-                            {revealed && (
-                              <span className="shrink-0 rounded-lg bg-white px-2.5 py-0.5 text-xs font-black text-zinc-950">
-                                {st.isTrue ? "Đúng" : "Sai"}
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  );
-                })()}
-
-              {currentQuestion.question_type === "short_answer" &&
-                (() => {
-                  const sa = normalizeAnswerData(
-                    "short_answer",
-                    currentQuestion.answer_data
-                  ) as ShortAnswerData;
-                  return revealed ? (
-                    <div className="rounded-2xl border-2 border-emerald-300 bg-[#26890c]/90 p-5 text-center">
-                      <p className="text-xs font-black uppercase text-emerald-100">
-                        Đáp án chính xác ({responseStats.correctCount}/
-                        {responseStats.answeredCount} bạn đúng)
-                      </p>
-                      <p className="mt-1 text-3xl font-black text-white">
-                        <MathText text={sa.answer} />
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl border border-dashed border-white/25 bg-white/5 p-5 text-center text-sm text-indigo-100">
-                      Học sinh đang gõ câu trả lời ngắn trên điện thoại...
-                    </div>
-                  );
-                })()}
-            </div>
-
-            {/* Điều hướng sang câu tiếp theo hoặc Kết thúc */}
-            <div className="flex items-center justify-between border-t border-white/10 pt-3">
-              <span className="text-xs font-semibold text-indigo-200/80">
-                {revealed
-                  ? `Có ${responseStats.correctCount} / ${responseStats.answeredCount} học sinh trả lời đúng câu này.`
-                  : "Bấm “Chốt & Mở đáp án” khi hết giờ hoặc cả lớp đã nộp."}
-              </span>
-
-              {session.current_question_index < gradableQuestions.length - 1 ? (
-                <button
-                  type="button"
-                  disabled={updating}
-                  onClick={() =>
-                    void updateRoomState(
-                      "playing",
-                      session.current_question_index + 1
-                    )
-                  }
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-b-4 border-teal-700 bg-teal-400 px-5 text-sm font-black text-zinc-950 hover:bg-teal-300 disabled:opacity-50"
-                >
-                  Câu tiếp theo
-                  <ChevronRight className="h-5 w-5" />
-                </button>
+              {progressOrderedPlayers.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm text-indigo-200/75">
+                  Chưa có học sinh nào trong phòng.
+                </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={updating}
-                  onClick={() =>
-                    void updateRoomState(
-                      "finished",
-                      session.current_question_index
-                    )
-                  }
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border-b-4 border-amber-700 bg-amber-400 px-5 text-sm font-black text-zinc-950 hover:bg-amber-300 disabled:opacity-50"
-                >
-                  <Trophy className="h-4 w-4" />
-                  Kết thúc &amp; Vinh danh Top 3
-                </button>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {progressOrderedPlayers.map((entry) => {
+                    const pct =
+                      gradableQuestions.length > 0
+                        ? Math.min(
+                            100,
+                            Math.round(
+                              (entry.answeredCount / gradableQuestions.length) *
+                                100
+                            )
+                          )
+                        : 0;
+                    const doneAll =
+                      gradableQuestions.length > 0 &&
+                      entry.answeredCount >= gradableQuestions.length;
+
+                    return (
+                      <li
+                        key={entry.submissionId}
+                        className={`rounded-2xl border p-4 transition ${
+                          doneAll
+                            ? "border-emerald-400/50 bg-emerald-500/15"
+                            : "border-white/12 bg-white/5"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-base font-extrabold text-white">
+                              {entry.studentName}
+                            </p>
+                            <p className="text-xs text-indigo-200/80">
+                              {entry.className ? `${entry.className} · ` : ""}
+                              {doneAll
+                                ? "Đã hoàn thành tất cả câu ✓"
+                                : `Đã trả lời ${entry.answeredCount} / ${gradableQuestions.length} câu`}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={`rounded-lg px-2.5 py-1 font-mono text-xs font-black ${
+                                doneAll
+                                  ? "bg-emerald-400 text-zinc-950"
+                                  : "bg-white/10 text-teal-200"
+                              }`}
+                            >
+                              {entry.answeredCount}/{gradableQuestions.length}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={actionBusyId === entry.submissionId}
+                              onClick={() =>
+                                void handleKickOrRejectPlayer(entry.submissionId)
+                              }
+                              title={`Mời ${entry.studentName} ra khỏi phòng (Kick out)`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/15 px-2 text-[11px] font-bold text-rose-200 transition hover:bg-rose-500 hover:text-white disabled:opacity-40"
+                            >
+                              <UserX className="h-3.5 w-3.5" />
+                              Mời ra
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-black/35">
+                          <div
+                            className={`h-full rounded-full transition-[width] duration-500 ${
+                              doneAll ? "bg-emerald-400" : "bg-teal-400"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </div>
           </section>
 
-          {/* Cột Phải: Bảng xếp hạng Realtime */}
-          <aside className="rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-2xl backdrop-blur-md">
-            <p className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-amber-300">
-              <Trophy className="h-4 w-4" />
-              Bảng xếp hạng trực tiếp
-            </p>
-            <ul className="mt-4 space-y-2">
-              {leaderboard.slice(0, 10).map((entry) => (
-                <li
-                  key={entry.submissionId}
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
-                    entry.rank === 1 && entry.livePoints > 0
-                      ? "border-amber-400/60 bg-amber-400/15"
-                      : "border-white/10 bg-white/5"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black ${
-                        entry.rank === 1
-                          ? "bg-amber-400 text-zinc-950"
-                          : entry.rank === 2
-                            ? "bg-slate-200 text-zinc-950"
-                            : entry.rank === 3
-                              ? "bg-orange-400 text-zinc-950"
-                              : "bg-white/10 text-indigo-100"
-                      }`}
-                    >
-                      {entry.rank}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate font-extrabold text-white">
-                        {entry.studentName}
+          {/* Cột Phải: Phòng chờ duyệt học sinh vào sau khi đã khóa phòng */}
+          <aside className="flex flex-col gap-4 rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-2xl backdrop-blur-md">
+            <div className="border-b border-white/10 pb-3.5">
+              <p className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-amber-300">
+                <Lock className="h-3.5 w-3.5" />
+                Phòng chờ duyệt ({pendingPlayers.length})
+              </p>
+              <p className="mt-1 text-xs leading-5 text-indigo-200/80">
+                Phòng đã tự khóa khi bắt đầu. Học sinh vào sau sẽ hiện ở đây chờ
+                thầy cô bấm <strong>Chấp nhận</strong> mới được làm bài.
+              </p>
+            </div>
+
+            {pendingPlayers.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/15 bg-black/20 p-6 text-center text-xs text-indigo-200/75">
+                Hiện không có yêu cầu xin vào phòng nào.
+              </div>
+            ) : (
+              <ul className="space-y-2.5">
+                {pendingPlayers.map((req) => (
+                  <li
+                    key={req.submissionId}
+                    className="kahoot-option-pop rounded-2xl border border-amber-400/45 bg-amber-500/15 p-3.5"
+                  >
+                    <p className="text-sm font-black text-white">
+                      {req.studentName}
+                    </p>
+                    {req.className && (
+                      <p className="text-xs text-amber-100/80">
+                        {req.className}
                       </p>
-                      <p className="text-[10px] text-indigo-200/75">
-                        Đúng {entry.correctCount}/{gradableQuestions.length}
-                        {entry.streak >= 2 ? ` · 🔥${entry.streak}` : ""}
-                      </p>
+                    )}
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={actionBusyId === req.submissionId}
+                        onClick={() =>
+                          void handleApprovePlayer(req.submissionId)
+                        }
+                        className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-xl bg-teal-400 px-2.5 text-xs font-black text-zinc-950 hover:bg-teal-300 disabled:opacity-45"
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        Chấp nhận
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusyId === req.submissionId}
+                        onClick={() =>
+                          void handleKickOrRejectPlayer(req.submissionId)
+                        }
+                        className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-xl border border-rose-400/40 bg-rose-500/20 px-2.5 text-xs font-bold text-rose-100 hover:bg-rose-500 hover:text-white disabled:opacity-45"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Từ chối
+                      </button>
                     </div>
-                  </div>
-                  <span className="shrink-0 font-mono text-sm font-black text-amber-300">
-                    {entry.livePoints}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-auto rounded-2xl border border-white/10 bg-black/25 p-3.5 text-xs text-indigo-200/85">
+              <p className="font-bold text-white">Mã PIN cho bạn vào muộn:</p>
+              <p className="mt-1 font-mono text-2xl font-black tracking-widest text-amber-300">
+                {formatPinDisplay(session.pin_code)}
+              </p>
+              <a
+                href={`/join?pin=${session.pin_code}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-teal-300 hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                Mở thử yêu cầu vào muộn
+              </a>
+            </div>
           </aside>
         </main>
       )}
 
-      {/* TRẠNG THÁI 3: KẾT THÚC — BỤC VINH DANH PODIUM TOP 3 + BẢNG ĐIỂM TOÀN LỚP */}
+      {/* TRẠNG THÁI 3: KẾT THÚC — CÔNG BỐ KẾT QUẢ, PODIUM TOP 3, BẢNG ĐIỂM & THỐNG KÊ TỪNG CÂU */}
       {session && session.status === "finished" && (
-        <main className="relative mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+        <main className="relative mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
           <div
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -995,7 +981,7 @@ export function LiveGameHost({
                 <Trophy className="h-9 w-9" />
               </span>
               <h1 className="mt-3 text-3xl font-black text-amber-100">
-                Vinh Danh Bảng Vàng Game Live
+                Công Bố Kết Quả &amp; Vinh Danh
               </h1>
               <p className="mt-1 text-sm text-indigo-200">
                 {exam.title} · {playerCount} học sinh tham gia
@@ -1053,6 +1039,7 @@ export function LiveGameHost({
                     <th className="px-4 py-3">Hạng</th>
                     <th className="px-4 py-3">Học sinh</th>
                     <th className="px-4 py-3">Lớp / Tổ</th>
+                    <th className="px-4 py-3 text-right">Đã làm</th>
                     <th className="px-4 py-3 text-right">Câu đúng</th>
                     <th className="px-4 py-3 text-right">Điểm Game</th>
                     <th className="px-4 py-3 text-right">Thang 10</th>
@@ -1070,7 +1057,10 @@ export function LiveGameHost({
                       <td className="px-4 py-2.5 text-indigo-200">
                         {entry.className || "—"}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-semibold">
+                      <td className="px-4 py-2.5 text-right text-indigo-200">
+                        {entry.answeredCount}/{gradableQuestions.length}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-emerald-300">
                         {entry.correctCount}/{gradableQuestions.length}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono font-black text-teal-300">
@@ -1084,6 +1074,50 @@ export function LiveGameHost({
                 </tbody>
               </table>
             </div>
+
+            {/* Thống kê tỷ lệ đúng theo từng câu hỏi */}
+            {questionStats.length > 0 && (
+              <div className="mt-6 rounded-2xl border border-white/12 bg-black/25 p-4">
+                <p className="text-xs font-black uppercase tracking-wider text-teal-300">
+                  Thống kê tỷ lệ làm đúng từng câu hỏi
+                </p>
+                <ul className="mt-3 space-y-2">
+                  {questionStats.map((qs) => {
+                    const rate =
+                      qs.answeredCount > 0
+                        ? Math.round((qs.correctCount / qs.answeredCount) * 100)
+                        : 0;
+                    return (
+                      <li
+                        key={qs.questionId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="mr-2 font-black text-amber-300">
+                            Câu {qs.index + 1}:
+                          </span>
+                          <span className="text-white">
+                            <MathText text={qs.content} />
+                          </span>
+                        </div>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 font-black ${
+                            rate >= 70
+                              ? "bg-emerald-500/25 text-emerald-200"
+                              : rate >= 40
+                                ? "bg-amber-500/25 text-amber-200"
+                                : "bg-rose-500/25 text-rose-200"
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {qs.correctCount}/{qs.answeredCount} đúng ({rate}%)
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -1105,7 +1139,7 @@ export function LiveGameHost({
         </main>
       )}
 
-      {/* Hộp thoại lưu ý khi đề có câu Tự luận: hiển thị câu tự luận để giáo viên quyết định Tiếp tục hay chuyển sang Chiếu Tivi */}
+      {/* Hộp thoại lưu ý khi đề có câu Tự luận */}
       {showEssayNotice && effectiveSkippedCount > 0 && !session && (
         <div
           role="dialog"
@@ -1140,7 +1174,11 @@ export function LiveGameHost({
                 </strong>{" "}
                 (Trắc nghiệm A/B/C/D, Đúng/Sai 4 ý, Trả lời ngắn). Nếu thầy cô
                 muốn chiếu chữa đủ cả câu Tự luận trên lớp, hãy chuyển sang chế
-                độ <strong className="text-amber-300">Chiếu Tivi &amp; Vòng quay</strong>.
+                độ{" "}
+                <strong className="text-amber-300">
+                  Chiếu Tivi &amp; Vòng quay
+                </strong>
+                .
               </p>
 
               {skippedEssayQuestions.length > 0 && (
@@ -1213,4 +1251,3 @@ export function LiveGameHost({
     </div>
   );
 }
-

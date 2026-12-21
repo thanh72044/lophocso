@@ -6,9 +6,11 @@ import { OPTION_LETTERS, STATEMENT_LETTERS } from "@/lib/exams/questions";
 import {
   formatPinDisplay,
   normalizePinCode,
+  type AdmissionStatus,
   type LiveGameStatus,
   type LiveLeaderboardEntry,
   type LiveSubmittedAnswer,
+  type StudentQuestionReviewItem,
   type StudentSafeQuestion,
 } from "@/lib/game/liveGame";
 import { MathText } from "@/components/exams/MathText";
@@ -16,9 +18,10 @@ import {
   AlertCircle,
   BookOpenCheck,
   CheckCircle2,
-  Flame,
+  Clock,
   Gamepad2,
   Loader2,
+  Lock,
   Send,
   Trophy,
   XCircle,
@@ -32,12 +35,6 @@ interface StudentSessionState {
   playerToken: string;
   studentName: string;
   className: string | null;
-}
-
-interface AnswerFeedback {
-  isCorrect: boolean;
-  accuracy: number;
-  livePointsEarned: number;
 }
 
 const STUDENT_KAHOOT_THEMES = [
@@ -60,19 +57,26 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
 
   const [player, setPlayer] = useState<StudentSessionState | null>(null);
   const [status, setStatus] = useState<LiveGameStatus>("waiting");
-  const [currentQuestion, setCurrentQuestion] =
-    useState<StudentSafeQuestion | null>(null);
+  const [admissionStatus, setAdmissionStatus] =
+    useState<AdmissionStatus>("approved");
+  const [questions, setQuestions] = useState<StudentSafeQuestion[]>([]);
+  const [answeredIds, setAnsweredIds] = useState<string[]>([]);
+  const [totalQuestions, setTotalQuestions] = useState(0);
   const [playerCount, setPlayerCount] = useState(1);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
-  const [myStats, setMyStats] = useState({
-    livePoints: 0,
-    score: 0,
-    correctCount: 0,
-    streak: 0,
-    rank: 1,
-  });
+
+  // Chỉ nhận được từ server khi status === "finished"
+  const [myStats, setMyStats] = useState<{
+    livePoints: number;
+    score: number;
+    correctCount: number;
+    streak: number;
+    rank: number;
+  } | null>(null);
   const [topLeaderboard, setTopLeaderboard] = useState<LiveLeaderboardEntry[]>(
+    []
+  );
+  const [reviewItems, setReviewItems] = useState<StudentQuestionReviewItem[]>(
     []
   );
 
@@ -82,7 +86,17 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
   >([null, null, null, null]);
   const [shortText, setShortText] = useState("");
 
-  const lastQuestionIdRef = useRef<string | null>(null);
+  // Câu hỏi tiếp theo học sinh chưa trả lời (tự động tiến tới ngay sau mỗi câu!)
+  const nextQuestion = useMemo(() => {
+    const doneSet = new Set(answeredIds);
+    return questions.find((q) => !doneSet.has(q.id)) ?? null;
+  }, [questions, answeredIds]);
+
+  const finishedAllQuestions =
+    status === "playing" &&
+    admissionStatus === "approved" &&
+    questions.length > 0 &&
+    !nextQuestion;
 
   const syncFromServer = useCallback(
     async (sessionInfo: StudentSessionState) => {
@@ -99,39 +113,61 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
           error?: string;
           kicked?: boolean;
           status?: LiveGameStatus;
+          admissionStatus?: AdmissionStatus;
+          totalQuestions?: number;
           playerCount?: number;
-          currentQuestion?: StudentSafeQuestion | null;
-          myAnswerForCurrent?: AnswerFeedback | null;
-          myStats?: typeof myStats;
+          questions?: StudentSafeQuestion[];
+          answeredQuestionIds?: string[];
+          myStats?: NonNullable<typeof myStats>;
           topLeaderboard?: LiveLeaderboardEntry[];
+          reviewItems?: StudentQuestionReviewItem[];
         };
 
         if (!res.ok) {
           if (data.kicked) {
-            setErrorMsg("Thầy cô đã mời bạn ra khỏi phòng Game này.");
+            setErrorMsg(
+              data.error ?? "Bạn đã bị mời ra khỏi phòng Game này."
+            );
             setPlayer(null);
+            setQuestions([]);
+            setAnsweredIds([]);
           }
           return;
         }
 
         if (data.status) setStatus(data.status);
+        if (data.admissionStatus) setAdmissionStatus(data.admissionStatus);
+        if (typeof data.totalQuestions === "number") {
+          setTotalQuestions(data.totalQuestions);
+        }
         if (typeof data.playerCount === "number") {
           setPlayerCount(data.playerCount);
+        }
+        if (Array.isArray(data.questions)) {
+          setQuestions((prev) =>
+            prev.length === 0 && data.questions && data.questions.length > 0
+              ? data.questions
+              : data.questions && data.questions.length > 0
+                ? data.questions
+                : prev
+          );
+          if (questionOpenedAtRef.current === 0 && data.questions.length > 0) {
+            questionOpenedAtRef.current = new Date().getTime();
+          }
+        }
+        if (Array.isArray(data.answeredQuestionIds)) {
+          setAnsweredIds((prev) => {
+            const merged = new Set([...prev, ...data.answeredQuestionIds!]);
+            return Array.from(merged);
+          });
         }
         if (data.myStats) setMyStats(data.myStats);
         if (Array.isArray(data.topLeaderboard)) {
           setTopLeaderboard(data.topLeaderboard);
         }
-
-        const nextQ = data.currentQuestion ?? null;
-        if (nextQ?.id !== lastQuestionIdRef.current) {
-          lastQuestionIdRef.current = nextQ?.id ?? null;
-          questionOpenedAtRef.current = new Date().getTime();
-          setTfChoices([null, null, null, null]);
-          setShortText("");
+        if (Array.isArray(data.reviewItems)) {
+          setReviewItems(data.reviewItems);
         }
-        setCurrentQuestion(nextQ);
-        setFeedback(data.myAnswerForCurrent ?? null);
       } catch {
         // Bỏ qua lỗi mạng tạm thời
       }
@@ -139,7 +175,7 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
     []
   );
 
-  // Kết nối Supabase Realtime Broadcast khi học sinh đã vào phòng
+  // Kết nối Supabase Realtime Broadcast + polling dự phòng 2.5s
   useEffect(() => {
     if (!player) return;
 
@@ -168,7 +204,7 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
       if (status !== "finished") {
         void syncFromServer(player);
       }
-    }, 3000);
+    }, 2500);
 
     return () => {
       clearInterval(interval);
@@ -207,14 +243,20 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
         pinCode?: string;
         examTitle?: string;
         status?: LiveGameStatus;
+        admissionStatus?: AdmissionStatus;
+        totalQuestions?: number;
         submissionId?: string;
         playerToken?: string;
         studentName?: string;
         className?: string | null;
-        currentQuestion?: StudentSafeQuestion | null;
       };
 
-      if (!res.ok || !data.submissionId || !data.playerToken || !data.sessionId) {
+      if (
+        !res.ok ||
+        !data.submissionId ||
+        !data.playerToken ||
+        !data.sessionId
+      ) {
         setErrorMsg(data.error ?? "Không thể tham gia phòng Game.");
         return;
       }
@@ -231,8 +273,13 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
 
       setPlayer(nextPlayer);
       setStatus(data.status ?? "waiting");
-      setCurrentQuestion(data.currentQuestion ?? null);
-      lastQuestionIdRef.current = data.currentQuestion?.id ?? null;
+      setAdmissionStatus(data.admissionStatus ?? "approved");
+      setTotalQuestions(data.totalQuestions ?? 0);
+      setAnsweredIds([]);
+      setQuestions([]);
+      setMyStats(null);
+      setReviewItems([]);
+      setTopLeaderboard([]);
       questionOpenedAtRef.current = new Date().getTime();
     } catch (err) {
       setErrorMsg(
@@ -244,7 +291,7 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
   }
 
   async function submitAnswer(answer: LiveSubmittedAnswer) {
-    if (!player || !currentQuestion || submitting || feedback) return;
+    if (!player || !nextQuestion || submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
     const openedAt = questionOpenedAtRef.current;
@@ -259,7 +306,7 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
           sessionId: player.sessionId,
           submissionId: player.submissionId,
           playerToken: player.playerToken,
-          questionId: currentQuestion.id,
+          questionId: nextQuestion.id,
           answer,
           elapsedMs,
           timeLimitSec: 30,
@@ -267,35 +314,29 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
       });
       const data = (await res.json()) as {
         error?: string;
-        isCorrect?: boolean;
-        accuracy?: number;
-        livePointsEarned?: number;
-        totalLivePoints?: number;
-        score?: number;
-        streak?: number;
-        rank?: number;
+        kicked?: boolean;
+        accepted?: boolean;
       };
 
       if (!res.ok) {
+        if (data.kicked) {
+          setErrorMsg(data.error ?? "Bạn đã bị mời ra khỏi phòng Game này.");
+          setPlayer(null);
+          return;
+        }
         setErrorMsg(data.error ?? "Không gửi được câu trả lời.");
         void syncFromServer(player);
         return;
       }
 
-      setFeedback({
-        isCorrect: Boolean(data.isCorrect),
-        accuracy: Number(data.accuracy) || 0,
-        livePointsEarned: Number(data.livePointsEarned) || 0,
-      });
-      setMyStats((prev) => ({
-        livePoints: Number(data.totalLivePoints ?? prev.livePoints),
-        score: Number(data.score ?? prev.score),
-        correctCount: prev.correctCount + (data.isCorrect ? 1 : 0),
-        streak: Number(data.streak ?? prev.streak),
-        rank: Number(data.rank ?? prev.rank),
-      }));
+      // Chuyển thẳng sang câu hỏi tiếp theo ngay lập tức (chưa hiện kết quả đúng/sai!)
+      setAnsweredIds((prev) =>
+        prev.includes(nextQuestion.id) ? prev : [...prev, nextQuestion.id]
+      );
+      setTfChoices([null, null, null, null]);
+      setShortText("");
+      questionOpenedAtRef.current = new Date().getTime();
 
-      // Báo lên màn hình Tivi của giáo viên ngay lập tức
       if (channelRef.current) {
         void channelRef.current.send({
           type: "broadcast",
@@ -400,7 +441,6 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
     );
   }
 
-  // HEADER NHỎ CHO HỌC SINH ĐANG TRONG PHÒNG
   return (
     <div className="tv-stage-bg flex min-h-screen flex-col text-white">
       <header className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#130d29]/90 px-4 py-3">
@@ -413,15 +453,16 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {myStats.streak >= 2 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/25 px-2.5 py-1 text-xs font-black text-orange-200">
-              <Flame className="h-3.5 w-3.5 text-orange-400" />
-              {myStats.streak}
+          {status === "playing" && admissionStatus === "approved" && (
+            <span className="rounded-xl bg-white/10 px-3 py-1 font-mono text-xs font-black text-teal-200">
+              {answeredIds.length} / {questions.length || totalQuestions} câu
             </span>
           )}
-          <span className="rounded-xl bg-amber-400 px-3 py-1 font-mono text-sm font-black text-zinc-950">
-            {myStats.livePoints} đ
-          </span>
+          {status === "finished" && myStats && (
+            <span className="rounded-xl bg-amber-400 px-3 py-1 font-mono text-sm font-black text-zinc-950">
+              {myStats.livePoints} đ
+            </span>
+          )}
         </div>
       </header>
 
@@ -435,8 +476,29 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
           </div>
         )}
 
-        {/* MÀN HÌNH 2: PHÒNG CHỜ */}
-        {status === "waiting" && (
+        {/* MÀN HÌNH 2A: ĐANG CHỜ THẦY CÔ DUYỆT VÀO PHÒNG ĐÃ KHÓA */}
+        {admissionStatus === "pending" && status !== "finished" && (
+          <div className="rounded-3xl border border-amber-400/50 bg-[#130d29]/90 p-8 text-center shadow-2xl">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300">
+              <Lock className="h-9 w-9" />
+            </span>
+            <h1 className="mt-4 text-2xl font-black text-white">
+              Đang chờ thầy cô chấp nhận vào phòng
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-indigo-200">
+              Phòng Game đã bắt đầu và đang ở chế độ khóa. Yêu cầu của bạn đã
+              gửi lên màn hình thầy cô — khi được duyệt, màn hình sẽ tự động mở
+              bài làm ngay nhé!
+            </p>
+            <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-amber-200">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Đang chờ xét duyệt...
+            </div>
+          </div>
+        )}
+
+        {/* MÀN HÌNH 2B: PHÒNG CHỜ TRƯỚC KHI BẮT ĐẦU */}
+        {admissionStatus === "approved" && status === "waiting" && (
           <div className="rounded-3xl border border-white/15 bg-[#130d29]/85 p-8 text-center shadow-2xl">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-400/20 text-teal-300">
               <CheckCircle2 className="h-9 w-9" />
@@ -446,7 +508,8 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
             </h1>
             <p className="mt-2 text-sm text-indigo-200">
               Hãy nhìn lên màn hình Tivi và chờ thầy cô bấm{" "}
-              <strong className="text-amber-300">Bắt đầu Game</strong> nhé.
+              <strong className="text-amber-300">Bắt đầu &amp; Khóa phòng</strong>{" "}
+              nhé.
             </p>
             <p className="mt-4 inline-flex rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-teal-200">
               Hiện có {playerCount} bạn trong phòng
@@ -454,256 +517,335 @@ export function StudentJoinGame({ initialPin = "" }: { initialPin?: string }) {
           </div>
         )}
 
-        {/* MÀN HÌNH 3: ĐANG TRẢ LỜI CÂU HỎI */}
-        {status === "playing" && currentQuestion && (
-          <div className="space-y-4">
-            <div className="rounded-2xl bg-white p-4 text-zinc-900 shadow-xl">
-              <p className="text-xs font-black uppercase text-[#46178f]">
-                Câu {currentQuestion.index + 1} / {currentQuestion.total}
-              </p>
-              <div className="mt-1.5 text-base font-extrabold text-zinc-950 sm:text-lg">
-                <MathText text={currentQuestion.content} />
-              </div>
-              {currentQuestion.imageUrl && (
-                <div className="mt-3 flex justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={currentQuestion.imageUrl}
-                    alt={currentQuestion.imageCaption || "Hình minh họa"}
-                    className="max-h-52 w-auto max-w-full rounded-xl object-contain"
+        {/* MÀN HÌNH 3A: ĐANG LÀM BÀI TỰ TỐC ĐỘ (CHỌN XONG TỰ QUA CÂU TIẾP, CHƯA LỘ KẾT QUẢ!) */}
+        {admissionStatus === "approved" &&
+          status === "playing" &&
+          nextQuestion && (
+            <div key={nextQuestion.id} className="kahoot-question-in space-y-4">
+              {/* Thanh tiến độ làm bài cá nhân */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-indigo-200">
+                  <span>
+                    Câu {nextQuestion.index + 1} / {nextQuestion.total}
+                  </span>
+                  <span>
+                    Đã làm {answeredIds.length}/{nextQuestion.total} câu
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-teal-400 transition-[width] duration-300"
+                    style={{
+                      width: `${Math.round(
+                        (answeredIds.length / Math.max(1, nextQuestion.total)) *
+                          100
+                      )}%`,
+                    }}
                   />
                 </div>
-              )}
-            </div>
-
-            {feedback ? (
-              <div
-                className={`kahoot-question-in rounded-3xl border-2 p-6 text-center shadow-2xl ${
-                  feedback.isCorrect
-                    ? "border-emerald-300 bg-[#26890c]/90"
-                    : feedback.accuracy > 0
-                      ? "border-amber-300 bg-amber-600/85"
-                      : "border-rose-300 bg-[#e21b3c]/85"
-                }`}
-              >
-                {feedback.isCorrect ? (
-                  <CheckCircle2 className="mx-auto h-14 w-14 text-white" />
-                ) : (
-                  <XCircle className="mx-auto h-14 w-14 text-white" />
-                )}
-                <h2 className="mt-3 text-2xl font-black text-white">
-                  {feedback.isCorrect
-                    ? "Chính xác tuyệt đối!"
-                    : feedback.accuracy > 0
-                      ? `Đúng một phần (${Math.round(feedback.accuracy * 100)}%)`
-                      : "Chưa chính xác rồi!"}
-                </h2>
-                <p className="mt-1 text-lg font-extrabold text-amber-200">
-                  +{feedback.livePointsEarned} điểm
-                </p>
-                <p className="mt-3 rounded-xl bg-black/25 px-4 py-2 text-xs font-bold text-white/90">
-                  Hạng hiện tại: #{myStats.rank} · Tổng {myStats.livePoints} điểm
-                  <br />
-                  Chờ thầy cô chuyển sang câu tiếp theo...
-                </p>
               </div>
-            ) : (
-              <>
-                {/* Dạng Trắc nghiệm A/B/C/D */}
-                {currentQuestion.question_type === "multiple_choice" &&
-                  currentQuestion.options && (
-                    <div className="grid gap-3">
-                      {OPTION_LETTERS.map((letter, idx) => (
-                        <button
-                          key={letter}
-                          type="button"
-                          disabled={submitting}
-                          onClick={() =>
-                            void submitAnswer({
-                              type: "multiple_choice",
-                              selectedIndex: idx,
-                            })
-                          }
-                          className={`flex min-h-16 items-center gap-3.5 rounded-2xl px-4 py-3 text-left text-white shadow-lg transition disabled:opacity-60 ${STUDENT_KAHOOT_THEMES[idx]}`}
-                        >
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/25 text-lg font-black">
-                            {letter}
-                          </span>
-                          <span className="min-w-0 flex-1 text-base font-extrabold">
-                            <MathText text={currentQuestion.options![idx]} />
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
-                {/* Dạng Đúng / Sai 4 ý */}
-                {currentQuestion.question_type === "true_false_4" &&
-                  currentQuestion.statements && (
-                    <div className="space-y-3">
-                      {STATEMENT_LETTERS.map((letter, idx) => (
-                        <div
-                          key={letter}
-                          className="rounded-2xl border border-white/15 bg-white/10 p-3.5"
-                        >
-                          <p className="text-sm font-bold text-white">
-                            {letter}){" "}
-                            <MathText text={currentQuestion.statements![idx]} />
-                          </p>
-                          <div className="mt-2.5 grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = [...tfChoices] as typeof tfChoices;
-                                next[idx] = true;
-                                setTfChoices(next);
-                              }}
-                              className={`h-10 rounded-xl text-xs font-black transition ${
-                                tfChoices[idx] === true
-                                  ? "bg-emerald-400 text-zinc-950"
-                                  : "bg-white/10 text-white"
-                              }`}
-                            >
-                              Đúng
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = [...tfChoices] as typeof tfChoices;
-                                next[idx] = false;
-                                setTfChoices(next);
-                              }}
-                              className={`h-10 rounded-xl text-xs font-black transition ${
-                                tfChoices[idx] === false
-                                  ? "bg-rose-400 text-zinc-950"
-                                  : "bg-white/10 text-white"
-                              }`}
-                            >
-                              Sai
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+              <div className="rounded-2xl bg-white p-4 text-zinc-900 shadow-xl">
+                <p className="text-xs font-black uppercase text-[#46178f]">
+                  Câu {nextQuestion.index + 1} / {nextQuestion.total}
+                </p>
+                <div className="mt-1.5 text-base font-extrabold text-zinc-950 sm:text-lg">
+                  <MathText text={nextQuestion.content} />
+                </div>
+                {nextQuestion.imageUrl && (
+                  <div className="mt-3 flex justify-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={nextQuestion.imageUrl}
+                      alt={nextQuestion.imageCaption || "Hình minh họa"}
+                      className="max-h-56 w-auto max-w-full rounded-xl object-contain"
+                    />
+                  </div>
+                )}
+              </div>
 
+              {/* Trắc nghiệm A/B/C/D: bấm phát ghi nhận & qua câu tiếp ngay */}
+              {nextQuestion.question_type === "multiple_choice" &&
+                nextQuestion.options && (
+                  <div className="grid gap-3">
+                    {OPTION_LETTERS.map((letter, idx) => (
                       <button
+                        key={letter}
                         type="button"
-                        disabled={
-                          submitting || tfChoices.some((c) => c === null)
-                        }
+                        disabled={submitting}
                         onClick={() =>
                           void submitAnswer({
-                            type: "true_false_4",
-                            choices: tfChoices.map(Boolean) as [
-                              boolean,
-                              boolean,
-                              boolean,
-                              boolean,
-                            ],
+                            type: "multiple_choice",
+                            selectedIndex: idx,
                           })
                         }
-                        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-teal-700 bg-teal-400 text-sm font-black text-zinc-950 disabled:opacity-45"
+                        className={`flex min-h-16 items-center gap-3.5 rounded-2xl px-4 py-3 text-left text-white shadow-lg transition disabled:opacity-60 ${STUDENT_KAHOOT_THEMES[idx]}`}
                       >
-                        <Send className="h-4 w-4" />
-                        Gửi đáp án Đúng / Sai
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/25 text-lg font-black">
+                          {letter}
+                        </span>
+                        <span className="min-w-0 flex-1 text-base font-extrabold">
+                          <MathText text={nextQuestion.options![idx]} />
+                        </span>
                       </button>
-                    </div>
-                  )}
+                    ))}
+                  </div>
+                )}
 
-                {/* Dạng Trả lời ngắn */}
-                {currentQuestion.question_type === "short_answer" && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!shortText.trim()) return;
-                      void submitAnswer({
-                        type: "short_answer",
-                        text: shortText.trim(),
-                      });
-                    }}
-                    className="space-y-3"
-                  >
-                    <input
-                      type="text"
-                      required
-                      value={shortText}
-                      onChange={(e) => setShortText(e.target.value)}
-                      placeholder="Nhập câu trả lời ngắn của bạn..."
-                      className="w-full rounded-2xl border-2 border-white/25 bg-white px-4 py-3.5 text-center text-lg font-extrabold text-zinc-950 outline-none focus:border-teal-400"
-                    />
+              {/* Đúng / Sai 4 ý */}
+              {nextQuestion.question_type === "true_false_4" &&
+                nextQuestion.statements && (
+                  <div className="space-y-3">
+                    {STATEMENT_LETTERS.map((letter, idx) => (
+                      <div
+                        key={letter}
+                        className="rounded-2xl border border-white/15 bg-white/10 p-3.5"
+                      >
+                        <p className="text-sm font-bold text-white">
+                          {letter}){" "}
+                          <MathText text={nextQuestion.statements![idx]} />
+                        </p>
+                        <div className="mt-2.5 grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...tfChoices] as typeof tfChoices;
+                              next[idx] = true;
+                              setTfChoices(next);
+                            }}
+                            className={`h-10 rounded-xl text-xs font-black transition ${
+                              tfChoices[idx] === true
+                                ? "bg-emerald-400 text-zinc-950"
+                                : "bg-white/10 text-white"
+                            }`}
+                          >
+                            Đúng
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...tfChoices] as typeof tfChoices;
+                              next[idx] = false;
+                              setTfChoices(next);
+                            }}
+                            className={`h-10 rounded-xl text-xs font-black transition ${
+                              tfChoices[idx] === false
+                                ? "bg-rose-400 text-zinc-950"
+                                : "bg-white/10 text-white"
+                            }`}
+                          >
+                            Sai
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
                     <button
-                      type="submit"
-                      disabled={submitting || !shortText.trim()}
+                      type="button"
+                      disabled={submitting || tfChoices.some((c) => c === null)}
+                      onClick={() =>
+                        void submitAnswer({
+                          type: "true_false_4",
+                          choices: tfChoices.map(Boolean) as [
+                            boolean,
+                            boolean,
+                            boolean,
+                            boolean,
+                          ],
+                        })
+                      }
                       className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-teal-700 bg-teal-400 text-sm font-black text-zinc-950 disabled:opacity-45"
                     >
                       <Send className="h-4 w-4" />
-                      Gửi đáp án
+                      Gửi &amp; Sang câu tiếp theo
                     </button>
-                  </form>
+                  </div>
                 )}
-              </>
-            )}
+
+              {/* Trả lời ngắn */}
+              {nextQuestion.question_type === "short_answer" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!shortText.trim()) return;
+                    void submitAnswer({
+                      type: "short_answer",
+                      text: shortText.trim(),
+                    });
+                  }}
+                  className="space-y-3"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={shortText}
+                    onChange={(e) => setShortText(e.target.value)}
+                    placeholder="Nhập câu trả lời ngắn của bạn..."
+                    className="w-full rounded-2xl border-2 border-white/25 bg-white px-4 py-3.5 text-center text-lg font-extrabold text-zinc-950 outline-none focus:border-teal-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting || !shortText.trim()}
+                    className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-teal-700 bg-teal-400 text-sm font-black text-zinc-950 disabled:opacity-45"
+                  >
+                    <Send className="h-4 w-4" />
+                    Gửi &amp; Sang câu tiếp theo
+                  </button>
+                </form>
+              )}
+
+              <p className="text-center text-[11px] text-indigo-200/75">
+                Đáp án được ghi nhận bí mật — kết quả sẽ hiển thị khi hết giờ
+                hoặc thầy cô kết thúc bài.
+              </p>
+            </div>
+          )}
+
+        {/* MÀN HÌNH 3B: ĐÃ LÀM XONG HẾT CÂU -> CHỜ HẾT GIỜ HOẶC GV KẾT THÚC SỚM ĐỂ XEM KẾT QUẢ */}
+        {finishedAllQuestions && (
+          <div className="kahoot-question-in rounded-3xl border border-teal-400/45 bg-[#130d29]/90 p-8 text-center shadow-2xl">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-teal-400/20 text-teal-300">
+              <CheckCircle2 className="h-9 w-9" />
+            </span>
+            <h1 className="mt-4 text-2xl font-black text-white">
+              Bạn đã hoàn thành toàn bộ {questions.length}/{questions.length}{" "}
+              câu!
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-indigo-200">
+              Toàn bộ câu trả lời của bạn đã được lưu an toàn. Hãy chờ hết giờ
+              hoặc chờ thầy cô bấm{" "}
+              <strong className="text-amber-300">Kết thúc &amp; Công bố kết quả</strong>{" "}
+              để xem điểm số và bảng xếp hạng nhé!
+            </p>
+            <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-teal-200">
+              <Clock className="h-3.5 w-3.5" />
+              Đang chờ công bố kết quả...
+            </div>
           </div>
         )}
 
-        {/* MÀN HÌNH 4: KẾT THÚC GAME */}
+        {/* MÀN HÌNH 4: CÔNG BỐ KẾT QUẢ CHUNG CUỘC (CHỈ KHI HẾT GIỜ HOẶC GV KẾT THÚC SỚM) */}
         {status === "finished" && (
-          <div className="rounded-3xl border border-amber-400/45 bg-[#130d29]/90 p-6 text-center shadow-2xl">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-lg">
-              <Trophy className="h-9 w-9" />
-            </span>
-            <h1 className="mt-3 text-2xl font-black text-amber-100">
-              Hoàn thành Game Live!
-            </h1>
-            <p className="mt-1 text-base font-extrabold text-white">
-              Hạng #{myStats.rank} · {myStats.livePoints} điểm
-            </p>
-            <p className="mt-1 text-xs text-teal-200">
-              Trả lời đúng {myStats.correctCount} câu · Quy đổi thang 10:{" "}
-              <strong>{myStats.score.toFixed(2).replace(".", ",")} điểm</strong>
-            </p>
+          <div className="space-y-4">
+            <div className="rounded-3xl border border-amber-400/45 bg-[#130d29]/90 p-6 text-center shadow-2xl">
+              <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400 text-zinc-950 shadow-lg">
+                <Trophy className="h-9 w-9" />
+              </span>
+              <h1 className="mt-3 text-2xl font-black text-amber-100">
+                Kết Quả Bài Làm Của Bạn
+              </h1>
 
-            {topLeaderboard.length > 0 && (
-              <div className="mt-5 rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
-                <p className="text-xs font-black uppercase text-amber-300">
-                  Top 5 chung cuộc
+              {myStats ? (
+                <>
+                  <p className="mt-1 text-lg font-black text-white">
+                    Hạng #{myStats.rank} · {myStats.livePoints} điểm Game
+                  </p>
+                  <p className="mt-1 text-xs text-teal-200">
+                    Đúng{" "}
+                    <strong>
+                      {myStats.correctCount}/{totalQuestions}
+                    </strong>{" "}
+                    câu · Quy đổi thang 10:{" "}
+                    <strong>
+                      {myStats.score.toFixed(2).replace(".", ",")} điểm
+                    </strong>
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-indigo-200">
+                  Phòng Game đã kết thúc trước khi bạn kịp vào làm bài.
                 </p>
-                <ul className="mt-2.5 space-y-1.5 text-sm">
-                  {topLeaderboard.map((item) => (
+              )}
+
+              {topLeaderboard.length > 0 && (
+                <div className="mt-5 rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
+                  <p className="text-xs font-black uppercase text-amber-300">
+                    Top 5 chung cuộc
+                  </p>
+                  <ul className="mt-2.5 space-y-1.5 text-sm">
+                    {topLeaderboard.map((item) => (
+                      <li
+                        key={item.submissionId}
+                        className={`flex items-center justify-between rounded-xl px-3 py-1.5 ${
+                          item.submissionId === player.submissionId
+                            ? "bg-teal-400/20 font-black text-teal-200"
+                            : "text-white"
+                        }`}
+                      >
+                        <span>
+                          #{item.rank} {item.studentName}
+                        </span>
+                        <span className="font-mono font-black text-amber-300">
+                          {item.livePoints}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPlayer(null);
+                  setPinInput("");
+                  setQuestions([]);
+                  setAnsweredIds([]);
+                  setMyStats(null);
+                  setReviewItems([]);
+                }}
+                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-400 px-5 text-sm font-black text-zinc-950 hover:bg-teal-300"
+              >
+                Tham gia phòng khác
+              </button>
+            </div>
+
+            {/* Chi tiết xem lại từng câu Đúng / Sai sau khi công bố kết quả */}
+            {reviewItems.length > 0 && (
+              <div className="rounded-3xl border border-white/15 bg-[#130d29]/85 p-5 shadow-xl">
+                <p className="text-xs font-black uppercase tracking-wider text-teal-300">
+                  Xem lại đáp án từng câu ({reviewItems.length} câu)
+                </p>
+                <ul className="mt-3 space-y-2.5">
+                  {reviewItems.map((item) => (
                     <li
-                      key={item.submissionId}
-                      className={`flex items-center justify-between rounded-xl px-3 py-1.5 ${
-                        item.submissionId === player.submissionId
-                          ? "bg-teal-400/20 font-black text-teal-200"
-                          : "text-white"
+                      key={item.questionId}
+                      className={`rounded-2xl border p-3.5 text-xs ${
+                        item.isCorrect
+                          ? "border-emerald-400/40 bg-emerald-500/10"
+                          : "border-rose-400/40 bg-rose-500/10"
                       }`}
                     >
-                      <span>
-                        #{item.rank} {item.studentName}
-                      </span>
-                      <span className="font-mono font-black text-amber-300">
-                        {item.livePoints}
-                      </span>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-bold text-white">
+                          Câu {item.index + 1}:{" "}
+                          <MathText text={item.content} />
+                        </p>
+                        {item.isCorrect ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" />
+                        ) : (
+                          <XCircle className="h-4 w-4 shrink-0 text-rose-300" />
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-teal-200">
+                        Đáp án đúng:{" "}
+                        <strong className="text-white">
+                          <MathText text={item.correctAnswerText} />
+                        </strong>
+                      </p>
+                      {item.explanation && (
+                        <p className="mt-1 text-indigo-200/85">
+                          Giải thích: <MathText text={item.explanation} />
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setPlayer(null);
-                setPinInput("");
-                setFeedback(null);
-              }}
-              className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-400 px-5 text-sm font-black text-zinc-950 hover:bg-teal-300"
-            >
-              Tham gia phòng khác
-            </button>
           </div>
         )}
       </main>
     </div>
   );
 }
-

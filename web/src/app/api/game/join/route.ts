@@ -6,7 +6,8 @@ import { normalizeQuestionRow } from "@/lib/exams/questions";
 import {
   filterAutoGradableQuestions,
   normalizePinCode,
-  sanitizeQuestionForStudent,
+  splitSubmissionsByAdmission,
+  type AdmissionStatus,
   type SubmissionAnswersBlob,
 } from "@/lib/game/liveGame";
 
@@ -57,7 +58,10 @@ export async function POST(request: Request) {
 
   if (sessionErr || !sessionData) {
     return NextResponse.json(
-      { error: "Không tìm thấy phòng Game với mã PIN này. Hãy kiểm tra lại trên Tivi." },
+      {
+        error:
+          "Không tìm thấy phòng Game với mã PIN này. Hãy kiểm tra lại trên Tivi.",
+      },
       { status: 404 }
     );
   }
@@ -69,11 +73,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Kiểm tra giới hạn người chơi theo gói của giáo viên chủ phòng (Free: 15 HS, Pro/Admin: 60 HS)
   const [
     { data: hostProfile },
     { data: hostAuthData },
-    { count: currentCount },
+    { data: existingSubs },
     { data: examData },
     { data: questionRows },
   ] = await Promise.all([
@@ -85,7 +88,7 @@ export async function POST(request: Request) {
     admin.auth.admin.getUserById(sessionData.user_id),
     admin
       .from("student_submissions")
-      .select("id", { count: "exact", head: true })
+      .select("id, student_name, class_name, answers_json")
       .eq("session_id", sessionData.id),
     admin
       .from("exams")
@@ -113,7 +116,20 @@ export async function POST(request: Request) {
     plan: profileRow?.plan ?? "free",
   });
 
-  if ((currentCount ?? 0) >= limits.maxLivePlayers) {
+  const { approved, pending } = splitSubmissionsByAdmission(
+    (existingSubs ?? []) as {
+      id: string;
+      student_name: string;
+      class_name: string | null;
+      answers_json: unknown;
+    }[]
+  );
+
+  // Phòng đã bắt đầu -> tự động khóa, học sinh mới phải vào hàng chờ duyệt
+  const isLocked = sessionData.status === "playing";
+  const admissionStatus: AdmissionStatus = isLocked ? "pending" : "approved";
+
+  if (!isLocked && approved.length >= limits.maxLivePlayers) {
     return NextResponse.json(
       {
         error: `Phòng Game đã đủ tối đa ${limits.maxLivePlayers} học sinh. Nhờ thầy cô nâng cấp gói Pro để mở tới 60 học sinh/phòng nhé!`,
@@ -122,9 +138,17 @@ export async function POST(request: Request) {
     );
   }
 
+  if (isLocked && pending.length >= 40) {
+    return NextResponse.json(
+      { error: "Hàng chờ duyệt hiện đang quá đông. Vui lòng thử lại sau." },
+      { status: 429 }
+    );
+  }
+
   const playerToken = crypto.randomBytes(16).toString("hex");
   const initialBlob: SubmissionAnswersBlob = {
     _token: playerToken,
+    admissionStatus,
     livePoints: 0,
     correctCount: 0,
     streak: 0,
@@ -155,15 +179,6 @@ export async function POST(request: Request) {
       normalizeQuestionRow
     )
   );
-  const safeCurrentQuestion =
-    sessionData.status === "playing" &&
-    gradable[sessionData.current_question_index]
-      ? sanitizeQuestionForStudent(
-          gradable[sessionData.current_question_index],
-          sessionData.current_question_index,
-          gradable.length
-        )
-      : null;
 
   return NextResponse.json(
     {
@@ -171,15 +186,13 @@ export async function POST(request: Request) {
       pinCode: sessionData.pin_code,
       examTitle: examData?.title ?? "Phòng Game LớpHọcSố",
       status: sessionData.status,
-      currentQuestionIndex: sessionData.current_question_index,
+      admissionStatus,
       totalQuestions: gradable.length,
       submissionId: createdSub.id,
       playerToken,
       studentName: createdSub.student_name,
       className: createdSub.class_name,
-      currentQuestion: safeCurrentQuestion,
     },
     { status: 201, headers: { "Cache-Control": "no-store" } }
   );
 }
-

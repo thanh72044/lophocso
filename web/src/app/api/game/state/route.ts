@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeQuestionRow } from "@/lib/exams/questions";
 import {
+  buildStudentResultReview,
   filterAutoGradableQuestions,
   normalizePinCode,
   parseSubmissionAnswersBlob,
   rankLiveLeaderboard,
-  sanitizeQuestionForStudent,
+  sanitizeAllQuestionsForStudent,
+  splitSubmissionsByAdmission,
 } from "@/lib/game/liveGame";
 
 const UUID_RE =
@@ -70,7 +72,10 @@ export async function GET(request: Request) {
   const myRow = rawSubs.find((row) => row.id === submissionId);
   if (!myRow) {
     return NextResponse.json(
-      { error: "Bạn không còn ở trong phòng Game này.", kicked: true },
+      {
+        error: "Bạn đã bị mời ra khỏi phòng hoặc yêu cầu vào phòng bị từ chối.",
+        kicked: true,
+      },
       { status: 404 }
     );
   }
@@ -83,43 +88,71 @@ export async function GET(request: Request) {
     );
   }
 
+  const { approved } = splitSubmissionsByAdmission(rawSubs);
   const gradable = filterAutoGradableQuestions(
     ((questionRows as Record<string, unknown>[] | null) ?? []).map(
       normalizeQuestionRow
     )
   );
-  const currentRawQ = gradable[sessionData.current_question_index] ?? null;
-  const safeCurrentQuestion =
-    sessionData.status === "playing" && currentRawQ
-      ? sanitizeQuestionForStudent(
-          currentRawQ,
-          sessionData.current_question_index,
-          gradable.length
-        )
-      : null;
 
-  const currentAnswer = currentRawQ ? myBlob.answers[currentRawQ.id] ?? null : null;
+  // Nếu học sinh đang chờ duyệt (vào sau khi phòng đã bắt đầu & tự khóa) -> KHÔNG trả câu hỏi
+  if (myBlob.admissionStatus === "pending") {
+    return NextResponse.json(
+      {
+        sessionId: sessionData.id,
+        pinCode: sessionData.pin_code,
+        examTitle: examData?.title ?? "Phòng Game LớpHọcSố",
+        status: sessionData.status,
+        admissionStatus: "pending",
+        totalQuestions: gradable.length,
+        playerCount: approved.length,
+        questions: [],
+        answeredQuestionIds: [],
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
 
-  const leaderboard = rankLiveLeaderboard(rawSubs);
+  const answeredQuestionIds = Object.keys(myBlob.answers);
+
+  // Trong lúc đang chơi: trả toàn bộ danh sách câu hỏi an toàn (KHÔNG đáp án, KHÔNG điểm, KHÔNG đúng/sai)
+  if (sessionData.status !== "finished") {
+    const safeQuestions =
+      sessionData.status === "playing"
+        ? sanitizeAllQuestionsForStudent(gradable)
+        : [];
+    return NextResponse.json(
+      {
+        sessionId: sessionData.id,
+        pinCode: sessionData.pin_code,
+        examTitle: examData?.title ?? "Phòng Game LớpHọcSố",
+        status: sessionData.status,
+        admissionStatus: "approved",
+        totalQuestions: gradable.length,
+        playerCount: approved.length,
+        questions: safeQuestions,
+        answeredQuestionIds,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  // CHỈ khi hết giờ hoặc giáo viên bấm kết thúc sớm (`finished`) mới công bố kết quả, điểm, hạng & đáp án!
+  const leaderboard = rankLiveLeaderboard(approved);
   const myRankEntry = leaderboard.find((e) => e.submissionId === submissionId);
+  const reviewItems = buildStudentResultReview(gradable, myBlob.answers);
 
   return NextResponse.json(
     {
       sessionId: sessionData.id,
       pinCode: sessionData.pin_code,
       examTitle: examData?.title ?? "Phòng Game LớpHọcSố",
-      status: sessionData.status,
-      currentQuestionIndex: sessionData.current_question_index,
+      status: "finished",
+      admissionStatus: "approved",
       totalQuestions: gradable.length,
-      playerCount: rawSubs.length,
-      currentQuestion: safeCurrentQuestion,
-      myAnswerForCurrent: currentAnswer
-        ? {
-            isCorrect: currentAnswer.isCorrect,
-            accuracy: currentAnswer.accuracy,
-            livePointsEarned: currentAnswer.livePoints,
-          }
-        : null,
+      playerCount: approved.length,
+      questions: [],
+      answeredQuestionIds,
       myStats: {
         livePoints: myBlob.livePoints,
         score: Number(myRow.score) || 0,
@@ -127,10 +160,9 @@ export async function GET(request: Request) {
         streak: myBlob.streak,
         rank: myRankEntry?.rank ?? 1,
       },
-      topLeaderboard:
-        sessionData.status === "finished" ? leaderboard.slice(0, 5) : undefined,
+      topLeaderboard: leaderboard.slice(0, 5),
+      reviewItems,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
-

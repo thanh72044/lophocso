@@ -7,7 +7,6 @@ import {
   filterAutoGradableQuestions,
   gradeLiveAnswer,
   parseSubmissionAnswersBlob,
-  rankLiveLeaderboard,
   type GradedAnswerRecord,
   type LiveSubmittedAnswer,
   type SubmissionAnswersBlob,
@@ -55,7 +54,7 @@ export async function POST(request: Request) {
   const [{ data: sessionData }, { data: subRow }] = await Promise.all([
     admin
       .from("game_sessions")
-      .select("id, exam_id, pin_code, status, current_question_index")
+      .select("id, exam_id, pin_code, status")
       .eq("id", sessionId)
       .maybeSingle(),
     admin
@@ -75,14 +74,14 @@ export async function POST(request: Request) {
 
   if (sessionData.status !== "playing") {
     return NextResponse.json(
-      { error: "Câu hỏi chưa được mở hoặc phòng Game đã kết thúc." },
+      { error: "Bài làm chưa bắt đầu hoặc đã hết giờ nộp bài." },
       { status: 400 }
     );
   }
 
   if (!subRow) {
     return NextResponse.json(
-      { error: "Không tìm thấy thông tin người chơi trong phòng." },
+      { error: "Bạn không còn ở trong phòng Game này.", kicked: true },
       { status: 404 }
     );
   }
@@ -90,24 +89,15 @@ export async function POST(request: Request) {
   const blob = parseSubmissionAnswersBlob(subRow.answers_json);
   if (!blob._token || blob._token !== playerToken) {
     return NextResponse.json(
-      { error: "Không hợp lệ mã xác thực người chơi." },
+      { error: "Mã xác thực người chơi không khớp." },
       { status: 403 }
     );
   }
 
-  // Chống gửi lại đáp án 2 lần cho cùng 1 câu hỏi
-  if (blob.answers[questionId]) {
-    const existing = blob.answers[questionId];
+  if (blob.admissionStatus !== "approved") {
     return NextResponse.json(
-      {
-        alreadyAnswered: true,
-        isCorrect: existing.isCorrect,
-        accuracy: existing.accuracy,
-        livePointsEarned: existing.livePoints,
-        totalLivePoints: blob.livePoints,
-        streak: blob.streak,
-      },
-      { headers: { "Cache-Control": "no-store" } }
+      { error: "Bạn đang chờ thầy cô chấp nhận vào phòng." },
+      { status: 403 }
     );
   }
 
@@ -130,12 +120,27 @@ export async function POST(request: Request) {
       normalizeQuestionRow
     )
   );
-  const activeQuestion = gradable[sessionData.current_question_index];
+  const targetQuestion = gradable.find((q) => q.id === questionId);
 
-  if (!activeQuestion || activeQuestion.id !== questionId) {
+  if (!targetQuestion) {
     return NextResponse.json(
-      { error: "Câu hỏi này hiện đã chuyển sang câu khác." },
-      { status: 409 }
+      { error: "Câu hỏi không thuộc đề thi này." },
+      { status: 404 }
+    );
+  }
+
+  // Chống gửi lại đáp án 2 lần cho cùng 1 câu (KHÔNG tiết lộ đúng/sai khi đang chơi!)
+  if (blob.answers[questionId]) {
+    const answeredCount = Object.keys(blob.answers).length;
+    return NextResponse.json(
+      {
+        accepted: true,
+        alreadyAnswered: true,
+        answeredCount,
+        totalQuestions: gradable.length,
+        finishedAll: answeredCount >= gradable.length,
+      },
+      { headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -143,9 +148,9 @@ export async function POST(request: Request) {
     examData?.standard_type === "tt27" ? "tt27" : "cv7991";
   const matrix = normalizeLoadedMatrix(examData?.matrix_json, standard);
 
-  // Chấm điểm bảo mật hoàn toàn trên server
+  // Chấm điểm âm thầm trên server (giữ kín kết quả cho đến khi hết giờ hoặc GV kết thúc sớm)
   const graded = gradeLiveAnswer({
-    question: activeQuestion,
+    question: targetQuestion,
     submitted: body.answer,
     trueFalseScoring: matrix.trueFalseScoring,
     elapsedMs: Number(body.elapsedMs) || 0,
@@ -153,9 +158,9 @@ export async function POST(request: Request) {
   });
 
   const record: GradedAnswerRecord = {
-    questionId: activeQuestion.id,
-    questionType: activeQuestion.question_type as Exclude<
-      typeof activeQuestion.question_type,
+    questionId: targetQuestion.id,
+    questionType: targetQuestion.question_type as Exclude<
+      typeof targetQuestion.question_type,
       "essay"
     >,
     submitted: body.answer,
@@ -168,11 +173,12 @@ export async function POST(request: Request) {
 
   const nextAnswers = {
     ...blob.answers,
-    [activeQuestion.id]: record,
+    [targetQuestion.id]: record,
   };
   const nextStreak = graded.isCorrect ? blob.streak + 1 : 0;
   const nextBlob: SubmissionAnswersBlob = {
     _token: blob._token,
+    admissionStatus: "approved",
     livePoints: blob.livePoints + graded.livePoints,
     correctCount: blob.correctCount + (graded.isCorrect ? 1 : 0),
     streak: nextStreak,
@@ -201,34 +207,15 @@ export async function POST(request: Request) {
     );
   }
 
-  // Tính thứ hạng tức thì
-  const { data: allSubs } = await admin
-    .from("student_submissions")
-    .select("id, student_name, class_name, score, answers_json")
-    .eq("session_id", sessionId);
-  const leaderboard = rankLiveLeaderboard(
-    (allSubs ?? []) as {
-      id: string;
-      student_name: string;
-      class_name: string | null;
-      score: number;
-      answers_json: unknown;
-    }[]
-  );
-  const myEntry = leaderboard.find((e) => e.submissionId === submissionId);
-
+  const answeredCount = Object.keys(nextAnswers).length;
+  // CHỈ trả về xác nhận đã ghi nhận đáp án (không trả isCorrect / điểm lúc đang thi!)
   return NextResponse.json(
     {
-      isCorrect: graded.isCorrect,
-      accuracy: graded.accuracy,
-      livePointsEarned: graded.livePoints,
-      totalLivePoints: nextBlob.livePoints,
-      score: safeScore,
-      streak: nextStreak,
-      rank: myEntry?.rank ?? 1,
-      totalPlayers: leaderboard.length,
+      accepted: true,
+      answeredCount,
+      totalQuestions: gradable.length,
+      finishedAll: answeredCount >= gradable.length,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
-

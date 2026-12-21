@@ -13,6 +13,7 @@ import {
 } from "@/lib/exams/questions";
 
 export type LiveGameStatus = "waiting" | "playing" | "finished";
+export type AdmissionStatus = "approved" | "pending";
 
 export interface StudentSafeQuestion {
   id: string;
@@ -48,10 +49,31 @@ export interface GradedAnswerRecord {
 
 export interface SubmissionAnswersBlob {
   _token: string;
+  admissionStatus: AdmissionStatus;
   livePoints: number;
   correctCount: number;
   streak: number;
   answers: Record<string, GradedAnswerRecord>;
+}
+
+export interface PendingPlayerEntry {
+  submissionId: string;
+  studentName: string;
+  className: string | null;
+  requestedAt?: string;
+}
+
+export interface StudentQuestionReviewItem {
+  questionId: string;
+  index: number;
+  content: string;
+  questionType: Exclude<QuestionType, "essay">;
+  answered: boolean;
+  isCorrect: boolean;
+  accuracy: number;
+  livePointsEarned: number;
+  correctAnswerText: string;
+  explanation: string | null;
 }
 
 export interface LiveLeaderboardEntry {
@@ -149,6 +171,74 @@ export function sanitizeQuestionForStudent(
   }
 
   return base;
+}
+
+/** Chuyển toàn bộ danh sách câu hỏi tự chấm sang phiên bản an toàn (xóa sạch đáp án) cho học sinh tự làm theo tốc độ riêng. */
+export function sanitizeAllQuestionsForStudent(
+  questions: readonly ExamQuestionRecord[]
+): StudentSafeQuestion[] {
+  const gradable = filterAutoGradableQuestions(questions);
+  const result: StudentSafeQuestion[] = [];
+  gradable.forEach((q, idx) => {
+    const safe = sanitizeQuestionForStudent(q, idx, gradable.length);
+    if (safe) result.push(safe);
+  });
+  return result;
+}
+
+/** Tạo chuỗi đáp án đúng dạng dễ đọc (CHỈ dùng khi phòng Game đã kết thúc status === 'finished'). */
+export function formatCorrectAnswerLabel(question: ExamQuestionRecord): string {
+  if (question.question_type === "multiple_choice") {
+    const mc = normalizeAnswerData(
+      "multiple_choice",
+      question.answer_data
+    ) as MultipleChoiceAnswerData;
+    const letters = ["A", "B", "C", "D"];
+    const letter = letters[mc.correctIndex] ?? "A";
+    return `${letter}. ${mc.options[mc.correctIndex] ?? ""}`.trim();
+  }
+  if (question.question_type === "true_false_4") {
+    const tf = normalizeAnswerData(
+      "true_false_4",
+      question.answer_data
+    ) as TrueFalse4AnswerData;
+    const labels = ["a", "b", "c", "d"];
+    return tf.statements
+      .map((st, idx) => `${labels[idx]}) ${st.isTrue ? "Đúng" : "Sai"}`)
+      .join(" · ");
+  }
+  if (question.question_type === "short_answer") {
+    const sa = normalizeAnswerData(
+      "short_answer",
+      question.answer_data
+    ) as ShortAnswerData;
+    return sa.answer;
+  }
+  return "";
+}
+
+/** Tổng hợp bảng xem lại kết quả từng câu cho học sinh sau khi hết giờ / kết thúc sớm. */
+export function buildStudentResultReview(
+  gradableQuestions: readonly ExamQuestionRecord[],
+  answers: Record<string, GradedAnswerRecord>
+): StudentQuestionReviewItem[] {
+  return gradableQuestions
+    .filter((q) => q.question_type !== "essay")
+    .map((q, idx) => {
+      const graded = answers[q.id];
+      return {
+        questionId: q.id,
+        index: idx,
+        content: q.content,
+        questionType: q.question_type as Exclude<QuestionType, "essay">,
+        answered: Boolean(graded),
+        isCorrect: Boolean(graded?.isCorrect),
+        accuracy: graded?.accuracy ?? 0,
+        livePointsEarned: graded?.livePoints ?? 0,
+        correctAnswerText: formatCorrectAnswerLabel(q),
+        explanation: q.explanation,
+      };
+    });
 }
 
 /** Chuẩn hóa chuỗi trả lời ngắn (bỏ khoảng trắng thừa, không phân biệt hoa thường, chuẩn hóa dấu ,/.). */
@@ -263,8 +353,11 @@ export function parseSubmissionAnswersBlob(
     obj.answers && typeof obj.answers === "object" && !Array.isArray(obj.answers)
       ? (obj.answers as Record<string, GradedAnswerRecord>)
       : {};
+  const admissionStatus: AdmissionStatus =
+    obj.admissionStatus === "pending" ? "pending" : "approved";
   return {
     _token: typeof obj._token === "string" ? obj._token : "",
+    admissionStatus,
     livePoints: Number.isFinite(Number(obj.livePoints))
       ? Number(obj.livePoints)
       : 0,
@@ -274,6 +367,37 @@ export function parseSubmissionAnswersBlob(
     streak: Number.isFinite(Number(obj.streak)) ? Number(obj.streak) : 0,
     answers: rawAnswers,
   };
+}
+
+/** Tách riêng học sinh đã được vào phòng (`approved`) và học sinh đang chờ duyệt (`pending`). */
+export function splitSubmissionsByAdmission<
+  T extends {
+    id: string;
+    student_name: string;
+    class_name: string | null;
+    answers_json: unknown;
+    submitted_at?: string;
+  },
+>(rows: readonly T[]): {
+  approved: T[];
+  pending: PendingPlayerEntry[];
+} {
+  const approved: T[] = [];
+  const pending: PendingPlayerEntry[] = [];
+  for (const row of rows) {
+    const blob = parseSubmissionAnswersBlob(row.answers_json);
+    if (blob.admissionStatus === "pending") {
+      pending.push({
+        submissionId: row.id,
+        studentName: row.student_name,
+        className: row.class_name,
+        requestedAt: row.submitted_at,
+      });
+    } else {
+      approved.push(row);
+    }
+  }
+  return { approved, pending };
 }
 
 /** Tính điểm quy đổi an toàn (0..999.99) cho cột Postgres `student_submissions.score numeric(5,2)`. */

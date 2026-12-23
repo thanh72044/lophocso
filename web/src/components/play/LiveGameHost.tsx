@@ -37,6 +37,14 @@ import {
   X,
 } from "lucide-react";
 
+interface InitialSessionSnapshot {
+  playerCount: number;
+  completedAllCount: number;
+  pendingPlayers: PendingPlayerEntry[];
+  leaderboard: LiveLeaderboardEntry[];
+  questionStats: QuestionStatItem[];
+}
+
 interface LiveGameHostProps {
   exam: {
     id: string;
@@ -49,6 +57,7 @@ interface LiveGameHostProps {
   skippedEssayCount: number;
   skippedEssayQuestions?: readonly ExamQuestionRecord[];
   initialSession?: ActiveSessionInfo | null;
+  initialSnapshot?: InitialSessionSnapshot;
   maxPlayers: number;
   isPro: boolean;
 }
@@ -121,6 +130,7 @@ export function LiveGameHost({
   skippedEssayCount,
   skippedEssayQuestions = [],
   initialSession = null,
+  initialSnapshot,
   maxPlayers,
   isPro,
 }: LiveGameHostProps) {
@@ -150,13 +160,21 @@ export function LiveGameHost({
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const [leaderboard, setLeaderboard] = useState<LiveLeaderboardEntry[]>([]);
-  const [pendingPlayers, setPendingPlayers] = useState<PendingPlayerEntry[]>(
-    []
+  const [leaderboard, setLeaderboard] = useState<LiveLeaderboardEntry[]>(
+    () => initialSnapshot?.leaderboard ?? []
   );
-  const [playerCount, setPlayerCount] = useState(0);
-  const [completedAllCount, setCompletedAllCount] = useState(0);
-  const [questionStats, setQuestionStats] = useState<QuestionStatItem[]>([]);
+  const [pendingPlayers, setPendingPlayers] = useState<PendingPlayerEntry[]>(
+    () => initialSnapshot?.pendingPlayers ?? []
+  );
+  const [playerCount, setPlayerCount] = useState(
+    () => initialSnapshot?.playerCount ?? 0
+  );
+  const [completedAllCount, setCompletedAllCount] = useState(
+    () => initialSnapshot?.completedAllCount ?? 0
+  );
+  const [questionStats, setQuestionStats] = useState<QuestionStatItem[]>(
+    () => initialSnapshot?.questionStats ?? []
+  );
 
   // Tổng thời gian làm bài cho cả ván (phút) & mốc thời gian kết thúc chuẩn theo đồng hồ thực
   const [durationMinutes, setDurationMinutes] = useState<number>(5);
@@ -448,6 +466,37 @@ export function LiveGameHost({
     }
   }
 
+  async function handleCloseRoomAndReset() {
+    if (!session) return;
+    const ok = window.confirm(
+      `Đóng phòng PIN ${formatPinDisplay(session.pin_code)} và tạo mã PIN mới?`
+    );
+    if (!ok) return;
+    setUpdating(true);
+    setErrorMsg(null);
+    try {
+      await fetch(`/api/game/sessions/${session.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "finished" }),
+      });
+      await broadcastStateChange({
+        status: "finished",
+        currentQuestionIndex: session.current_question_index,
+      });
+      saveStoredEndsAt(session.id, null);
+      setEndsAtMs(null);
+      setSession(null);
+      setLeaderboard([]);
+      setPendingPlayers([]);
+      setPlayerCount(0);
+      setCompletedAllCount(0);
+      setQuestionStats([]);
+    } finally {
+      setUpdating(false);
+    }
+  }
+
   if (gradableQuestions.length === 0) {
     return (
       <div className="tv-stage-bg flex min-h-screen flex-col items-center justify-center px-6 text-center text-white">
@@ -710,19 +759,29 @@ export function LiveGameHost({
                     {playerCount} / {maxPlayers} học sinh đã tham gia
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  disabled={updating || playerCount === 0}
-                  onClick={() => void updateRoomState("playing", 0)}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-2xl border-b-4 border-teal-700 bg-teal-400 px-7 text-base font-black text-zinc-950 shadow-xl transition hover:bg-teal-300 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  {updating ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <Play className="h-5 w-5 fill-current" />
-                  )}
-                  Bắt đầu &amp; Khóa phòng
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={() => void handleCloseRoomAndReset()}
+                    className="inline-flex min-h-12 items-center gap-1.5 rounded-2xl border border-white/20 bg-white/10 px-4 text-xs font-bold text-indigo-100 transition hover:bg-white/20 disabled:opacity-45"
+                  >
+                    Đóng &amp; Đổi PIN mới
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updating || playerCount === 0}
+                    onClick={() => void updateRoomState("playing", 0)}
+                    className="inline-flex min-h-12 items-center gap-2 rounded-2xl border-b-4 border-teal-700 bg-teal-400 px-7 text-base font-black text-zinc-950 shadow-xl transition hover:bg-teal-300 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {updating ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : (
+                      <Play className="h-5 w-5 fill-current" />
+                    )}
+                    Bắt đầu &amp; Khóa phòng
+                  </button>
+                </div>
               </div>
 
               {leaderboard.length === 0 ? (

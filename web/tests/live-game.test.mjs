@@ -275,7 +275,7 @@ test("LiveGameHost và StudentJoinGame render SSR đầy đủ giới hạn phò
     assert.ok(hostHtml.includes("/play/ex-1/host"));
     assert.ok(hostHtml.includes("Tiếp tục Game Live QR (3 câu)"));
 
-    // Khi khôi phục phòng đang chơi (F5 / tab tự reload), KHÔNG hiện lại hộp thoại hỏi câu Tự luận
+    // Khi khôi phục phòng đang chơi (F5 / tab tự reload), hiện ngay danh sách HS từ Server & KHÔNG hiện lại hộp thoại hỏi câu Tự luận
     const restoredHostHtml = renderToStaticMarkup(
       React.createElement(LiveGameHost, {
         exam: {
@@ -294,12 +294,45 @@ test("LiveGameHost và StudentJoinGame render SSR đầy đủ giới hạn phò
           status: "playing",
           current_question_index: 0,
         },
+        initialSnapshot: {
+          playerCount: 2,
+          completedAllCount: 1,
+          pendingPlayers: [],
+          leaderboard: [
+            {
+              submissionId: "s-1",
+              studentName: "Nguyễn Văn A",
+              className: "8A1",
+              livePoints: 0,
+              score: 0,
+              correctCount: 0,
+              answeredCount: 3,
+              streak: 0,
+              rank: 1,
+            },
+            {
+              submissionId: "s-2",
+              studentName: "Lê Văn B",
+              className: "8A1",
+              livePoints: 0,
+              score: 0,
+              correctCount: 0,
+              answeredCount: 1,
+              streak: 0,
+              rank: 1,
+            },
+          ],
+          questionStats: [],
+        },
         maxPlayers: 15,
         isPro: false,
       })
     );
     assert.ok(restoredHostHtml.includes("275 980"));
     assert.ok(restoredHostHtml.includes("Phòng đã khóa"));
+    assert.ok(restoredHostHtml.includes("Nguyễn Văn A"));
+    assert.ok(restoredHostHtml.includes("Lê Văn B"));
+    assert.ok(restoredHostHtml.includes("2 / 15 HS"));
     assert.ok(
       !restoredHostHtml.includes("Đề có 1 câu Tự luận sẽ không đưa vào")
     );

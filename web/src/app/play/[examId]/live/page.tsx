@@ -8,7 +8,12 @@ import {
 } from "@/lib/auth/permissions";
 import { type StandardType } from "@/lib/exams/matrix";
 import { normalizeQuestionRow } from "@/lib/exams/questions";
-import { filterAutoGradableQuestions } from "@/lib/game/liveGame";
+import {
+  computeQuestionResponseStats,
+  filterAutoGradableQuestions,
+  rankLiveLeaderboard,
+  splitSubmissionsByAdmission,
+} from "@/lib/game/liveGame";
 import { LiveGameHost } from "@/components/play/LiveGameHost";
 
 const UUID_RE =
@@ -104,9 +109,68 @@ async function LiveGameHostContent({
         status: (activeSessionData.status === "playing"
           ? "playing"
           : "waiting") as "waiting" | "playing",
-        current_question_index: Number(activeSessionData.current_question_index) || 0,
+        current_question_index:
+          Number(activeSessionData.current_question_index) || 0,
       }
     : null;
+
+  // Nạp sẵn danh sách học sinh & trạng thái của phòng đang mở ngay trên Server để F5 hiện đủ ngay lập tức (0ms nháy 0 HS)
+  let initialSnapshot:
+    | {
+        playerCount: number;
+        completedAllCount: number;
+        pendingPlayers: ReturnType<typeof splitSubmissionsByAdmission>["pending"];
+        leaderboard: ReturnType<typeof rankLiveLeaderboard>;
+        questionStats: {
+          questionId: string;
+          index: number;
+          content: string;
+          answeredCount: number;
+          correctCount: number;
+        }[];
+      }
+    | undefined = undefined;
+
+  if (initialSession) {
+    const { data: initialSubs } = await supabase
+      .from("student_submissions")
+      .select("id, student_name, class_name, score, answers_json, submitted_at")
+      .eq("session_id", initialSession.id)
+      .order("submitted_at", { ascending: true });
+
+    const rawSubs = (initialSubs ?? []) as {
+      id: string;
+      student_name: string;
+      class_name: string | null;
+      score: number;
+      answers_json: unknown;
+      submitted_at?: string;
+    }[];
+
+    const { approved, pending } = splitSubmissionsByAdmission(rawSubs);
+    const leaderboard = rankLiveLeaderboard(approved);
+    const completedAllCount = leaderboard.filter(
+      (entry) => gradable.length > 0 && entry.answeredCount >= gradable.length
+    ).length;
+    const questionStats = gradable.map((q, idx) => {
+      const st = computeQuestionResponseStats(approved, q.id);
+      return {
+        questionId: q.id,
+        index: idx,
+        content: q.content,
+        answeredCount: st.answeredCount,
+        correctCount: st.correctCount,
+      };
+    });
+
+    initialSnapshot = {
+      playerCount: approved.length,
+      completedAllCount,
+      pendingPlayers: pending,
+      leaderboard,
+      questionStats,
+    };
+  }
 
   return (
     <LiveGameHost
@@ -122,6 +186,7 @@ async function LiveGameHostContent({
       skippedEssayCount={skippedEssayQuestions.length}
       skippedEssayQuestions={skippedEssayQuestions}
       initialSession={initialSession}
+      initialSnapshot={initialSnapshot}
       maxPlayers={limits.maxLivePlayers}
       isPro={hasProAccess(access)}
     />

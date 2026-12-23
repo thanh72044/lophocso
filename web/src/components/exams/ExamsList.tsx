@@ -17,6 +17,7 @@ import {
   AlertCircle,
   Copy,
   Gamepad2,
+  Globe,
   Sparkles,
   Tv,
   Users,
@@ -329,6 +330,17 @@ export function ExamsList({
                           className="h-3.5 w-3.5 text-violet-700"
                         />
                         Game Live QR
+                      </Link>
+                      <Link
+                        href={`/exams/${exam.id}/online`}
+                        title="Giao đề thi Online về nhà qua link/QR, thống kê Top 5 câu sai nhiều nhất & xuất Excel"
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-semibold text-sky-900 transition hover:bg-sky-100"
+                      >
+                        <Globe
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 text-sky-700"
+                        />
+                        Thi Online
                       </Link>
                     </>
                   )}

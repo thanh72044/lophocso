@@ -46,6 +46,7 @@ import {
   Download,
   FileSpreadsheet,
   Gamepad2,
+  Globe,
   Loader2,
   Pencil,
   Plus,
@@ -601,6 +602,14 @@ export function QuestionBankWorkspace({
                   className="h-4 w-4 text-violet-700"
                 />
                 Game Live QR
+              </Link>
+              <Link
+                href={`/exams/${exam.id}/online`}
+                title="Giao đề thi Online về nhà qua link/QR, tự chấm điểm, thống kê Top 5 câu sai nhiều nhất và xuất Excel"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-900 transition hover:bg-sky-100"
+              >
+                <Globe aria-hidden="true" className="h-4 w-4 text-sky-700" />
+                Thi Online
               </Link>
             </>
           )}

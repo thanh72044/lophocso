@@ -30,6 +30,128 @@ export interface OnlineHomeworkSettings {
   instructions: string;
 }
 
+export interface HomeworkClassTeamOption {
+  /** Giá trị lưu vào cột student_submissions.class_name (VD: "8A1 - Tổ 1" hoặc "8A1") */
+  value: string;
+  /** Nhãn hiển thị trong dropdown chọn lớp/tổ */
+  label: string;
+  /** Nhóm theo lớp (dùng cho optgroup khi đề dùng chung nhiều lớp) */
+  groupLabel?: string;
+}
+
+export interface ClassWithTeamsInput {
+  id: string;
+  name: string;
+  grade?: string | null;
+  teams: readonly string[];
+}
+
+/**
+ * Tạo danh sách lựa chọn Lớp / Tổ hợp lệ cho màn hình học sinh làm bài Online.
+ * - Nếu đề gắn với 1 lớp cụ thể: chỉ hiển thị lớp đó và các Tổ hiện có của lớp đó.
+ * - Nếu đề dùng chung cả khối: hiển thị các lớp hiện có (ưu tiên khớp khối) cùng Tổ của từng lớp.
+ */
+export function buildHomeworkClassTeamOptions(params: {
+  linkedClass?: { id?: string; name?: string } | null;
+  examGrade?: string | null;
+  classes: readonly ClassWithTeamsInput[];
+}): {
+  linkedClassName: string | null;
+  options: HomeworkClassTeamOption[];
+  defaultValue: string;
+} {
+  const cleanTeamList = (rawTeams: readonly string[]): string[] =>
+    Array.from(
+      new Set(
+        rawTeams
+          .map((t) => t.trim())
+          .filter((t) => Boolean(t))
+      )
+    ).sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+
+  const linkedId = params.linkedClass?.id?.trim() ?? "";
+  const linkedNameRaw = params.linkedClass?.name?.trim() ?? "";
+
+  // Trường hợp 1: Đề thi gắn với 1 lớp cụ thể
+  if (linkedId || linkedNameRaw) {
+    const matched = params.classes.find(
+      (c) =>
+        (linkedId && c.id === linkedId) ||
+        (linkedNameRaw &&
+          c.name.trim().toLowerCase() === linkedNameRaw.toLowerCase())
+    );
+    const className = matched?.name.trim() || linkedNameRaw;
+    const teams = matched ? cleanTeamList(matched.teams) : [];
+
+    if (!className) {
+      return { linkedClassName: null, options: [], defaultValue: "" };
+    }
+
+    const options: HomeworkClassTeamOption[] = [
+      {
+        value: className,
+        label: teams.length > 0 ? `Lớp ${className} (không chọn tổ)` : `Lớp ${className}`,
+      },
+      ...teams.map((team) => ({
+        value: `${className} - ${team}`,
+        label: `${className} — ${team}`,
+      })),
+    ];
+
+    return {
+      linkedClassName: className,
+      options,
+      defaultValue: className,
+    };
+  }
+
+  // Trường hợp 2: Đề dùng chung cả khối -> lọc theo khối nếu có lớp khớp, nếu không lấy tất cả lớp hiện có
+  const normalizedExamGrade = (params.examGrade ?? "").trim().toLowerCase();
+  const matchingGradeClasses = normalizedExamGrade
+    ? params.classes.filter(
+        (c) => (c.grade ?? "").trim().toLowerCase() === normalizedExamGrade
+      )
+    : [];
+  const targetClasses =
+    matchingGradeClasses.length > 0 ? matchingGradeClasses : params.classes;
+
+  const sortedClasses = [...targetClasses].sort((a, b) =>
+    a.name.localeCompare(b.name, "vi", { numeric: true })
+  );
+
+  const options: HomeworkClassTeamOption[] = [];
+  for (const cls of sortedClasses) {
+    const className = cls.name.trim();
+    if (!className) continue;
+    const teams = cleanTeamList(cls.teams);
+    const groupLabel =
+      sortedClasses.length > 1 ? `Lớp ${className}` : undefined;
+
+    options.push({
+      value: className,
+      label:
+        teams.length > 0
+          ? `Lớp ${className} (chung)`
+          : `Lớp ${className}`,
+      ...(groupLabel ? { groupLabel } : {}),
+    });
+
+    for (const team of teams) {
+      options.push({
+        value: `${className} - ${team}`,
+        label: `${className} — ${team}`,
+        ...(groupLabel ? { groupLabel } : {}),
+      });
+    }
+  }
+
+  return {
+    linkedClassName: sortedClasses.length === 1 ? sortedClasses[0].name.trim() : null,
+    options,
+    defaultValue: sortedClasses.length === 1 ? sortedClasses[0].name.trim() : "",
+  };
+}
+
 export interface StudentSafeEssayQuestion {
   id: string;
   index: number;

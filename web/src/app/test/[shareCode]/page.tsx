@@ -6,7 +6,10 @@ import {
   isHomeworkDeadlinePassed,
   sanitizeHomeworkQuestionsForStudent,
 } from "@/lib/exams/onlineHomework";
-import type { HomeworkExamCoreRow } from "@/lib/exams/onlineHomeworkServer";
+import {
+  loadHomeworkClassTeamOptions,
+  type HomeworkExamCoreRow,
+} from "@/lib/exams/onlineHomeworkServer";
 import {
   StudentOnlineTest,
   type PublicOnlineExamInfo,
@@ -69,12 +72,15 @@ async function PublicTestLoader({
     );
   }
 
-  const { data: questionRows } = await admin
-    .from("exam_questions")
-    .select("*")
-    .eq("exam_id", exam.id)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
+  const [{ data: questionRows }, classTeamData] = await Promise.all([
+    admin
+      .from("exam_questions")
+      .select("*")
+      .eq("exam_id", exam.id)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    loadHomeworkClassTeamOptions(admin, exam),
+  ]);
 
   const questions = (
     (questionRows as Record<string, unknown>[] | null) ?? []
@@ -84,7 +90,12 @@ async function PublicTestLoader({
   return (
     <StudentOnlineTest
       state="open"
-      exam={publicExam}
+      exam={{
+        ...publicExam,
+        linkedClassName: classTeamData.linkedClassName,
+        classTeamOptions: classTeamData.options,
+        defaultClassTeam: classTeamData.defaultValue,
+      }}
       questions={safeQuestions}
     />
   );

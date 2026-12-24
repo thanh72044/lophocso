@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { HomeworkSubmissionRow } from "@/lib/exams/onlineHomework";
+import {
+  buildHomeworkClassTeamOptions,
+  type ClassWithTeamsInput,
+  type HomeworkClassTeamOption,
+  type HomeworkSubmissionRow,
+} from "@/lib/exams/onlineHomework";
+import { extractLinkedClassFromMatrixJson } from "@/lib/profile/teachingDefaults";
 
 export interface HomeworkExamCoreRow {
   id: string;
@@ -142,5 +148,85 @@ export async function fetchHomeworkSubmissions(
     answers_json: row.answers_json,
     submitted_at: String(row.submitted_at ?? ""),
   }));
+}
+
+/**
+ * Tải danh sách Lớp & Tổ hiện có (KHÔNG trả tên học sinh hay thông tin cá nhân)
+ * để hiển thị dropdown chọn Lớp / Tổ trên trang /test/[shareCode].
+ */
+export async function loadHomeworkClassTeamOptions(
+  admin: SupabaseClient,
+  exam: Pick<HomeworkExamCoreRow, "user_id" | "grade" | "matrix_json">
+): Promise<{
+  linkedClassName: string | null;
+  options: HomeworkClassTeamOption[];
+  defaultValue: string;
+}> {
+  const linked = extractLinkedClassFromMatrixJson(exam.matrix_json);
+
+  const { data: classRows } = await admin
+    .from("classes")
+    .select("id, name, grade")
+    .eq("user_id", exam.user_id)
+    .order("name", { ascending: true });
+
+  const classesList =
+    (classRows as Array<{ id: string; name: string; grade: string | null }> | null) ??
+    [];
+
+  if (classesList.length === 0) {
+    return buildHomeworkClassTeamOptions({
+      linkedClass: linked,
+      examGrade: exam.grade,
+      classes: [],
+    });
+  }
+
+  // Nếu đã có lớp gắn trực tiếp thì chỉ cần truy vấn tổ của lớp đó; ngược lại lấy tổ của các lớp thuộc giáo viên
+  const matchedClass = linked
+    ? classesList.find(
+        (c) =>
+          (linked.id && c.id === linked.id) ||
+          (linked.name &&
+            c.name.trim().toLowerCase() === linked.name.trim().toLowerCase())
+      )
+    : undefined;
+
+  const targetClassIds = matchedClass
+    ? [matchedClass.id]
+    : classesList.map((c) => c.id);
+
+  const { data: teamRows } = await admin
+    .from("students")
+    .select("class_id, team_name")
+    .in("class_id", targetClassIds);
+
+  const teamsByClassId = new Map<string, Set<string>>();
+  for (const row of (teamRows as Array<{
+    class_id: string;
+    team_name: string | null;
+  }> | null) ?? []) {
+    const team = (row.team_name ?? "").trim();
+    if (!team) continue;
+    let set = teamsByClassId.get(row.class_id);
+    if (!set) {
+      set = new Set<string>();
+      teamsByClassId.set(row.class_id, set);
+    }
+    set.add(team);
+  }
+
+  const classesInput: ClassWithTeamsInput[] = classesList.map((c) => ({
+    id: c.id,
+    name: c.name,
+    grade: c.grade,
+    teams: Array.from(teamsByClassId.get(c.id) ?? []),
+  }));
+
+  return buildHomeworkClassTeamOptions({
+    linkedClass: linked,
+    examGrade: exam.grade,
+    classes: classesInput,
+  });
 }
 

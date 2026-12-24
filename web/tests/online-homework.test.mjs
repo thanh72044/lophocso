@@ -365,3 +365,90 @@ test("SSR render StudentOnlineTest và OnlineHomeworkDashboard (kiểm tra khóa
   assert.ok(proHtml.includes("Xuất bảng điểm Excel (.xlsx)"));
 });
 
+test("buildHomeworkClassTeamOptions tạo danh sách chọn Lớp / Tổ đúng cho lớp gắn đề và đề dùng chung", () => {
+  const classes = [
+    {
+      id: "c-8a1",
+      name: "8A1",
+      grade: "Lớp 8",
+      teams: ["Tổ 2", "Tổ 1", "Tổ 4", "Tổ 3", "Tổ 1", ""],
+    },
+    {
+      id: "c-8a2",
+      name: "8A2",
+      grade: "Lớp 8",
+      teams: [],
+    },
+    {
+      id: "c-9a1",
+      name: "9A1",
+      grade: "Lớp 9",
+      teams: ["Tổ 1"],
+    },
+  ];
+
+  // Đề gắn với lớp 8A1 (có chia Tổ 1..4) -> chỉ hiện lớp 8A1 & các tổ của 8A1, sắp xếp tự nhiên
+  const linkedRes = hwLib.buildHomeworkClassTeamOptions({
+    linkedClass: { id: "c-8a1", name: "8A1" },
+    examGrade: "Lớp 8",
+    classes,
+  });
+  assert.equal(linkedRes.linkedClassName, "8A1");
+  assert.equal(linkedRes.defaultValue, "8A1");
+  assert.deepEqual(
+    linkedRes.options.map((o) => o.value),
+    ["8A1", "8A1 - Tổ 1", "8A1 - Tổ 2", "8A1 - Tổ 3", "8A1 - Tổ 4"]
+  );
+
+  // Đề gắn với lớp 8A2 (chưa chia tổ) -> chỉ hiện lớp 8A2
+  const noTeamRes = hwLib.buildHomeworkClassTeamOptions({
+    linkedClass: { id: "c-8a2", name: "8A2" },
+    examGrade: "Lớp 8",
+    classes,
+  });
+  assert.deepEqual(
+    noTeamRes.options.map((o) => o.value),
+    ["8A2"]
+  );
+
+  // Đề dùng chung khối Lớp 8 -> lọc đúng 2 lớp khối 8 (8A1 và 8A2), không lẫn 9A1
+  const sharedRes = hwLib.buildHomeworkClassTeamOptions({
+    linkedClass: null,
+    examGrade: "Lớp 8",
+    classes,
+  });
+  assert.equal(sharedRes.linkedClassName, null);
+  assert.equal(sharedRes.defaultValue, "");
+  assert.equal(
+    sharedRes.options.some((o) => o.value.startsWith("9A1")),
+    false
+  );
+  assert.ok(sharedRes.options.some((o) => o.value === "8A1 - Tổ 1"));
+  assert.ok(sharedRes.options.some((o) => o.value === "8A2"));
+
+  // SSR render StudentOnlineTest có <select> thay cho <input> khi có classTeamOptions
+  const selectHtml = renderToStaticMarkup(
+    React.createElement(StudentOnlineTest, {
+      state: "open",
+      exam: {
+        id: "ex-hw",
+        title: "Đề 8A1",
+        subject: "Toán",
+        grade: "Lớp 8",
+        shareCode: "ab12cd34",
+        durationMinutes: 45,
+        deadlineAt: null,
+        instructions: "",
+        showReviewAfterSubmit: true,
+        linkedClassName: linkedRes.linkedClassName,
+        classTeamOptions: linkedRes.options,
+        defaultClassTeam: linkedRes.defaultValue,
+      },
+      questions: [],
+    })
+  );
+  assert.ok(selectHtml.includes("<select"));
+  assert.ok(selectHtml.includes("8A1 — Tổ 1"));
+  assert.ok(selectHtml.includes("8A1 — Tổ 4"));
+});
+

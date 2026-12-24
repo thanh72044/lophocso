@@ -19,7 +19,10 @@ import type {
   LiveSubmittedAnswer,
   StudentQuestionReviewItem,
 } from "@/lib/game/liveGame";
-import type { StudentSafeHomeworkQuestion } from "@/lib/exams/onlineHomework";
+import type {
+  HomeworkClassTeamOption,
+  StudentSafeHomeworkQuestion,
+} from "@/lib/exams/onlineHomework";
 
 export interface PublicOnlineExamInfo {
   id?: string;
@@ -31,6 +34,9 @@ export interface PublicOnlineExamInfo {
   deadlineAt: string | null;
   instructions: string;
   showReviewAfterSubmit: boolean;
+  linkedClassName?: string | null;
+  classTeamOptions?: HomeworkClassTeamOption[];
+  defaultClassTeam?: string;
 }
 
 interface SubmittedResult {
@@ -112,7 +118,9 @@ export function StudentOnlineTest({
 }) {
   const [phase, setPhase] = useState<"intro" | "taking" | "submitted">("intro");
   const [studentName, setStudentName] = useState("");
-  const [className, setClassName] = useState("");
+  const [className, setClassName] = useState(
+    () => exam?.defaultClassTeam ?? ""
+  );
   const [introError, setIntroError] = useState<string | null>(null);
 
   const [mcAnswers, setMcAnswers] = useState<Record<string, number>>({});
@@ -585,21 +593,81 @@ export function StudentOnlineTest({
             </div>
 
             <div>
-              <label
-                htmlFor="student-class"
-                className="block text-xs font-bold text-zinc-700"
-              >
-                Lớp / Tổ (không bắt buộc)
-              </label>
-              <input
-                id="student-class"
-                type="text"
-                maxLength={40}
-                value={className}
-                onChange={(e) => setClassName(e.target.value)}
-                placeholder="Ví dụ: 8A1 hoặc Tổ 2"
-                className="mt-1.5 min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
-              />
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="student-class"
+                  className="block text-xs font-bold text-zinc-700"
+                >
+                  {exam.classTeamOptions && exam.classTeamOptions.length > 0
+                    ? exam.linkedClassName
+                      ? `Chọn Tổ của lớp ${exam.linkedClassName}`
+                      : "Chọn Lớp / Tổ"
+                    : "Lớp / Tổ (không bắt buộc)"}
+                </label>
+                {exam.linkedClassName && (
+                  <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                    Lớp {exam.linkedClassName}
+                  </span>
+                )}
+              </div>
+
+              {exam.classTeamOptions && exam.classTeamOptions.length > 0 ? (
+                <>
+                  <select
+                    id="student-class"
+                    value={className}
+                    onChange={(e) => setClassName(e.target.value)}
+                    className="mt-1.5 min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
+                  >
+                    {!exam.defaultClassTeam && (
+                      <option value="">-- Chọn lớp / tổ --</option>
+                    )}
+                    {(() => {
+                      const hasGroups = exam.classTeamOptions.some((o) =>
+                        Boolean(o.groupLabel)
+                      );
+                      if (!hasGroups) {
+                        return exam.classTeamOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ));
+                      }
+                      const groups = new Map<string, HomeworkClassTeamOption[]>();
+                      for (const opt of exam.classTeamOptions) {
+                        const key = opt.groupLabel ?? "Khác";
+                        const arr = groups.get(key) ?? [];
+                        arr.push(opt);
+                        groups.set(key, arr);
+                      }
+                      return Array.from(groups.entries()).map(([group, opts]) => (
+                        <optgroup key={group} label={group}>
+                          {opts.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ));
+                    })()}
+                  </select>
+                  {exam.classTeamOptions.length === 1 && (
+                    <p className="mt-1 text-[11px] text-zinc-500">
+                      Đề thi gắn với lớp {exam.linkedClassName} (chưa chia tổ).
+                    </p>
+                  )}
+                </>
+              ) : (
+                <input
+                  id="student-class"
+                  type="text"
+                  maxLength={40}
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  placeholder="Ví dụ: 8A1 hoặc Tổ 2"
+                  className="mt-1.5 min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
+                />
+              )}
             </div>
 
             {introError && (

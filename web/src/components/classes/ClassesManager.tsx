@@ -1004,6 +1004,14 @@ export function ClassesManager({
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
+                      href={`/classes/${encodeURIComponent(selectedClass.id)}/behavior`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+                    >
+                      <Star className="h-4 w-4 fill-amber-400 text-amber-600" />
+                      Bảng sao Thi đua
+                    </Link>
+
+                    <Link
                       href={`/exams/matrix?classId=${encodeURIComponent(selectedClass.id)}`}
                       prefetch={false}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800"

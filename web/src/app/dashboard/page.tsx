@@ -403,14 +403,23 @@ async function DashboardContent() {
                             {cls.grade || cls.school_year || ""}
                           </span>
                         </Link>
-                        <Link
-                          href={`/exams/matrix?classId=${encodeURIComponent(cls.id)}`}
-                          prefetch={false}
-                          title={`Soạn Ma trận cho lớp ${cls.name}`}
-                          className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 ring-1 ring-zinc-200 transition hover:bg-teal-600 hover:text-white hover:ring-teal-600"
-                        >
-                          Soạn Ma trận
-                        </Link>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Link
+                            href={`/classes/${encodeURIComponent(cls.id)}/behavior`}
+                            title={`Mở bảng sao thi đua lớp ${cls.name}`}
+                            className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200 transition hover:bg-amber-500 hover:text-white hover:ring-amber-500"
+                          >
+                            Chấm sao
+                          </Link>
+                          <Link
+                            href={`/exams/matrix?classId=${encodeURIComponent(cls.id)}`}
+                            prefetch={false}
+                            title={`Soạn Ma trận cho lớp ${cls.name}`}
+                            className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 ring-1 ring-zinc-200 transition hover:bg-teal-600 hover:text-white hover:ring-teal-600"
+                          >
+                            Soạn Ma trận
+                          </Link>
+                        </div>
                       </li>
                     ))}
                   </ul>

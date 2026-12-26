@@ -82,7 +82,10 @@ export async function POST(
 
     if (!exam.is_online_open) {
       return NextResponse.json(
-        { error: "Giáo viên đã đóng nhận bài cho đề thi này." },
+        {
+          code: "EXAM_CLOSED",
+          error: "Giáo viên đã đóng nhận bài cho đề thi này.",
+        },
         { status: 403 }
       );
     }
@@ -90,7 +93,10 @@ export async function POST(
     // Cho phép biên độ 60 giây độ trễ mạng khi tự động nộp lúc hết giờ
     if (isHomeworkDeadlinePassed(settings.deadlineAt, Date.now(), 60)) {
       return NextResponse.json(
-        { error: "Đã quá hạn nộp bài thi Online." },
+        {
+          code: "EXAM_EXPIRED",
+          error: "Đã quá hạn nộp bài thi Online.",
+        },
         { status: 403 }
       );
     }

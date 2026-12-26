@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeQuestionRow } from "@/lib/exams/questions";
 import {
@@ -22,6 +23,7 @@ async function PublicTestLoader({
 }: {
   params: Promise<{ shareCode: string }>;
 }) {
+  await connection();
   const { shareCode: rawCode } = await params;
   const shareCode = (rawCode ?? "").trim();
 

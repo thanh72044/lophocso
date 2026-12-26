@@ -116,12 +116,16 @@ export function StudentOnlineTest({
   exam?: PublicOnlineExamInfo;
   questions: StudentSafeHomeworkQuestion[];
 }) {
+  const [liveState, setLiveState] = useState<
+    "open" | "closed" | "expired" | "not_found"
+  >(state);
   const [phase, setPhase] = useState<"intro" | "taking" | "submitted">("intro");
   const [studentName, setStudentName] = useState("");
   const [className, setClassName] = useState(
     () => exam?.defaultClassTeam ?? ""
   );
   const [introError, setIntroError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
 
   const [mcAnswers, setMcAnswers] = useState<Record<string, number>>({});
   const [tfDrafts, setTfDrafts] = useState<Record<string, TfDraft>>({});
@@ -134,6 +138,11 @@ export function StudentOnlineTest({
   );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [blockedSubmitModal, setBlockedSubmitModal] = useState<{
+    code: "EXAM_CLOSED" | "EXAM_EXPIRED";
+    title: string;
+    message: string;
+  } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [result, setResult] = useState<SubmittedResult | null>(null);
 
@@ -240,15 +249,33 @@ export function StudentOnlineTest({
 
         const data = (await res.json().catch(() => ({}))) as SubmittedResult & {
           error?: string;
+          code?: string;
         };
         if (!res.ok) {
-          setSubmitError(
-            data.error ?? "Không thể nộp bài lúc này. Em hãy thử lại nhé!"
-          );
+          const message =
+            data.error ?? "Không thể nộp bài lúc này. Em hãy thử lại nhé!";
+          setSubmitError(message);
+
+          if (
+            res.status === 403 ||
+            data.code === "EXAM_CLOSED" ||
+            data.code === "EXAM_EXPIRED"
+          ) {
+            const isExpired = data.code === "EXAM_EXPIRED";
+            setBlockedSubmitModal({
+              code: isExpired ? "EXAM_EXPIRED" : "EXAM_CLOSED",
+              title: isExpired
+                ? "Bài thi đã quá hạn nộp"
+                : "Giáo viên đã đóng nhận bài",
+              message,
+            });
+          }
+
           setSubmitting(false);
           return;
         }
 
+        setBlockedSubmitModal(null);
         setResult(data);
         setPhase("submitted");
         if (typeof window !== "undefined") {
@@ -287,20 +314,50 @@ export function StudentOnlineTest({
     return () => window.clearInterval(timer);
   }, [phase, submitExam]);
 
-  function handleStartExam(e: React.FormEvent) {
+  async function handleStartExam(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = studentName.trim();
     if (cleaned.length < 2) {
       setIntroError("Em hãy nhập đầy đủ họ và tên (ít nhất 2 ký tự) nhé.");
       return;
     }
-    if (!exam) return;
+    if (!exam || starting) return;
+
+    setStarting(true);
     setIntroError(null);
+
+    try {
+      // Kiểm tra lại trạng thái mở/đóng trực tiếp trên server trước khi cho vào làm bài
+      const checkRes = await fetch(
+        `/api/test/${encodeURIComponent(exam.shareCode)}`,
+        { cache: "no-store" }
+      );
+      const checkData = (await checkRes.json().catch(() => ({}))) as {
+        state?: "open" | "closed" | "expired";
+      };
+      if (checkData.state === "closed" || checkData.state === "expired") {
+        setLiveState(checkData.state);
+        setStarting(false);
+        return;
+      }
+      if (checkRes.status === 404) {
+        setLiveState("not_found");
+        setStarting(false);
+        return;
+      }
+    } catch {
+      // Nếu mất mạng tạm thời vẫn báo lỗi nhẹ thay vì kẹt
+      setIntroError("Không kiểm tra được trạng thái đề thi. Em hãy thử lại nhé!");
+      setStarting(false);
+      return;
+    }
+
     const now = new Date().getTime();
     startedAtMsRef.current = now;
     endsAtMsRef.current = now + exam.durationMinutes * 60 * 1000;
     autoSubmittedRef.current = false;
     setRemainingSeconds(exam.durationMinutes * 60);
+    setStarting(false);
     setPhase("taking");
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -343,17 +400,17 @@ export function StudentOnlineTest({
   }
 
   // Trạng thái không tồn tại / đã đóng / quá hạn
-  if (state !== "open" || !exam) {
+  if (liveState !== "open" || !exam) {
     const title =
-      state === "not_found"
+      liveState === "not_found"
         ? "Không tìm thấy bài thi Online"
-        : state === "expired"
+        : liveState === "expired"
           ? "Bài thi đã hết hạn nộp"
           : "Bài thi hiện đang đóng";
     const desc =
-      state === "not_found"
+      liveState === "not_found"
         ? "Đường link bài thi không đúng hoặc đã bị xóa. Em hãy kiểm tra lại link thầy cô gửi nhé."
-        : state === "expired"
+        : liveState === "expired"
           ? `Hạn nộp bài (${formatDeadlineVi(exam?.deadlineAt ?? null)}) đã qua. Hãy liên hệ thầy cô nếu cần gia hạn.`
           : "Thầy cô chưa mở hoặc đã khóa nhận bài cho đề thi này.";
 
@@ -682,10 +739,12 @@ export function StudentOnlineTest({
 
             <button
               type="submit"
-              disabled={questions.length === 0}
+              disabled={questions.length === 0 || starting}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-teal-700 disabled:opacity-50"
             >
-              Bắt đầu làm bài ({exam.durationMinutes} phút)
+              {starting
+                ? "Đang kiểm tra đề thi..."
+                : `Bắt đầu làm bài (${exam.durationMinutes} phút)`}
             </button>
           </form>
         </div>
@@ -949,6 +1008,17 @@ export function StudentOnlineTest({
           </section>
         ))}
 
+        {/* Thông báo lỗi ngay phía trên nút nộp bài cuối trang để không bị khuất màn hình */}
+        {submitError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
         {/* Nút nộp bài cuối trang */}
         <div className="flex justify-center pt-2">
           <button
@@ -962,6 +1032,59 @@ export function StudentOnlineTest({
           </button>
         </div>
       </main>
+
+      {/* Modal thông báo rõ ràng khi giáo viên đã đóng nhận bài / quá hạn lúc học sinh bấm Nộp bài */}
+      {blockedSubmitModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/55 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-xl">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-rose-600">
+                  Không thể nộp bài
+                </p>
+                <h2 className="text-lg font-bold text-zinc-900">
+                  {blockedSubmitModal.title}
+                </h2>
+              </div>
+            </div>
+            <p className="mt-3 text-sm leading-6 text-zinc-600">
+              {blockedSubmitModal.message}
+            </p>
+            <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-900">
+              Bài làm của em vẫn đang được giữ nguyên trên màn hình. Nếu thầy cô
+              mở lại nhận bài, em hãy bấm <strong>Thử nộp lại</strong> ngay mà
+              không cần làm lại từ đầu.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setBlockedSubmitModal(null)}
+                className="min-h-10 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
+              >
+                Đóng thông báo
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setBlockedSubmitModal(null);
+                  void submitExam(false);
+                }}
+                className="min-h-10 rounded-xl bg-teal-600 px-4 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-50"
+              >
+                {submitting ? "Đang thử lại..." : "Thử nộp lại"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal xác nhận nếu còn câu chưa trả lời */}
       {confirmOpen && (

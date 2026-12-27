@@ -53,7 +53,7 @@ export async function GET(
       await Promise.all([
         supabase
           .from("profiles")
-          .select("role, plan")
+          .select("*")
           .eq("id", user.id)
           .maybeSingle(),
         supabase

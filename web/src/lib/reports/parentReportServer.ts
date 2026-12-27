@@ -239,27 +239,35 @@ export async function loadPublicParentReport(
 
   const typedStudent = studentRow as ReportStudentRow & { user_id: string };
 
-  const [{ data: profileData }, { data: classData }, { data: logRows }, submissions] =
-    await Promise.all([
-      admin
-        .from("profiles")
-        .select("full_name, school_name, role, plan")
-        .eq("id", typedStudent.user_id)
-        .maybeSingle(),
-      admin
-        .from("classes")
-        .select("id, name, grade, school_year")
-        .eq("id", typedStudent.class_id)
-        .maybeSingle(),
-      admin
-        .from("behavior_logs")
-        .select("id, student_id, points, reason, created_at")
-        .eq("student_id", typedStudent.id)
-        .eq("user_id", typedStudent.user_id)
-        .order("created_at", { ascending: false })
-        .limit(100),
-      fetchTeacherSubmissions(admin, typedStudent.user_id),
-    ]);
+  const [
+    { data: profileData },
+    authUserRes,
+    { data: classData },
+    { data: logRows },
+    submissions,
+  ] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("*")
+      .eq("id", typedStudent.user_id)
+      .maybeSingle(),
+    admin.auth.admin.getUserById(typedStudent.user_id).catch(() => ({
+      data: { user: null },
+    })),
+    admin
+      .from("classes")
+      .select("id, name, grade, school_year")
+      .eq("id", typedStudent.class_id)
+      .maybeSingle(),
+    admin
+      .from("behavior_logs")
+      .select("id, student_id, points, reason, created_at")
+      .eq("student_id", typedStudent.id)
+      .eq("user_id", typedStudent.user_id)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    fetchTeacherSubmissions(admin, typedStudent.user_id),
+  ]);
 
   const profile = profileData as {
     full_name?: string | null;
@@ -271,8 +279,11 @@ export async function loadPublicParentReport(
   const teacherName = profile?.full_name?.trim() ?? "";
   const schoolName = profile?.school_name?.trim() ?? "";
 
-  // Quy tắc Freemium: Khóa link báo cáo phụ huynh với tài khoản gói Miễn phí
-  const role = resolveUserRole(profile?.role, null);
+  // Quy tắc Freemium: Khóa link báo cáo phụ huynh với tài khoản gói Miễn phí (hỗ trợ cả role trong profiles lẫn app_metadata)
+  const role = resolveUserRole(
+    profile?.role,
+    authUserRes?.data?.user?.app_metadata ?? null
+  );
   const plan = profile?.plan ?? "free";
   if (!hasProAccess({ role, plan })) {
     return { status: "locked", schoolName, teacherName };

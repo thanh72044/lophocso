@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -15,6 +15,8 @@ import {
   Search,
   Sparkles,
   Star,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   Users,
   X,
@@ -38,7 +40,8 @@ export interface BehaviorClassInfo {
 
 interface ToastUndoState {
   message: string;
-  createdLogIds: string[];
+  /** Các log đang hiển thị (có thể là ID tạm opt-... hoặc UUID thật) */
+  targetLogIds: string[];
 }
 
 function formatLogTime(iso: string): string {
@@ -89,10 +92,15 @@ export function BehaviorBoard({
   const [customPoints, setCustomPoints] = useState<number>(1);
   const [customReason, setCustomReason] = useState<string>("");
 
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [undoBusyId, setUndoBusyId] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastUndoState | null>(null);
+
+  // Bộ đếm ID tạm + hàng đợi đồng bộ tuần tự ngầm (UI 0ms tức thì, DB không bao giờ bị race condition khi bấm liên tiếp)
+  const optSeqRef = useRef<number>(0);
+  const syncChainRef = useRef<Promise<void>>(Promise.resolve());
+  const resolvedIdMapRef = useRef<Map<string, string>>(new Map());
+  const canceledOptIdsRef = useRef<Set<string>>(new Set());
 
   const summary = useMemo(
     () => computeBehaviorSummary(students, logs, nowMs),
@@ -111,6 +119,25 @@ export function BehaviorBoard({
         .map((t) => t.teamName)
         .sort((a, b) => a.localeCompare(b, "vi", { numeric: true })),
     [summary.teamStandings]
+  );
+
+  const positiveLogs = useMemo(
+    () => logs.filter((l) => Number(l.points) > 0),
+    [logs]
+  );
+  const negativeLogs = useMemo(
+    () => logs.filter((l) => Number(l.points) < 0),
+    [logs]
+  );
+
+  const positiveTotalPoints = useMemo(
+    () => positiveLogs.reduce((sum, l) => sum + (Number(l.points) || 0), 0),
+    [positiveLogs]
+  );
+  const negativeTotalPoints = useMemo(
+    () =>
+      negativeLogs.reduce((sum, l) => sum + Math.abs(Number(l.points) || 0), 0),
+    [negativeLogs]
   );
 
   const filteredStudents = useMemo(() => {
@@ -142,119 +169,294 @@ export function BehaviorBoard({
     });
   }, [students, searchQuery, teamFilter, sortBy]);
 
+  /**
+   * Chấm sao Optimistic (phản hồi 0ms ngay lập tức trên giao diện, đồng bộ DB ngầm).
+   * Cho phép bấm liên tục không khóa nút, tự hoàn nguyên nếu lỗi mạng.
+   */
   async function applyBehavior(params: {
     studentIds: string[];
     points: number;
     reason: string;
     labelForToast: string;
-    busyToken: string;
   }) {
-    if (params.studentIds.length === 0 || busyKey) return;
-    setBusyKey(params.busyToken);
+    if (params.studentIds.length === 0) return;
     setErrorMsg(null);
 
-    try {
-      const res = await fetch(
-        `/api/classes/${encodeURIComponent(classInfo.id)}/behavior`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            studentIds: params.studentIds,
-            points: params.points,
-            reason: params.reason,
-          }),
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+    const nowTime = nowDate.getTime();
+    const targetIdSet = new Set(params.studentIds);
+
+    // 1. Tạo các dòng nhật ký tạm để hiển thị tức thì (0ms)
+    const optimisticLogs: BehaviorLogRow[] = params.studentIds.map((stId) => {
+      optSeqRef.current += 1;
+      return {
+        id: `opt-${nowTime}-${optSeqRef.current}`,
+        student_id: stId,
+        points: params.points,
+        reason: params.reason,
+        created_at: nowIso,
+      };
+    });
+
+    const optIds = optimisticLogs.map((l) => l.id);
+
+    // 2. Cập nhật giao diện NGAY LẬP TỨC (0ms)
+    setStudents((prev) =>
+      prev.map((st) =>
+        targetIdSet.has(st.id)
+          ? { ...st, total_stars: (Number(st.total_stars) || 0) + params.points }
+          : st
+      )
+    );
+    setLogs((prev) => [...optimisticLogs, ...prev].slice(0, 150));
+    setNowMs(nowTime);
+    setToast({
+      message: `${formatStarPoints(params.points)} sao (${params.reason}) → ${params.labelForToast}`,
+      targetLogIds: optIds,
+    });
+    setPendingSyncCount((c) => c + 1);
+
+    // 3. Xếp vào hàng đợi đồng bộ tuần tự ngầm lên server (tránh race condition cộng dồn khi bấm liên tiếp cực nhanh)
+    const runTask = async () => {
+      // Nếu toàn bộ lượt tạm này đã bị người dùng bấm Hoàn tác trước khi kịp gửi lên server -> bỏ qua luôn, khỏi gọi mạng!
+      const activeOptLogs = optimisticLogs.filter(
+        (l) => !canceledOptIdsRef.current.has(l.id)
+      );
+      if (activeOptLogs.length === 0) {
+        for (const optId of optIds) {
+          canceledOptIdsRef.current.delete(optId);
         }
-      );
-
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        createdLogs?: BehaviorLogRow[];
-        updatedStudents?: Array<{ id: string; total_stars: number }>;
-      };
-
-      if (!res.ok) {
-        setErrorMsg(data.error ?? "Không thể chấm sao lúc này.");
+        setPendingSyncCount((c) => Math.max(0, c - 1));
         return;
       }
 
-      const updatedMap = new Map(
-        (data.updatedStudents ?? []).map((u) => [u.id, u.total_stars])
-      );
-      setStudents((prev) =>
-        prev.map((st) =>
-          updatedMap.has(st.id)
-            ? { ...st, total_stars: updatedMap.get(st.id) ?? st.total_stars }
-            : st
-        )
-      );
+      const activeStudentIds = activeOptLogs.map((l) => l.student_id);
+      const activeOptIdSet = new Set(activeOptLogs.map((l) => l.id));
 
-      const newLogs = data.createdLogs ?? [];
-      if (newLogs.length > 0) {
-        setLogs((prev) => [...newLogs, ...prev].slice(0, 150));
-      }
-      setNowMs(new Date().getTime());
+      try {
+        const res = await fetch(
+          `/api/classes/${encodeURIComponent(classInfo.id)}/behavior`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              studentIds: activeStudentIds,
+              points: params.points,
+              reason: params.reason,
+            }),
+          }
+        );
 
-      setToast({
-        message: `${formatStarPoints(params.points)} sao (${params.reason}) → ${params.labelForToast}`,
-        createdLogIds: newLogs.map((l) => l.id),
-      });
-    } catch {
-      setErrorMsg("Mất kết nối mạng khi chấm sao. Thầy cô thử lại nhé!");
-    } finally {
-      setBusyKey(null);
-    }
-  }
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          createdLogs?: BehaviorLogRow[];
+        };
 
-  async function handleUndoLog(logId: string) {
-    if (undoBusyId) return;
-    setUndoBusyId(logId);
-    setErrorMsg(null);
+        if (!res.ok) {
+          const uncanceledOptSet = new Set(
+            activeOptLogs
+              .map((l) => l.id)
+              .filter((id) => !canceledOptIdsRef.current.has(id))
+          );
+          const revertStudentIds = new Set(
+            activeOptLogs
+              .filter((l) => uncanceledOptSet.has(l.id))
+              .map((l) => l.student_id)
+          );
+          setStudents((prev) =>
+            prev.map((st) =>
+              revertStudentIds.has(st.id)
+                ? {
+                    ...st,
+                    total_stars: (Number(st.total_stars) || 0) - params.points,
+                  }
+                : st
+            )
+          );
+          setLogs((prev) => prev.filter((l) => !uncanceledOptSet.has(l.id)));
+          setErrorMsg(
+            data.error ?? "Không thể lưu lượt chấm sao. Đã hoàn nguyên."
+          );
+          for (const optId of optIds) {
+            canceledOptIdsRef.current.delete(optId);
+          }
+          return;
+        }
 
-    try {
-      const res = await fetch(
-        `/api/classes/${encodeURIComponent(classInfo.id)}/behavior?logId=${encodeURIComponent(logId)}`,
-        { method: "DELETE" }
-      );
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        deletedLogId?: string;
-        studentId?: string;
-        newTotalStars?: number;
-      };
-      if (!res.ok) {
-        setErrorMsg(data.error ?? "Không thể hoàn tác lượt chấm sao này.");
-        return;
-      }
+        // Ghép ID tạm -> bản ghi thật từ Supabase theo student_id
+        const realLogsByStudent = new Map<string, BehaviorLogRow>();
+        for (const realLog of data.createdLogs ?? []) {
+          realLogsByStudent.set(realLog.student_id, realLog);
+        }
 
-      setLogs((prev) => prev.filter((item) => item.id !== logId));
-      if (data.studentId && typeof data.newTotalStars === "number") {
+        const replaceMap = new Map<string, BehaviorLogRow>();
+        for (const optLog of activeOptLogs) {
+          const real = realLogsByStudent.get(optLog.student_id) ?? null;
+          if (real) {
+            resolvedIdMapRef.current.set(optLog.id, real.id);
+            if (!canceledOptIdsRef.current.has(optLog.id)) {
+              replaceMap.set(optLog.id, real);
+            }
+          }
+        }
+
+        if (replaceMap.size > 0) {
+          setLogs((prev) =>
+            prev.map((item) => replaceMap.get(item.id) ?? item)
+          );
+          setToast((prev) => {
+            if (!prev) return prev;
+            const mapped = prev.targetLogIds.map(
+              (id) => replaceMap.get(id)?.id ?? id
+            );
+            return { ...prev, targetLogIds: mapped };
+          });
+        }
+        // Dọn cờ những optId không gửi
+        for (const optId of optIds) {
+          if (!activeOptIdSet.has(optId)) {
+            canceledOptIdsRef.current.delete(optId);
+          }
+        }
+      } catch {
+        const uncanceledOptSet = new Set(
+          activeOptLogs
+            .map((l) => l.id)
+            .filter((id) => !canceledOptIdsRef.current.has(id))
+        );
+        const revertStudentIds = new Set(
+          activeOptLogs
+            .filter((l) => uncanceledOptSet.has(l.id))
+            .map((l) => l.student_id)
+        );
         setStudents((prev) =>
           prev.map((st) =>
-            st.id === data.studentId
-              ? { ...st, total_stars: data.newTotalStars as number }
+            revertStudentIds.has(st.id)
+              ? {
+                  ...st,
+                  total_stars: (Number(st.total_stars) || 0) - params.points,
+                }
               : st
           )
         );
+        setLogs((prev) => prev.filter((l) => !uncanceledOptSet.has(l.id)));
+        setErrorMsg("Mất kết nối mạng khi chấm sao. Thầy cô thử lại nhé!");
+        for (const optId of optIds) {
+          canceledOptIdsRef.current.delete(optId);
+        }
+      } finally {
+        setPendingSyncCount((c) => Math.max(0, c - 1));
       }
-      setNowMs(new Date().getTime());
-      setToast((prev) =>
-        prev && prev.createdLogIds.includes(logId) ? null : prev
-      );
-    } catch {
-      setErrorMsg("Lỗi kết nối khi hoàn tác lượt chấm sao.");
-    } finally {
-      setUndoBusyId(null);
-    }
+    };
+
+    syncChainRef.current = syncChainRef.current.then(runTask, runTask);
+    return syncChainRef.current;
   }
 
-  async function handleUndoToastBatch() {
-    if (!toast || toast.createdLogIds.length === 0) return;
-    const ids = [...toast.createdLogIds];
-    setToast(null);
-    for (const id of ids) {
-      await handleUndoLog(id);
+  /**
+   * Hoàn tác 1 hoặc nhiều lượt chấm NGAY LẬP TỨC (0ms trên UI, xếp tuần tự sau các POST trước đó và chỉ gọi 1 request DELETE duy nhất).
+   */
+  async function handleUndoLogs(logIdsToUndo: string[]) {
+    if (logIdsToUndo.length === 0) return;
+    setErrorMsg(null);
+
+    const idSet = new Set(logIdsToUndo);
+    const matchedLogs = logs.filter((l) => idSet.has(l.id));
+    if (matchedLogs.length === 0) return;
+
+    // 1. Gỡ ngay khỏi UI & trừ ngược điểm ngay lập tức (0ms)
+    const revertDelta = new Map<string, number>();
+    for (const log of matchedLogs) {
+      revertDelta.set(
+        log.student_id,
+        (revertDelta.get(log.student_id) ?? 0) + (Number(log.points) || 0)
+      );
+      if (log.id.startsWith("opt-")) {
+        canceledOptIdsRef.current.add(log.id);
+      }
     }
+
+    setLogs((prev) => prev.filter((l) => !idSet.has(l.id)));
+    setStudents((prev) =>
+      prev.map((st) => {
+        const delta = revertDelta.get(st.id);
+        return delta
+          ? { ...st, total_stars: (Number(st.total_stars) || 0) - delta }
+          : st;
+      })
+    );
+    setToast((prev) =>
+      prev && prev.targetLogIds.some((id) => idSet.has(id)) ? null : prev
+    );
+    setNowMs(new Date().getTime());
+    setPendingSyncCount((c) => c + 1);
+
+    // 2. Chạy tuần tự sau hàng đợi POST trước đó (nếu optId bị hủy trước khi POST chạy thì khỏi cần DELETE!)
+    const runUndo = async () => {
+      try {
+        const resolvedRealIds: string[] = [];
+        for (const rawId of logIdsToUndo) {
+          if (!rawId.startsWith("opt-")) {
+            resolvedRealIds.push(rawId);
+            continue;
+          }
+          const mapped = resolvedIdMapRef.current.get(rawId);
+          if (mapped) {
+            resolvedRealIds.push(mapped);
+          }
+        }
+
+        if (resolvedRealIds.length === 0) {
+          return;
+        }
+
+        const queryParam =
+          resolvedRealIds.length === 1
+            ? `logId=${encodeURIComponent(resolvedRealIds[0])}`
+            : `logIds=${encodeURIComponent(resolvedRealIds.join(","))}`;
+
+        const res = await fetch(
+          `/api/classes/${encodeURIComponent(classInfo.id)}/behavior?${queryParam}`,
+          { method: "DELETE" }
+        );
+
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          setLogs((prev) => [...matchedLogs, ...prev].slice(0, 150));
+          setStudents((prev) =>
+            prev.map((st) => {
+              const delta = revertDelta.get(st.id);
+              return delta
+                ? { ...st, total_stars: (Number(st.total_stars) || 0) + delta }
+                : st;
+            })
+          );
+          setErrorMsg(data.error ?? "Không thể hoàn tác lượt chấm sao này.");
+        }
+      } catch {
+        setLogs((prev) => [...matchedLogs, ...prev].slice(0, 150));
+        setStudents((prev) =>
+          prev.map((st) => {
+            const delta = revertDelta.get(st.id);
+            return delta
+              ? { ...st, total_stars: (Number(st.total_stars) || 0) + delta }
+              : st;
+          })
+        );
+        setErrorMsg("Lỗi kết nối khi hoàn tác lượt chấm sao.");
+      } finally {
+        for (const rawId of logIdsToUndo) {
+          canceledOptIdsRef.current.delete(rawId);
+        }
+        setPendingSyncCount((c) => Math.max(0, c - 1));
+      }
+    };
+
+    syncChainRef.current = syncChainRef.current.then(runUndo, runUndo);
+    return syncChainRef.current;
   }
 
   function handleQuickCardTap(student: BehaviorStudentRow, preset: BehaviorPreset) {
@@ -263,7 +465,6 @@ export function BehaviorBoard({
       points: preset.points,
       reason: preset.label,
       labelForToast: student.full_name,
-      busyToken: `${student.id}:${preset.id}`,
     });
   }
 
@@ -277,7 +478,6 @@ export function BehaviorBoard({
       points,
       reason,
       labelForToast: `Cả ${teamName} (${memberIds.length} HS)`,
-      busyToken: `team:${teamName}:${points}`,
     });
   }
 
@@ -308,7 +508,6 @@ export function BehaviorBoard({
       points: customPoints,
       reason: cleanedReason,
       labelForToast: target.title,
-      busyToken: "custom-modal",
     });
     if (multiSelectMode) {
       setSelectedIds([]);
@@ -333,13 +532,19 @@ export function BehaviorBoard({
                 .filter(Boolean)
                 .join(" · ") || "Theo dõi thi đua hàng ngày"}
             </span>
+            {pendingSyncCount > 0 && (
+              <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700">
+                Đang đồng bộ...
+              </span>
+            )}
           </div>
           <h1 className="mt-1.5 text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl">
             Lớp {classInfo.name} ({students.length} học sinh)
           </h1>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Chạm 1 lần trên điện thoại hoặc máy tính để cộng/trừ sao ngay trong
-            giờ học. Dữ liệu tự động đồng bộ sang Phiếu nhận xét Phụ huynh.
+            Chạm 1 lần trên điện thoại hoặc máy tính để cộng/trừ sao tức thì
+            trong giờ học. Dữ liệu tự động đồng bộ sang Phiếu nhận xét Phụ
+            huynh.
           </p>
         </div>
 
@@ -507,7 +712,6 @@ export function BehaviorBoard({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    disabled={Boolean(busyKey)}
                     onClick={() =>
                       handleAwardWholeTeam(
                         team.teamName,
@@ -515,13 +719,12 @@ export function BehaviorBoard({
                         "Cả Tổ tích cực phát biểu / học tập tốt"
                       )
                     }
-                    className="flex-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                    className="flex-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700 active:scale-95"
                   >
                     +1 cả Tổ
                   </button>
                   <button
                     type="button"
-                    disabled={Boolean(busyKey)}
                     onClick={() =>
                       handleAwardWholeTeam(
                         team.teamName,
@@ -529,7 +732,7 @@ export function BehaviorBoard({
                         "Cả Tổ trực nhật & thi đua xuất sắc"
                       )
                     }
-                    className="flex-1 rounded-lg bg-teal-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-700 disabled:opacity-50"
+                    className="flex-1 rounded-lg bg-teal-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-teal-700 active:scale-95"
                   >
                     +2 cả Tổ
                   </button>
@@ -570,7 +773,7 @@ export function BehaviorBoard({
               <button
                 key={preset.id}
                 type="button"
-                disabled={selectedIds.length === 0 || Boolean(busyKey)}
+                disabled={selectedIds.length === 0}
                 onClick={() => {
                   const ids = [...selectedIds];
                   setSelectedIds([]);
@@ -580,10 +783,9 @@ export function BehaviorBoard({
                     points: preset.points,
                     reason: preset.label,
                     labelForToast: `${ids.length} học sinh`,
-                    busyToken: `batch:${preset.id}`,
                   });
                 }}
-                className={`min-h-9 rounded-xl px-3 text-xs font-bold shadow-xs transition disabled:opacity-45 ${
+                className={`min-h-9 rounded-xl px-3 text-xs font-bold shadow-xs transition active:scale-95 disabled:opacity-45 ${
                   preset.category === "positive"
                     ? "bg-emerald-600 text-white hover:bg-emerald-700"
                     : "bg-rose-600 text-white hover:bg-rose-700"
@@ -594,7 +796,7 @@ export function BehaviorBoard({
             ))}
             <button
               type="button"
-              disabled={selectedIds.length === 0 || Boolean(busyKey)}
+              disabled={selectedIds.length === 0}
               onClick={() =>
                 openCustomModal(
                   [...selectedIds],
@@ -609,248 +811,265 @@ export function BehaviorBoard({
         </section>
       )}
 
-      {/* Bố cục 2 cột: Trái = Lưới học sinh 1 chạm (8 cột), Phải = Nhật ký chấm gần đây (4 cột) */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <section className="space-y-4 lg:col-span-8">
-          {/* Bộ lọc học sinh */}
-          <div className="bento-card flex flex-wrap items-center justify-between gap-2.5 p-3.5">
-            <div className="relative min-w-44 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                aria-label="Tìm tên học sinh"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm nhanh tên học sinh..."
-                className="min-h-10 w-full rounded-xl border border-zinc-200 bg-[#f7f8fa] py-2 pr-3 pl-9 text-xs text-zinc-900 outline-none focus:border-teal-500 focus:bg-white"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {teamNames.length > 0 && (
-                <select
-                  aria-label="Lọc theo Tổ"
-                  value={teamFilter}
-                  onChange={(e) => setTeamFilter(e.target.value)}
-                  className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 outline-none focus:border-teal-500"
-                >
-                  <option value="ALL">Tất cả Tổ</option>
-                  {teamNames.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <select
-                aria-label="Sắp xếp học sinh"
-                value={sortBy}
-                onChange={(e) =>
-                  setSortBy(
-                    e.target.value as "order" | "stars_desc" | "stars_asc"
-                  )
-                }
-                className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 outline-none focus:border-teal-500"
-              >
-                <option value="order">Theo STT</option>
-                <option value="stars_desc">Sao cao nhất</option>
-                <option value="stars_asc">Sao thấp nhất</option>
-              </select>
-            </div>
+      {/* Lưới học sinh 1 chạm (toàn chiều rộng để nhìn rõ & bấm nhanh) */}
+      <section className="space-y-4">
+        <div className="bento-card flex flex-wrap items-center justify-between gap-2.5 p-3.5">
+          <div className="relative min-w-44 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              aria-label="Tìm tên học sinh"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm nhanh tên học sinh..."
+              className="min-h-10 w-full rounded-xl border border-zinc-200 bg-[#f7f8fa] py-2 pr-3 pl-9 text-xs text-zinc-900 outline-none focus:border-teal-500 focus:bg-white"
+            />
           </div>
 
-          {students.length === 0 ? (
-            <div className="bento-card border-dashed px-6 py-14 text-center">
-              <Users className="mx-auto h-10 w-10 text-zinc-300" />
-              <h2 className="mt-3 text-base font-bold text-zinc-900">
-                Lớp {classInfo.name} chưa có học sinh nào
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500">
-                Hãy quay lại trang Lớp học để thêm hoặc dán nhanh danh sách từ
-                Excel rồi bắt đầu chấm sao thi đua nhé.
-              </p>
-              <Link
-                href={`/classes?classId=${encodeURIComponent(classInfo.id)}`}
-                className="desk-button desk-button-primary mt-4 text-xs"
+          <div className="flex flex-wrap items-center gap-1.5">
+            {teamNames.length > 0 && (
+              <select
+                aria-label="Lọc theo Tổ"
+                value={teamFilter}
+                onChange={(e) => setTeamFilter(e.target.value)}
+                className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 outline-none focus:border-teal-500"
               >
-                Thêm học sinh ngay
-              </Link>
-            </div>
-          ) : filteredStudents.length === 0 ? (
-            <div className="bento-card px-6 py-10 text-center text-sm text-zinc-500">
-              Không tìm thấy học sinh nào phù hợp với bộ lọc hiện tại.
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {filteredStudents.map((student) => {
-                const todayDelta = summary.todayDeltaByStudent[student.id] ?? 0;
-                const isSelected = selectedIds.includes(student.id);
-                const starTone =
-                  student.total_stars > 0
-                    ? "bg-amber-50 text-amber-900 ring-amber-200"
-                    : student.total_stars < 0
-                      ? "bg-rose-50 text-rose-700 ring-rose-200"
-                      : "bg-zinc-100 text-zinc-700 ring-zinc-200";
+                <option value="ALL">Tất cả Tổ</option>
+                {teamNames.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            )}
 
-                return (
-                  <article
-                    key={student.id}
-                    onClick={
-                      multiSelectMode
-                        ? () => toggleStudentSelected(student.id)
-                        : undefined
-                    }
-                    className={`bento-card flex flex-col justify-between gap-3 p-4 transition ${
-                      multiSelectMode ? "cursor-pointer" : ""
-                    } ${
-                      isSelected
-                        ? "border-teal-500 bg-teal-50/40 ring-2 ring-teal-500/20"
-                        : ""
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex min-w-0 items-start gap-2.5">
-                        {multiSelectMode ? (
-                          <span
-                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-xs font-bold ${
-                              isSelected
-                                ? "border-teal-600 bg-teal-600 text-white"
-                                : "border-zinc-300 bg-white text-transparent"
-                            }`}
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                          </span>
-                        ) : (
-                          <span className="mt-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md bg-zinc-100 px-1.5 text-[11px] font-bold text-zinc-600">
-                            {student.order_no}
-                          </span>
-                        )}
-                        <div className="min-w-0">
-                          <h3 className="truncate text-sm font-bold text-zinc-900">
-                            {student.full_name}
-                          </h3>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-                            {student.team_name && (
-                              <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-semibold text-zinc-600">
-                                {student.team_name}
-                              </span>
-                            )}
-                            {todayDelta !== 0 && (
-                              <span
-                                className={`font-bold ${
-                                  todayDelta > 0
-                                    ? "text-emerald-700"
-                                    : "text-rose-600"
-                                }`}
-                              >
-                                Hôm nay {formatStarPoints(todayDelta)}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+            <select
+              aria-label="Sắp xếp học sinh"
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as "order" | "stars_desc" | "stars_asc"
+                )
+              }
+              className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 outline-none focus:border-teal-500"
+            >
+              <option value="order">Theo STT</option>
+              <option value="stars_desc">Sao cao nhất</option>
+              <option value="stars_asc">Sao thấp nhất</option>
+            </select>
+          </div>
+        </div>
 
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-sm font-extrabold ring-1 ${starTone}`}
-                      >
-                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-                        {student.total_stars}
-                      </span>
-                    </div>
+        {students.length === 0 ? (
+          <div className="bento-card border-dashed px-6 py-14 text-center">
+            <Users className="mx-auto h-10 w-10 text-zinc-300" />
+            <h2 className="mt-3 text-base font-bold text-zinc-900">
+              Lớp {classInfo.name} chưa có học sinh nào
+            </h2>
+            <p className="mt-1 text-xs text-zinc-500">
+              Hãy quay lại trang Lớp học để thêm hoặc dán nhanh danh sách từ
+              Excel rồi bắt đầu chấm sao thi đua nhé.
+            </p>
+            <Link
+              href={`/classes?classId=${encodeURIComponent(classInfo.id)}`}
+              className="desk-button desk-button-primary mt-4 text-xs"
+            >
+              Thêm học sinh ngay
+            </Link>
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="bento-card px-6 py-10 text-center text-sm text-zinc-500">
+            Không tìm thấy học sinh nào phù hợp với bộ lọc hiện tại.
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredStudents.map((student) => {
+              const todayDelta = summary.todayDeltaByStudent[student.id] ?? 0;
+              const isSelected = selectedIds.includes(student.id);
+              const starTone =
+                student.total_stars > 0
+                  ? "bg-amber-50 text-amber-900 ring-amber-200"
+                  : student.total_stars < 0
+                    ? "bg-rose-50 text-rose-700 ring-rose-200"
+                    : "bg-zinc-100 text-zinc-700 ring-zinc-200";
 
-                    {/* 3 nút chạm 1 chạm siêu nhanh + nút Khác */}
-                    {!multiSelectMode && (
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {QUICK_CARD_PRESETS.map((preset) => {
-                          const isPositive = preset.category === "positive";
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              disabled={Boolean(busyKey)}
-                              onClick={() => handleQuickCardTap(student, preset)}
-                              title={preset.label}
-                              className={`flex min-h-10 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-50 ${
-                                isPositive
-                                  ? preset.points >= 2
-                                    ? "bg-teal-50 text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100"
-                                    : "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
-                                  : "bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+              return (
+                <article
+                  key={student.id}
+                  onClick={
+                    multiSelectMode
+                      ? () => toggleStudentSelected(student.id)
+                      : undefined
+                  }
+                  className={`bento-card flex flex-col justify-between gap-3 p-4 transition ${
+                    multiSelectMode ? "cursor-pointer" : ""
+                  } ${
+                    isSelected
+                      ? "border-teal-500 bg-teal-50/40 ring-2 ring-teal-500/20"
+                      : ""
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      {multiSelectMode ? (
+                        <span
+                          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border text-xs font-bold ${
+                            isSelected
+                              ? "border-teal-600 bg-teal-600 text-white"
+                              : "border-zinc-300 bg-white text-transparent"
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md bg-zinc-100 px-1.5 text-[11px] font-bold text-zinc-600">
+                          {student.order_no}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-zinc-900">
+                          {student.full_name}
+                        </h3>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {student.team_name && (
+                            <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-semibold text-zinc-600">
+                              {student.team_name}
+                            </span>
+                          )}
+                          {todayDelta !== 0 && (
+                            <span
+                              className={`font-bold ${
+                                todayDelta > 0
+                                  ? "text-emerald-700"
+                                  : "text-rose-600"
                               }`}
                             >
-                              <span className="text-xs font-extrabold leading-none">
-                                {formatStarPoints(preset.points)}
-                              </span>
-                              <span className="mt-0.5 max-w-full truncate text-[10px] font-semibold">
-                                {preset.shortLabel}
-                              </span>
-                            </button>
-                          );
-                        })}
-
-                        <button
-                          type="button"
-                          disabled={Boolean(busyKey)}
-                          onClick={() =>
-                            openCustomModal([student.id], student.full_name)
-                          }
-                          title="Chọn mẫu khác hoặc nhập lý do riêng"
-                          className="flex min-h-10 flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white px-1.5 py-1 text-[10px] font-semibold text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-50"
-                        >
-                          <MoreHorizontal className="h-4 w-4 text-zinc-500" />
-                          <span>Khác</span>
-                        </button>
+                              Hôm nay {formatStarPoints(todayDelta)}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                    </div>
 
-        {/* Cột phải: Nhật ký chấm sao gần đây (có nút Hoàn tác từng dòng) */}
-        <aside className="lg:col-span-4">
-          <div className="bento-card sticky top-4 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3.5">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-900">
-                <History className="h-4 w-4 text-teal-600" />
-                Nhật ký thi đua ({logs.length})
-              </h2>
-              <span className="text-[11px] text-zinc-400">Mới nhất ở trên</span>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-sm font-extrabold ring-1 ${starTone}`}
+                    >
+                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                      {student.total_stars}
+                    </span>
+                  </div>
+
+                  {/* 3 nút chạm 1 chạm siêu nhanh + nút Khác (KHÔNG khóa khi đang đồng bộ ngầm) */}
+                  {!multiSelectMode && (
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {QUICK_CARD_PRESETS.map((preset) => {
+                        const isPositive = preset.category === "positive";
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handleQuickCardTap(student, preset)}
+                            title={preset.label}
+                            className={`flex min-h-10 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[11px] font-bold transition active:scale-95 ${
+                              isPositive
+                                ? preset.points >= 2
+                                  ? "bg-teal-50 text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100"
+                                  : "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                                : "bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+                            }`}
+                          >
+                            <span className="text-xs font-extrabold leading-none">
+                              {formatStarPoints(preset.points)}
+                            </span>
+                            <span className="mt-0.5 max-w-full truncate text-[10px] font-semibold">
+                              {preset.shortLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCustomModal([student.id], student.full_name)
+                        }
+                        title="Chọn mẫu khác hoặc nhập lý do riêng"
+                        className="flex min-h-10 flex-col items-center justify-center rounded-xl border border-zinc-200 bg-white px-1.5 py-1 text-[10px] font-semibold text-zinc-600 transition hover:bg-zinc-50 active:scale-95"
+                      >
+                        <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+                        <span>Khác</span>
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Nhật ký thi đua tách rõ 2 cột: Cộng điểm (Trái) & Trừ điểm (Phải) */}
+      <section aria-label="Nhật ký thi đua" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <h2 className="flex items-center gap-2 text-base font-bold text-zinc-900">
+            <History className="h-4 w-4 text-teal-600" />
+            Nhật ký thi đua ({logs.length})
+          </h2>
+          <span className="text-xs text-zinc-500">
+            Tách riêng Cộng điểm &amp; Trừ điểm · Bấm mũi tên xoay để hoàn tác
+            ngay
+          </span>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Cột Trái: Học sinh được cộng điểm */}
+          <div className="bento-card overflow-hidden border-emerald-200/80">
+            <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50/70 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                  <TrendingUp className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-emerald-950">
+                    Học sinh được cộng điểm ({positiveLogs.length})
+                  </h3>
+                  <p className="text-[11px] font-semibold text-emerald-700">
+                    Tổng +{positiveTotalPoints} sao khen thưởng
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-medium text-emerald-700">
+                Mới nhất ở trên
+              </span>
             </div>
 
-            {logs.length === 0 ? (
+            {positiveLogs.length === 0 ? (
               <div className="px-4 py-10 text-center text-xs text-zinc-500">
-                Chưa có lượt chấm sao nào. Bấm các nút <strong>+1</strong>,{" "}
-                <strong>+2</strong>, <strong>-1</strong> ở thẻ học sinh để ghi
-                nhận ngay!
+                Chưa có lượt cộng điểm nào. Bấm <strong>+1 Phát biểu</strong>{" "}
+                hoặc <strong>+2 Trực nhật</strong> để khen thưởng học sinh!
               </div>
             ) : (
-              <ul className="max-h-[640px] divide-y divide-zinc-100 overflow-y-auto">
-                {logs.map((log) => {
+              <ul className="max-h-[420px] divide-y divide-zinc-100 overflow-y-auto">
+                {positiveLogs.map((log) => {
                   const st = studentNameMap.get(log.student_id);
-                  const isPos = log.points > 0;
                   return (
                     <li
                       key={log.id}
-                      className="flex items-start justify-between gap-2.5 px-4 py-3 hover:bg-[#f7f8fa]/70"
+                      className="flex items-start justify-between gap-2.5 px-4 py-3 hover:bg-emerald-50/30"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-block rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${
-                              isPos
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-rose-50 text-rose-700"
-                            }`}
-                          >
+                          <span className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-xs font-extrabold text-emerald-800">
                             {formatStarPoints(log.points)}
                           </span>
-                          <span className="truncate text-xs font-bold text-zinc-900">
+                          <span className="truncate text-sm font-bold text-zinc-900">
                             {st?.full_name ?? "Học sinh"}
                           </span>
+                          {st?.team_name && (
+                            <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
+                              {st.team_name}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-1 text-xs text-zinc-600">
                           {log.reason}
@@ -862,11 +1081,10 @@ export function BehaviorBoard({
 
                       <button
                         type="button"
-                        disabled={undoBusyId === log.id}
-                        onClick={() => void handleUndoLog(log.id)}
-                        title="Hoàn tác lượt chấm sao này"
-                        aria-label={`Hoàn tác lượt chấm của ${st?.full_name ?? "học sinh"}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                        onClick={() => void handleUndoLogs([log.id])}
+                        title="Hoàn tác lượt cộng điểm này"
+                        aria-label={`Hoàn tác lượt cộng điểm của ${st?.full_name ?? "học sinh"}`}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 active:scale-95"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                       </button>
@@ -876,8 +1094,80 @@ export function BehaviorBoard({
               </ul>
             )}
           </div>
-        </aside>
-      </div>
+
+          {/* Cột Phải: Học sinh bị trừ điểm */}
+          <div className="bento-card overflow-hidden border-rose-200/80">
+            <div className="flex items-center justify-between border-b border-rose-100 bg-rose-50/70 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-600 text-white">
+                  <TrendingDown className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-rose-950">
+                    Học sinh bị trừ điểm ({negativeLogs.length})
+                  </h3>
+                  <p className="text-[11px] font-semibold text-rose-700">
+                    Tổng -{negativeTotalPoints} sao nhắc nhở
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-medium text-rose-700">
+                Mới nhất ở trên
+              </span>
+            </div>
+
+            {negativeLogs.length === 0 ? (
+              <div className="px-4 py-10 text-center text-xs text-zinc-500">
+                Chưa có lượt trừ điểm nào. Cả lớp đang giữ nề nếp rất tốt!
+              </div>
+            ) : (
+              <ul className="max-h-[420px] divide-y divide-zinc-100 overflow-y-auto">
+                {negativeLogs.map((log) => {
+                  const st = studentNameMap.get(log.student_id);
+                  return (
+                    <li
+                      key={log.id}
+                      className="flex items-start justify-between gap-2.5 px-4 py-3 hover:bg-rose-50/30"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-block rounded-md bg-rose-100 px-2 py-0.5 text-xs font-extrabold text-rose-800">
+                            {formatStarPoints(log.points)}
+                          </span>
+                          <span className="truncate text-sm font-bold text-zinc-900">
+                            {st?.full_name ?? "Học sinh"}
+                          </span>
+                          {st?.team_name && (
+                            <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600">
+                              {st.team_name}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-zinc-600">
+                          {log.reason}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-zinc-400">
+                          {formatLogTime(log.created_at)}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleUndoLogs([log.id])}
+                        title="Hoàn tác lượt trừ điểm này"
+                        aria-label={`Hoàn tác lượt trừ điểm của ${st?.full_name ?? "học sinh"}`}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 active:scale-95"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Toast Hoàn tác ngay lập tức sau 1 chạm */}
       {toast && (
@@ -890,10 +1180,10 @@ export function BehaviorBoard({
             <span className="truncate">{toast.message}</span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {toast.createdLogIds.length > 0 && (
+            {toast.targetLogIds.length > 0 && (
               <button
                 type="button"
-                onClick={() => void handleUndoToastBatch()}
+                onClick={() => void handleUndoLogs(toast.targetLogIds)}
                 className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-white/25"
               >
                 <RotateCcw className="h-3 w-3" />
@@ -994,7 +1284,9 @@ export function BehaviorBoard({
                   value={customPoints}
                   onChange={(e) => {
                     const val = Math.trunc(Number(e.target.value) || 0);
-                    setCustomPoints(val === 0 ? 1 : Math.max(-10, Math.min(10, val)));
+                    setCustomPoints(
+                      val === 0 ? 1 : Math.max(-10, Math.min(10, val))
+                    );
                   }}
                   className="mt-1.5 min-h-10 w-full rounded-xl border border-zinc-200 px-3 text-sm font-bold text-zinc-900 outline-none focus:border-teal-500"
                 />
@@ -1030,8 +1322,7 @@ export function BehaviorBoard({
               </button>
               <button
                 type="submit"
-                disabled={Boolean(busyKey)}
-                className="min-h-10 rounded-xl bg-teal-600 px-5 text-xs font-bold text-white shadow-sm hover:bg-teal-700 disabled:opacity-50"
+                className="min-h-10 rounded-xl bg-teal-600 px-5 text-xs font-bold text-white shadow-sm hover:bg-teal-700"
               >
                 Xác nhận chấm sao
               </button>

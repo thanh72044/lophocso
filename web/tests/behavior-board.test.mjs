@@ -131,6 +131,13 @@ test("SSR render BehaviorBoard đầy đủ nút chấm 1 chạm, bảng Tổ v�
       reason: "Phát biểu xây dựng bài",
       created_at: "2026-12-26T02:00:00.000Z",
     },
+    {
+      id: "log-2",
+      student_id: "st-4",
+      points: -1,
+      reason: "Quên làm bài tập",
+      created_at: "2026-12-26T02:05:00.000Z",
+    },
   ];
 
   const html = renderToStaticMarkup(
@@ -163,6 +170,8 @@ test("SSR render BehaviorBoard đầy đủ nút chấm 1 chạm, bảng Tổ v�
   assert.ok(html.includes("Phát biểu"));
   assert.ok(html.includes("Trực nhật"));
   assert.ok(html.includes("Quên bài"));
-  assert.ok(html.includes("Nhật ký thi đua (1)"));
+  assert.ok(html.includes("Nhật ký thi đua (2)"));
+  assert.ok(html.includes("Học sinh được cộng điểm (1)"));
+  assert.ok(html.includes("Học sinh bị trừ điểm (1)"));
 });
 

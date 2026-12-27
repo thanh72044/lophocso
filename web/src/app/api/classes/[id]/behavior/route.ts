@@ -178,35 +178,36 @@ export async function POST(
       reason,
     }));
 
-    const { data: insertedLogs, error: insertErr } = await supabase
-      .from("behavior_logs")
-      .insert(logsPayload)
-      .select("id, student_id, points, reason, created_at");
+    // Thực thi song song INSERT nhật ký + cập nhật total_stars cho toàn bộ học sinh mục tiêu
+    const [insertRes, ...updateResults] = await Promise.all([
+      supabase
+        .from("behavior_logs")
+        .insert(logsPayload)
+        .select("id, student_id, points, reason, created_at"),
+      ...typedTargets.map(async (st) => {
+        const nextStars = (Number(st.total_stars) || 0) + points;
+        const { error: updErr } = await supabase
+          .from("students")
+          .update({ total_stars: nextStars })
+          .eq("id", st.id)
+          .eq("user_id", user.id);
+        return updErr ? null : { id: st.id, total_stars: nextStars };
+      }),
+    ]);
 
-    if (insertErr || !insertedLogs) {
+    if (insertRes.error || !insertRes.data) {
       return NextResponse.json(
         { error: "Không thể lưu lịch sử chấm sao lúc này." },
         { status: 500 }
       );
     }
 
-    // Cập nhật tổng sao (total_stars) cho từng học sinh vừa chấm
-    const updatedStudents: Array<{ id: string; total_stars: number }> = [];
-    for (const st of typedTargets) {
-      const nextStars = (Number(st.total_stars) || 0) + points;
-      const { error: updErr } = await supabase
-        .from("students")
-        .update({ total_stars: nextStars })
-        .eq("id", st.id)
-        .eq("user_id", user.id);
-
-      if (!updErr) {
-        updatedStudents.push({ id: st.id, total_stars: nextStars });
-      }
-    }
+    const updatedStudents = updateResults.filter(
+      (item): item is { id: string; total_stars: number } => item !== null
+    );
 
     return NextResponse.json({
-      createdLogs: insertedLogs as BehaviorLogRow[],
+      createdLogs: insertRes.data as BehaviorLogRow[],
       updatedStudents,
     });
   } catch (err) {
@@ -243,74 +244,118 @@ export async function DELETE(
       );
     }
 
+    // Hỗ trợ hoàn tác 1 log (?logId=...) hoặc nhiều log cùng lúc (?logIds=id1,id2,...) trong 1 request duy nhất
     const url = new URL(request.url);
-    const logId = (url.searchParams.get("logId") ?? "").trim();
-    if (!UUID_RE.test(logId)) {
+    const singleId = (url.searchParams.get("logId") ?? "").trim();
+    const multiRaw = (url.searchParams.get("logIds") ?? "").trim();
+    const candidateIds = [
+      ...(singleId ? [singleId] : []),
+      ...(multiRaw ? multiRaw.split(",").map((s) => s.trim()) : []),
+    ];
+    const logIds = Array.from(
+      new Set(candidateIds.filter((id) => UUID_RE.test(id)))
+    );
+
+    if (logIds.length === 0) {
       return NextResponse.json(
         { error: "Mã lượt chấm sao không hợp lệ." },
         { status: 400 }
       );
     }
 
-    const { data: logRow } = await supabase
+    const { data: logRows } = await supabase
       .from("behavior_logs")
       .select("id, student_id, points")
-      .eq("id", logId)
       .eq("user_id", user.id)
-      .maybeSingle();
+      .in("id", logIds);
 
-    if (!logRow) {
+    const typedLogs =
+      (logRows as Array<{
+        id: string;
+        student_id: string;
+        points: number;
+      }> | null) ?? [];
+
+    if (typedLogs.length === 0) {
       return NextResponse.json(
         { error: "Không tìm thấy lượt chấm sao này." },
         { status: 404 }
       );
     }
 
-    const typedLog = logRow as { id: string; student_id: string; points: number };
-
-    // Bảo đảm học sinh thuộc đúng lớp đang thao tác
-    const { data: studentRow } = await supabase
+    const studentIds = Array.from(new Set(typedLogs.map((l) => l.student_id)));
+    const { data: studentRows } = await supabase
       .from("students")
       .select("id, total_stars")
-      .eq("id", typedLog.student_id)
       .eq("class_id", classId)
       .eq("user_id", user.id)
-      .maybeSingle();
+      .in("id", studentIds);
 
-    if (!studentRow) {
+    const validStudentMap = new Map(
+      (
+        (studentRows as Array<{ id: string; total_stars: number }> | null) ?? []
+      ).map((s) => [s.id, Number(s.total_stars) || 0])
+    );
+
+    const validLogs = typedLogs.filter((l) => validStudentMap.has(l.student_id));
+    if (validLogs.length === 0) {
       return NextResponse.json(
         { error: "Lượt chấm sao này không thuộc lớp hiện tại." },
         { status: 403 }
       );
     }
 
-    const { error: delErr } = await supabase
-      .from("behavior_logs")
-      .delete()
-      .eq("id", typedLog.id)
-      .eq("user_id", user.id);
+    // Gom tổng điểm cần hoàn tác theo từng học sinh
+    const revertDeltaByStudent = new Map<string, number>();
+    for (const log of validLogs) {
+      revertDeltaByStudent.set(
+        log.student_id,
+        (revertDeltaByStudent.get(log.student_id) ?? 0) +
+          (Number(log.points) || 0)
+      );
+    }
 
-    if (delErr) {
+    const validLogIds = validLogs.map((l) => l.id);
+
+    // Chạy song song DELETE nhật ký + cập nhật lại total_stars cho các học sinh liên quan
+    const [delRes, ...studentUpdates] = await Promise.all([
+      supabase
+        .from("behavior_logs")
+        .delete()
+        .eq("user_id", user.id)
+        .in("id", validLogIds),
+      ...Array.from(revertDeltaByStudent.entries()).map(
+        async ([studentId, delta]) => {
+          const currentStars = validStudentMap.get(studentId) ?? 0;
+          const nextStars = currentStars - delta;
+          const { error: updErr } = await supabase
+            .from("students")
+            .update({ total_stars: nextStars })
+            .eq("id", studentId)
+            .eq("user_id", user.id);
+          return updErr ? null : { id: studentId, total_stars: nextStars };
+        }
+      ),
+    ]);
+
+    if (delRes.error) {
       return NextResponse.json(
         { error: "Không thể hoàn tác lượt chấm sao này." },
         { status: 500 }
       );
     }
 
-    const nextStars =
-      (Number((studentRow as { total_stars: number }).total_stars) || 0) -
-      (Number(typedLog.points) || 0);
-
-    await supabase
-      .from("students")
-      .update({ total_stars: nextStars })
-      .eq("id", typedLog.student_id)
-      .eq("user_id", user.id);
+    const updatedStudents = studentUpdates.filter(
+      (item): item is { id: string; total_stars: number } => item !== null
+    );
+    const firstUpdated = updatedStudents[0];
 
     return NextResponse.json({
-      deletedLogId: typedLog.id,
-      studentId: typedLog.student_id,
-      newTotalStars: nextStars,
+      deletedLogId: validLogIds[0],
+      deletedLogIds: validLogIds,
+      studentId: firstUpdated?.id ?? null,
+      newTotalStars: firstUpdated?.total_stars ?? null,
+      updatedStudents,
     });
   } catch (err) {
     console.error("DELETE /api/classes/[id]/behavior error:", err);
@@ -320,4 +365,3 @@ export async function DELETE(
     );
   }
 }
-

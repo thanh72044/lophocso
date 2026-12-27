@@ -228,6 +228,60 @@ test("SSR render ReportsWorkspace kiểm tra khóa link phụ huynh ở gói Fre
     React.createElement(ReportsWorkspace, { ...baseProps, isPro: true })
   );
   assert.ok(proHtml.includes("PHIẾU NHẬN XÉT HỌC TẬP"));
+  assert.ok(proHtml.includes("Thi Online &amp; Thi giấy"));
   assert.equal(proHtml.includes("Tính năng gói Pro"), false);
+});
+
+test("Chỉ lấy điểm Thi Online + điểm Thi giấy nhập tay, KHÔNG trộn điểm Game Live QR", () => {
+  const { students, behaviorLogs, submissions } = makeSampleData();
+  const paperLog = {
+    id: "log-paper-1",
+    student_id: "st-1",
+    points: 0,
+    reason: reportLib.encodePaperScoreReason({
+      title: "Kiểm tra 15 phút (Giấy)",
+      score: 10,
+      examDate: "2026-12-27T12:00:00.000Z",
+    }),
+    created_at: "2026-12-27T12:00:00.000Z",
+  };
+  const liveQrSub = {
+    id: "sub-live",
+    exam_id: "ex-1",
+    exam_title: "Game ôn bài trên lớp",
+    exam_subject: "Toán",
+    mode: "live_qr",
+    student_name: "Nguyễn Văn An",
+    class_name: "8A1",
+    score: 1, // điểm game chơi vui -> KHÔNG được kéo tụt điểm TB!
+    submitted_at: "2026-12-27T11:00:00.000Z",
+  };
+
+  assert.equal(reportLib.parsePaperScoreValue("8,5"), 8.5);
+  assert.equal(reportLib.parsePaperScoreValue("10"), 10);
+  assert.equal(reportLib.parsePaperScoreValue("11"), null);
+  assert.equal(reportLib.parsePaperScoreValue("-1"), null);
+
+  const reports = reportLib.buildClassStudentReports({
+    className: "8A1",
+    students,
+    behaviorLogs: [...behaviorLogs, paperLog],
+    submissions: [...submissions, liveQrSub],
+  });
+
+  // Nguyễn Văn An: 2 bài Thi Online (9đ, 8đ) + 1 bài Thi giấy (10đ) = 3 bài, TB 9.0 (KHÔNG tính bài live_qr 1đ)
+  const an = reports[0];
+  assert.equal(an.exams.count, 3);
+  assert.equal(an.exams.averageScore, 9);
+  assert.equal(
+    an.exams.recentSubmissions.some((s) => s.mode === "live_qr"),
+    false
+  );
+  assert.equal(
+    an.exams.recentSubmissions.some((s) => s.mode === "paper_exam"),
+    true
+  );
+  // Log điểm giấy không bị lọt vào danh sách nhật ký sao
+  assert.equal(an.behavior.recentLogs.length, 1);
 });
 

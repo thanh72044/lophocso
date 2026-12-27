@@ -92,7 +92,7 @@ export async function saveStudentParentComment(params: {
 }
 
 /**
- * Tải toàn bộ bài nộp (Thi Online & Game Live) thuộc các phiên do giáo viên sở hữu.
+ * Tải bài nộp Thi Online (CHỈ lấy mode = 'online_homework', không trộn điểm Game Live) thuộc giáo viên.
  */
 async function fetchTeacherSubmissions(
   client: SupabaseClient,
@@ -103,7 +103,8 @@ async function fetchTeacherSubmissions(
     client
       .from("game_sessions")
       .select("id, exam_id, mode")
-      .eq("user_id", userId),
+      .eq("user_id", userId)
+      .eq("mode", "online_homework"),
   ]);
 
   const examMap = new Map<

@@ -1,4 +1,5 @@
 export const PARENT_COMMENT_PREFIX = "[NHAN_XET_PH]";
+export const PAPER_SCORE_PREFIX = "[DIEM_GIAY]";
 
 export type CommentTone = "than_thien" | "khich_le" | "trang_trong";
 
@@ -86,6 +87,79 @@ export function decodeParentCommentReason(reason: string): string {
   return reason.slice(PARENT_COMMENT_PREFIX.length).trim();
 }
 
+export interface PaperScorePayload {
+  title: string;
+  score: number;
+  examDate: string; // ISO date hoặc YYYY-MM-DD
+}
+
+/** Chuẩn hóa điểm thi giấy từ chuỗi (hỗ trợ cả dấu phẩy kiểu Việt Nam như "8,5") sang số 0..10. */
+export function parsePaperScoreValue(raw: unknown): number | null {
+  const str = String(raw ?? "")
+    .trim()
+    .replace(",", ".");
+  if (!str) return null;
+  const num = Number(str);
+  if (!Number.isFinite(num) || num < 0 || num > 10) return null;
+  return Math.round(num * 100) / 100;
+}
+
+export function encodePaperScoreReason(payload: PaperScorePayload): string {
+  const cleanTitle = payload.title.trim().replace(/\s+/g, " ").slice(0, 100);
+  const cleanScore = Math.max(0, Math.min(10, Math.round(payload.score * 100) / 100));
+  const cleanDate = payload.examDate.trim() || new Date().toISOString();
+  return `${PAPER_SCORE_PREFIX}${JSON.stringify({
+    title: cleanTitle,
+    score: cleanScore,
+    examDate: cleanDate,
+  })}`;
+}
+
+export function isPaperScoreLog(
+  log: Pick<ReportBehaviorLogRow, "points" | "reason">
+): boolean {
+  return (
+    Number(log.points) === 0 &&
+    typeof log.reason === "string" &&
+    log.reason.startsWith(PAPER_SCORE_PREFIX)
+  );
+}
+
+export function decodePaperScoreLog(
+  log: ReportBehaviorLogRow,
+  studentName: string,
+  className: string
+): ReportSubmissionRow | null {
+  if (!isPaperScoreLog(log)) return null;
+  try {
+    const raw = JSON.parse(log.reason.slice(PAPER_SCORE_PREFIX.length)) as {
+      title?: unknown;
+      score?: unknown;
+      examDate?: unknown;
+    };
+    const title = typeof raw.title === "string" ? raw.title.trim() : "";
+    const score = parsePaperScoreValue(raw.score);
+    if (!title || score === null) return null;
+    const dateRaw =
+      typeof raw.examDate === "string" && raw.examDate.trim()
+        ? raw.examDate.trim()
+        : log.created_at;
+    return {
+      id: log.id,
+      exam_id: "paper",
+      exam_title: title,
+      exam_subject: null,
+      mode: "paper_exam",
+      student_name: studentName,
+      class_name: className,
+      score,
+      submitted_at: dateRaw,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Chuẩn hóa họ tên tiếng Việt để đối chiếu bài thi Online/Game Live với danh sách lớp. */
 export function normalizeVietnamesePersonName(raw: string): string {
   return raw
@@ -124,6 +198,7 @@ export function buildClassStudentReports(params: {
   submissions: readonly ReportSubmissionRow[];
 }): StudentReportBundle[] {
   const logsByStudent = new Map<string, ReportBehaviorLogRow[]>();
+  const paperScoreLogsByStudent = new Map<string, ReportBehaviorLogRow[]>();
   const savedCommentByStudent = new Map<
     string,
     { text: string; createdAt: string }
@@ -148,14 +223,24 @@ export function buildClassStudentReports(params: {
       continue;
     }
 
+    if (isPaperScoreLog(log)) {
+      const pList = paperScoreLogsByStudent.get(log.student_id) ?? [];
+      pList.push(log);
+      paperScoreLogsByStudent.set(log.student_id, pList);
+      continue;
+    }
+
+    if (Number(log.points) === 0) continue;
+
     const list = logsByStudent.get(log.student_id) ?? [];
     list.push(log);
     logsByStudent.set(log.student_id, list);
   }
 
-  const sortedSubs = [...params.submissions].sort(
-    (a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at)
-  );
+  // Chỉ lấy điểm từ bài Thi Online (online_homework) — không gộp điểm trò chơi Game Live
+  const onlineSubmissionsOnly = params.submissions
+    .filter((s) => s.mode === "online_homework")
+    .sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at));
 
   return params.students.map((student) => {
     const stLogs = logsByStudent.get(student.id) ?? [];
@@ -184,13 +269,23 @@ export function buildClassStudentReports(params: {
     }
 
     const normalizedTarget = normalizeVietnamesePersonName(student.full_name);
-    const matchedSubs = sortedSubs.filter(
+    const matchedOnlineSubs = onlineSubmissionsOnly.filter(
       (sub) =>
         normalizeVietnamesePersonName(sub.student_name) === normalizedTarget &&
         classNameMatchesStudentClass(sub.class_name, params.className)
     );
 
-    const scores = matchedSubs.map((s) => Number(s.score) || 0);
+    const paperEntries = (paperScoreLogsByStudent.get(student.id) ?? [])
+      .map((log) =>
+        decodePaperScoreLog(log, student.full_name, params.className)
+      )
+      .filter((item): item is ReportSubmissionRow => item !== null);
+
+    const combinedExamResults = [...matchedOnlineSubs, ...paperEntries].sort(
+      (a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at)
+    );
+
+    const scores = combinedExamResults.map((s) => Number(s.score) || 0);
     const averageScore =
       scores.length > 0
         ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) /
@@ -216,11 +311,11 @@ export function buildClassStudentReports(params: {
         recentLogs: stLogs.slice(0, 12),
       },
       exams: {
-        count: matchedSubs.length,
+        count: combinedExamResults.length,
         averageScore,
         highestScore,
         lowestScore,
-        recentSubmissions: matchedSubs.slice(0, 8),
+        recentSubmissions: combinedExamResults.slice(0, 12),
       },
       savedComment: saved?.text ?? "",
       savedCommentAt: saved?.createdAt ?? null,

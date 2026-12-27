@@ -157,7 +157,7 @@ async function ParentReportLoader({
                     : "—"}
                 </p>
                 <p className="mt-0.5 text-[11px] text-teal-800/80">
-                  {bundle.exams.count} bài kiểm tra Online
+                  {bundle.exams.count} bài (Online &amp; Giấy)
                 </p>
               </div>
 
@@ -206,28 +206,42 @@ async function ParentReportLoader({
               </h2>
               {bundle.exams.recentSubmissions.length === 0 ? (
                 <p className="mt-2 rounded-xl border border-dashed border-zinc-200 bg-[#f7f8fa] px-4 py-4 text-xs text-zinc-500">
-                  Chưa có bài kiểm tra trực tuyến nào được ghi nhận.
+                  Chưa có bài kiểm tra Online hoặc thi giấy nào được ghi nhận.
                 </p>
               ) : (
                 <ul className="mt-2.5 space-y-2">
-                  {bundle.exams.recentSubmissions.map((sub) => (
-                    <li
-                      key={sub.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-[#f7f8fa] px-4 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-zinc-900">
-                          {sub.exam_title}
-                        </p>
-                        <p className="text-[11px] text-zinc-500">
-                          {formatDateVi(sub.submitted_at)}
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-lg bg-teal-100 px-3 py-1 text-sm font-extrabold text-teal-900">
-                        {Number(sub.score).toFixed(2).replace(".", ",")}đ
-                      </span>
-                    </li>
-                  ))}
+                  {bundle.exams.recentSubmissions.map((sub) => {
+                    const isPaper = sub.mode === "paper_exam";
+                    return (
+                      <li
+                        key={sub.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-zinc-100 bg-[#f7f8fa] px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                isPaper
+                                  ? "bg-indigo-50 text-indigo-700"
+                                  : "bg-teal-50 text-teal-800"
+                              }`}
+                            >
+                              {isPaper ? "Thi giấy" : "Thi Online"}
+                            </span>
+                            <p className="truncate text-sm font-bold text-zinc-900">
+                              {sub.exam_title}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-zinc-500">
+                            {formatDateVi(sub.submitted_at)}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-teal-100 px-3 py-1 text-sm font-extrabold text-teal-900">
+                          {Number(sub.score).toFixed(2).replace(".", ",")}đ
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>

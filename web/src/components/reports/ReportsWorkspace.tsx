@@ -14,11 +14,13 @@ import {
   Loader2,
   Lock,
   MessageSquareText,
+  Plus,
   Printer,
   Save,
   Search,
   Sparkles,
   Star,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Users,
@@ -28,7 +30,9 @@ import {
   COMMENT_TONE_LABELS,
   buildRuleBasedStudentComment,
   buildZaloParentMessage,
+  parsePaperScoreValue,
   type CommentTone,
+  type ReportSubmissionRow,
   type StudentReportBundle,
 } from "@/lib/reports/parentReport";
 import type { ReportClassRow } from "@/lib/reports/parentReportServer";
@@ -86,6 +90,11 @@ export function ReportsWorkspace({
 
   const [saving, setSaving] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
+  const [paperTitle, setPaperTitle] = useState("");
+  const [paperScore, setPaperScore] = useState("");
+  const [paperDate, setPaperDate] = useState("");
+  const [savingPaperScore, setSavingPaperScore] = useState(false);
+  const [deletingPaperId, setDeletingPaperId] = useState<string | null>(null);
   const [copiedZalo, setCopiedZalo] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -283,6 +292,124 @@ export function ReportsWorkspace({
     }
   }
 
+  function recalcExamDigest(subs: ReportSubmissionRow[]) {
+    const sorted = [...subs].sort(
+      (a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at)
+    );
+    const scores = sorted.map((s) => Number(s.score) || 0);
+    return {
+      count: sorted.length,
+      averageScore:
+        scores.length > 0
+          ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 100) /
+            100
+          : null,
+      highestScore:
+        scores.length > 0 ? Math.round(Math.max(...scores) * 100) / 100 : null,
+      lowestScore:
+        scores.length > 0 ? Math.round(Math.min(...scores) * 100) / 100 : null,
+      recentSubmissions: sorted.slice(0, 12),
+    };
+  }
+
+  async function handleAddPaperScore(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeBundle || savingPaperScore) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const cleanedTitle = paperTitle.trim();
+    if (cleanedTitle.length < 2) {
+      setErrorMsg("Thầy cô hãy nhập tên bài thi giấy (VD: Kiểm tra 15 phút).");
+      return;
+    }
+    const parsed = parsePaperScoreValue(paperScore);
+    if (parsed === null) {
+      setErrorMsg("Điểm số phải từ 0 đến 10 (có thể nhập 8,5 hoặc 8.5).");
+      return;
+    }
+
+    setSavingPaperScore(true);
+    try {
+      const res = await fetch("/api/reports/paper-score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId: activeBundle.student.id,
+          title: cleanedTitle,
+          score: parsed,
+          examDate: paperDate || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        entry?: ReportSubmissionRow;
+      };
+      if (!res.ok || !data.entry) {
+        setErrorMsg(data.error ?? "Không thể lưu điểm thi giấy.");
+        return;
+      }
+
+      const newEntry = data.entry;
+      setReports((prev) =>
+        prev.map((r) =>
+          r.student.id === activeBundle.student.id
+            ? {
+                ...r,
+                exams: recalcExamDigest([
+                  newEntry,
+                  ...r.exams.recentSubmissions,
+                ]),
+              }
+            : r
+        )
+      );
+      setPaperTitle("");
+      setPaperScore("");
+      setPaperDate("");
+      setSuccessMsg(
+        `Đã thêm điểm thi giấy "${newEntry.exam_title}" (${newEntry.score.toFixed(2).replace(".", ",")}đ) cho em ${activeBundle.student.full_name}.`
+      );
+    } catch {
+      setErrorMsg("Mất kết nối mạng khi lưu điểm thi giấy.");
+    } finally {
+      setSavingPaperScore(false);
+    }
+  }
+
+  async function handleDeletePaperScore(entryId: string) {
+    if (!activeBundle || deletingPaperId) return;
+    setDeletingPaperId(entryId);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/reports/paper-score?entryId=${encodeURIComponent(entryId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(data.error ?? "Không thể xóa điểm thi giấy này.");
+        return;
+      }
+      setReports((prev) =>
+        prev.map((r) =>
+          r.student.id === activeBundle.student.id
+            ? {
+                ...r,
+                exams: recalcExamDigest(
+                  r.exams.recentSubmissions.filter((s) => s.id !== entryId)
+                ),
+              }
+            : r
+        )
+      );
+    } catch {
+      setErrorMsg("Lỗi kết nối khi xóa điểm thi giấy.");
+    } finally {
+      setDeletingPaperId(null);
+    }
+  }
+
   async function handleCopyZaloMessage() {
     if (!activeBundle || !selectedClass) return;
     const message = buildZaloParentMessage({
@@ -353,9 +480,8 @@ export function ReportsWorkspace({
             Báo cáo học tập — Lớp {selectedClass.name}
           </h1>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Tự động gộp điểm sao thi đua và điểm thi Online của từng em → soạn
-            nhận xét 1 chạm → sao chép gửi Zalo hoặc gửi link phiếu cho phụ
-            huynh.
+            Tự động gộp điểm sao thi đua, điểm Thi Online và điểm thi giấy nhập
+            tay của từng em → soạn nhận xét 1 chạm → gửi Zalo phụ huynh.
           </p>
         </div>
 
@@ -673,6 +799,109 @@ export function ReportsWorkspace({
                 </div>
               </div>
 
+              {/* Khung nhập điểm thi giấy bổ sung (kết hợp cùng điểm Thi Online) */}
+              <div className="bento-card print:hidden space-y-3.5 p-5">
+                <div>
+                  <h2 className="text-sm font-bold text-zinc-900">
+                    Điểm kiểm tra của {activeBundle.student.full_name} (Thi
+                    Online &amp; Thi giấy)
+                  </h2>
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    Điểm từ bài <strong>Thi Online</strong> tự động đổ về (không
+                    tính điểm Game chơi vui). Nếu em làm bài{" "}
+                    <strong>thi giấy</strong>, thầy cô nhập thêm tại đây để tính
+                    vào điểm TB trên phiếu phụ huynh.
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={handleAddPaperScore}
+                  className="grid gap-2.5 rounded-xl border border-zinc-200 bg-[#f7f8fa] p-3 sm:grid-cols-12"
+                >
+                  <input
+                    type="text"
+                    aria-label="Tên bài kiểm tra thi giấy"
+                    maxLength={100}
+                    value={paperTitle}
+                    onChange={(e) => setPaperTitle(e.target.value)}
+                    placeholder="Tên bài thi giấy (VD: Kiểm tra 15 phút Toán)"
+                    className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 outline-none focus:border-teal-500 sm:col-span-5"
+                  />
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Điểm thi giấy (0 đến 10)"
+                    value={paperScore}
+                    onChange={(e) => setPaperScore(e.target.value)}
+                    placeholder="Điểm (VD: 8,5)"
+                    className="min-h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-bold text-zinc-900 outline-none focus:border-teal-500 sm:col-span-2"
+                  />
+                  <input
+                    type="date"
+                    aria-label="Ngày kiểm tra (tùy chọn)"
+                    value={paperDate}
+                    onChange={(e) => setPaperDate(e.target.value)}
+                    className="min-h-10 rounded-xl border border-zinc-200 bg-white px-2.5 text-xs text-zinc-700 outline-none focus:border-teal-500 sm:col-span-3"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingPaperScore}
+                    className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl bg-zinc-900 px-3 text-xs font-bold text-white transition hover:bg-zinc-800 disabled:opacity-50 sm:col-span-2"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {savingPaperScore ? "Lưu..." : "Thêm"}
+                  </button>
+                </form>
+
+                {activeBundle.exams.recentSubmissions.length > 0 && (
+                  <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-100">
+                    {activeBundle.exams.recentSubmissions.map((sub) => {
+                      const isPaper = sub.mode === "paper_exam";
+                      return (
+                        <li
+                          key={sub.id}
+                          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                isPaper
+                                  ? "bg-indigo-50 text-indigo-700"
+                                  : "bg-teal-50 text-teal-800"
+                              }`}
+                            >
+                              {isPaper ? "Thi giấy" : "Thi Online"}
+                            </span>
+                            <span className="truncate font-semibold text-zinc-800">
+                              {sub.exam_title}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="font-extrabold text-teal-800">
+                              {Number(sub.score).toFixed(2).replace(".", ",")}đ
+                            </span>
+                            {isPaper && (
+                              <button
+                                type="button"
+                                disabled={deletingPaperId === sub.id}
+                                onClick={() =>
+                                  void handleDeletePaperScore(sub.id)
+                                }
+                                title="Xóa điểm thi giấy này"
+                                aria-label={`Xóa điểm thi giấy ${sub.exam_title}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
               {/* Khung Link phiếu công khai gửi Zalo (Khóa gói Free / Mở gói Pro-Admin) */}
               <div className="bento-card print:hidden p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -816,8 +1045,8 @@ export function ReportsWorkspace({
                     </p>
                     <p className="mt-0.5 text-[11px] text-teal-800/80">
                       {activeBundle.exams.count > 0
-                        ? `Từ ${activeBundle.exams.count} bài thi Online / Live`
-                        : "Chưa có bài nộp khớp tên"}
+                        ? `Từ ${activeBundle.exams.count} bài Thi Online & Thi giấy`
+                        : "Chưa có bài kiểm tra nào"}
                     </p>
                   </div>
 
@@ -866,20 +1095,33 @@ export function ReportsWorkspace({
                     </h4>
                     {activeBundle.exams.recentSubmissions.length === 0 ? (
                       <p className="mt-2 text-xs text-zinc-500">
-                        Chưa có điểm bài thi Online / Game Live của em.
+                        Chưa có điểm bài Thi Online hoặc Thi giấy của em.
                       </p>
                     ) : (
                       <ul className="mt-2.5 space-y-2 text-xs">
                         {activeBundle.exams.recentSubmissions
-                          .slice(0, 5)
+                          .slice(0, 6)
                           .map((sub) => (
                             <li
                               key={sub.id}
                               className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-zinc-100"
                             >
-                              <span className="truncate font-semibold text-zinc-800">
-                                {sub.exam_title}
-                              </span>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                                    sub.mode === "paper_exam"
+                                      ? "bg-indigo-50 text-indigo-700"
+                                      : "bg-teal-50 text-teal-800"
+                                  }`}
+                                >
+                                  {sub.mode === "paper_exam"
+                                    ? "Giấy"
+                                    : "Online"}
+                                </span>
+                                <span className="truncate font-semibold text-zinc-800">
+                                  {sub.exam_title}
+                                </span>
+                              </div>
                               <span className="shrink-0 font-extrabold text-teal-700">
                                 {Number(sub.score).toFixed(2).replace(".", ",")}
                                 đ

@@ -590,6 +590,14 @@ export function BehaviorBoard({
           </button>
 
           <Link
+            href={`/reports?classId=${encodeURIComponent(classInfo.id)}`}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 text-xs font-bold text-teal-800 transition hover:bg-teal-100"
+          >
+            <Award className="h-4 w-4 text-teal-700" />
+            Phiếu Zalo PH
+          </Link>
+
+          <Link
             href={`/classes?classId=${encodeURIComponent(classInfo.id)}`}
             className="desk-button text-xs"
           >

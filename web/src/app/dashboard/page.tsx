@@ -508,24 +508,30 @@ async function DashboardContent() {
               </div>
             </section>
 
-            {/* Phân hệ tương tác sắp tới */}
+            {/* Phân hệ tương tác & báo cáo phụ huynh */}
             <section className="grid gap-4 sm:grid-cols-2">
-              <div className="bento-card flex items-start gap-3.5 p-4">
+              <Link
+                href="/exams"
+                className="bento-card flex items-start gap-3.5 p-4 transition hover:border-orange-200 hover:bg-orange-50/30"
+              >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
                   <Gamepad2 className="h-5 w-5" />
                 </div>
                 <div>
                   <p className="text-sm font-bold text-zinc-900">
-                    Game Live QR &amp; Vòng quay Tivi
+                    Game Live QR, Tivi &amp; Thi Online
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                    Giai đoạn 2: Biến bộ câu hỏi thành trò chơi trực tiếp trên
-                    lớp hoặc bài kiểm tra online tự chấm.
+                    Mở bộ câu hỏi để chiếu Tivi kèm vòng quay, mở phòng Game
+                    Live QR hoặc giao bài thi Online tự chấm.
                   </p>
                 </div>
-              </div>
+              </Link>
 
-              <div className="bento-card flex items-start gap-3.5 p-4">
+              <Link
+                href="/reports"
+                className="bento-card flex items-start gap-3.5 p-4 transition hover:border-teal-200 hover:bg-teal-50/30"
+              >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
                   <Award className="h-5 w-5" />
                 </div>
@@ -534,11 +540,11 @@ async function DashboardContent() {
                     Bảng sao Thi đua &amp; Phiếu Zalo
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                    Giai đoạn 3: Chấm sao phát biểu 1 chạm và xuất phiếu nhận
-                    xét cá nhân hóa gửi phụ huynh.
+                    Tổng hợp sao thi đua + điểm thi, nhờ AI gợi ý lời nhận xét
+                    và sao chép/tạo link gửi Zalo phụ huynh.
                   </p>
                 </div>
-              </div>
+              </Link>
             </section>
           </div>
 

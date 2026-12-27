@@ -9,7 +9,6 @@ import {
   BookOpenCheck,
   Crown,
   FileSpreadsheet,
-  Gamepad2,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -26,7 +25,7 @@ export interface AppShellProps {
   role?: "teacher" | "admin";
   plan: "free" | "pro";
   aiCredits: number;
-  activePath: "/dashboard" | "/classes" | "/exams";
+  activePath: "/dashboard" | "/classes" | "/exams" | "/reports";
   pageTitle?: string;
   /** Focus Mode: tự ẩn sidebar mặc định (dùng cho trang Soạn Ma trận để bảng rộng tối đa) */
   focusMode?: boolean;
@@ -37,11 +36,11 @@ const PRIMARY_NAV = [
   { href: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
   { href: "/classes", label: "Lớp học & Học sinh", icon: Users },
   { href: "/exams", label: "Đề thi & Ma trận", icon: FileSpreadsheet },
+  { href: "/reports", label: "Phiếu & Phụ huynh", icon: Award },
 ] as const;
 
 const UPCOMING_NAV = [
-  { label: "Game Live & Tivi", stage: "GĐ 2", icon: Gamepad2 },
-  { label: "Thi đua & Phụ huynh", stage: "GĐ 3", icon: Award },
+  { label: "Nâng cấp & VietQR", stage: "Bước 3.3", icon: Crown },
 ] as const;
 
 function getInitials(name: string, email: string): string {

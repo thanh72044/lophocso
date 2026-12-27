@@ -330,3 +330,93 @@ Quy định:
   return { question: valid, tokensUsed };
 }
 
+export interface GenerateStudentCommentParams {
+  studentName: string;
+  className: string;
+  grade: string;
+  teacherName: string;
+  totalStars: number;
+  positiveCount: number;
+  negativeCount: number;
+  positiveReasons: readonly string[];
+  negativeReasons: readonly string[];
+  examCount: number;
+  averageScore: number | null;
+  recentExamLines: readonly string[];
+  tone: "than_thien" | "khich_le" | "trang_trong";
+  extraNote?: string;
+}
+
+/**
+ * Gọi Gemini tạo lời nhận xét học sinh cá nhân hóa, chân thành và chuẩn mực sư phạm để gửi Zalo Phụ huynh.
+ */
+export async function generateStudentCommentWithGemini(
+  params: GenerateStudentCommentParams
+): Promise<{ comment: string; tokensUsed: number }> {
+  const ai = getGeminiClient();
+
+  const toneGuide =
+    params.tone === "trang_trong"
+      ? "Giọng văn trang trọng, chuẩn mực sư phạm, rõ ràng."
+      : params.tone === "khich_le"
+        ? "Giọng văn ấm áp, khích lệ tinh thần, nhấn mạnh điểm mạnh trước rồi góp ý nhẹ nhàng."
+        : "Giọng văn thân thiện, gần gũi như giáo viên chủ nhiệm/bộ môn nhắn tin Zalo cho phụ huynh.";
+
+  const examSummary =
+    params.examCount > 0 && params.averageScore !== null
+      ? `Đã làm ${params.examCount} bài kiểm tra, điểm trung bình ${params.averageScore.toFixed(2)}/10. Chi tiết gần nhất: ${params.recentExamLines.slice(0, 4).join("; ") || "không có"}.`
+      : "Chưa có dữ liệu điểm bài kiểm tra Online gần đây.";
+
+  const behaviorSummary = `Tổng sao thi đua hiện tại: ${params.totalStars} sao (${params.positiveCount} lượt khen thưởng, ${params.negativeCount} lượt nhắc nhở). Khen thưởng gần đây: ${params.positiveReasons.join(", ") || "chưa ghi nhận"}. Cần khắc phục: ${params.negativeReasons.join(", ") || "không có"}.`;
+
+  const prompt = [
+    "Bạn là giáo viên Việt Nam giàu kinh nghiệm. Hãy viết ĐÚNG 1 đoạn nhận xét cá nhân hóa ngắn gọn (3 đến 5 câu, khoảng 65-115 từ) để gửi qua Zalo cho phụ huynh của học sinh dưới đây.",
+    toneGuide,
+    "QUY TẮC BẮT BUỘC:",
+    "- Viết bằng tiếng Việt tự nhiên, chân thành, không dùng ký hiệu Markdown (không dùng **, #, gạch đầu dòng).",
+    "- Nêu cụ thể dữ liệu điểm số / thi đua thực tế nếu có, KHÔNG bịa đặt thành tích không có trong dữ liệu.",
+    "- Có 1 lời khuyên ngắn gọn, thiết thực để phụ huynh phối hợp cùng con ở nhà.",
+    "- Chỉ trả về trực tiếp đoạn văn nhận xét, không thêm tiêu đề hay giải thích thừa.",
+    "",
+    `Học sinh: ${params.studentName}`,
+    `Lớp: ${params.className}${params.grade ? ` (${params.grade})` : ""}`,
+    params.teacherName ? `Giáo viên: ${params.teacherName}` : "",
+    `Thi đua: ${behaviorSummary}`,
+    `Học tập: ${examSummary}`,
+    params.extraNote?.trim()
+      ? `Ghi chú riêng của giáo viên: ${params.extraNote.trim()}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  let lastErr: unknown = null;
+  for (const candidate of GEMINI_MODEL_CANDIDATES) {
+    try {
+      const response = await ai.models.generateContent({
+        model: candidate.model,
+        contents: prompt,
+        config: {
+          temperature: 0.7,
+          thinkingConfig: { thinkingLevel: candidate.thinkingLevel },
+        },
+      });
+
+      const text = (response.text ?? "").trim().replace(/^["']|["']$/g, "");
+      if (!text || text.length < 20) {
+        throw new Error("AI trả về nội dung nhận xét quá ngắn.");
+      }
+
+      const tokensUsed = Number(response.usageMetadata?.totalTokenCount ?? 0);
+      return {
+        comment: text.slice(0, 1400),
+        tokensUsed: Number.isFinite(tokensUsed) ? tokensUsed : 0,
+      };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  throw formatGeminiError(lastErr);
+}
+

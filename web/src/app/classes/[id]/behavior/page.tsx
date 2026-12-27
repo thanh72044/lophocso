@@ -78,6 +78,7 @@ async function ClassBehaviorContent({
       .select("id, student_id, points, reason, created_at")
       .eq("user_id", user.id)
       .in("student_id", studentIds)
+      .neq("points", 0)
       .order("created_at", { ascending: false })
       .limit(150);
     logs = (logRows as BehaviorLogRow[] | null) ?? [];

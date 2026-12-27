@@ -2,14 +2,14 @@
 
 > Cập nhật file này cuối mỗi buổi làm việc để cửa sổ chat mới nắm đúng trạng thái hiện tại.
 
-**Cập nhật lần cuối:** 2026-12-26
-**Giai đoạn hiện tại:** **Giai đoạn 3 (Thi đua, Báo cáo Phụ huynh & Thanh toán VietQR)** — Đã hoàn tất trọn vẹn **Bước 3.1 (Bảng Sao Thi đua Hàng ngày 1 chạm `/classes/[id]/behavior`)**. Sẵn sàng sang **Bước 3.2 (Phiếu Nhận xét AI & Link gửi Zalo Phụ huynh `/reports`)**.
+**Cập nhật lần cuối:** 2026-12-27
+**Giai đoạn hiện tại:** **Giai đoạn 3 (Thi đua, Báo cáo Phụ huynh & Thanh toán VietQR)** — Đã hoàn tất **Bước 3.1 (Bảng sao Thi đua 1 chạm Optimistic UI + Nhật ký tách 2 cột Cộng/Trừ điểm — commit `3587904`)** và **Bước 3.2 (Phiếu Nhận xét AI & Link gửi Zalo Phụ huynh `/reports` + `/parent/[shareCode]`)**. Chỉ còn **Bước 3.3 (Trang Nâng cấp Gói & Thanh toán VietQR Tự động `/pricing` + `/api/webhooks/sepay`)** là chốt trọn bộ `PLAN.md`.
 
-**Handoff ngắn:** Đã hoàn tất **Bước 3.1 — Bảng Sao Thi đua Hàng ngày (`/classes/[id]/behavior` — 0đ AI, không cần migration SQL)** (sau khi hoàn thiện xong Giai đoạn 2 và sửa triệt để dropdown chọn Lớp/Tổ + popup đóng nhận bài trên `/test/[shareCode]` ở commit `a066df8` & `3821ac1`):
-1. `web/src/lib/classes/behavior.ts`: Bộ 9 mẫu chấm sao chuẩn lớp học Việt Nam (3 nút chạm nhanh trên thẻ học sinh: `+1 Phát biểu`, `+2 Trực nhật`, `-1 Quên bài` + 6 mẫu mở rộng & lý do tùy chỉnh `-10..+10`), hàm tính tổng sao, biến động hôm nay theo múi giờ Việt Nam (UTC+7), Top 3 học sinh & bảng xếp hạng Tổ.
-2. API `/api/classes/[id]/behavior` (`GET`, `POST` hỗ trợ chấm 1 HS / cả Tổ / nhiều HS cùng lúc và cập nhật `students.total_stars`, `DELETE` hoàn tác 1 lượt chấm nhầm và tự trừ ngược lại `students.total_stars`).
-3. Giao diện `/classes/[id]/behavior` (`BehaviorBoard.tsx`): Thiết kế tối ưu bấm 1 chạm trên điện thoại & máy tính, chuyển nhanh giữa các lớp, **cộng nhanh +1/+2 cho cả Tổ 1 chạm**, chế độ **Chấm nhiều HS đồng loạt**, thanh thông báo kèm nút **Hoàn tác (Undo)** tức thì, cột **Nhật ký thi đua** có hoàn tác từng dòng, cùng lối tắt 1 chạm **Bảng sao Thi đua** trên `/classes` và **Chấm sao** trên `/dashboard`.
-4. **Bước kế tiếp:** Triển khai **Bước 3.2 — Phiếu Nhận xét & Link gửi Zalo Phụ huynh (`/reports` + trang công khai `/parent/[shareCode]` + AI gợi ý nhận xét cá nhân hóa)**. Workflow Cline/context vẫn giữ tại `.cline/HANDOFF.md` và `.cline/rules/cline-reliability.md`.
+**Handoff ngắn:** Đã hoàn tất **Bước 3.2 — Phiếu Nhận xét AI & Link gửi Zalo Phụ huynh (không cần migration SQL)**:
+1. `web/src/lib/reports/parentReport.ts` + `parentReportServer.ts`: Tự tổng hợp sao thi đua, nhật ký khen/nhắc và đối chiếu điểm bài thi Online/Game Live theo họ tên + lớp của từng học sinh; hỗ trợ **tạo mẫu nhận xét nhanh 0đ AI** theo 3 giọng văn (`Thân thiện`, `Khích lệ`, `Trang trọng`), định dạng tin nhắn Zalo 1 chạm, và lưu lời nhận xét từng em vào `behavior_logs` (`points = 0`, tiền tố `[NHAN_XET_PH]`, đã lọc `.neq("points", 0)` ở Bảng sao).
+2. API `POST /api/ai/student-comment` (gọi Gemini tạo nhận xét cá nhân hóa, trừ 1 lượt AI qua `consumeAiCredit` / miễn phí với Admin, tự lưu vào DB) và `POST /api/reports/comment` (lưu chỉnh sửa 0đ AI).
+3. Trang quản lý `/reports` (`ReportsWorkspace.tsx`) + trang công khai Phụ huynh `/parent/[shareCode]` (không cần đăng nhập, tối ưu xem trên Zalo điện thoại, **khóa link điện tử đối với gói Free & mở cho Pro/Admin** đúng quy tắc Freemium, vẫn hỗ trợ sao chép tin nhắn Zalo & In/Lưu PDF miễn phí); gắn lối tắt **Phiếu & Phụ huynh** lên Sidebar (`AppShell.tsx`), Dashboard và Bảng sao.
+4. Xác minh 2026-12-27: `npm test` **128/128 đạt** (thêm 4 nhóm test mới trong `tests/parent-reports.test.mjs`), `npm run lint` (0 lỗi, 0 cảnh báo), `npm run build` (32/32 route), `npx tsc --noEmit --incremental false` (0 lỗi). **Bước kế tiếp:** Triển khai **Bước 3.3 — Trang Nâng cấp Gói & Thanh toán VietQR Tự động (`/pricing` + `/api/webhooks/sepay`)**. Workflow Cline/context vẫn giữ tại `.cline/HANDOFF.md` và `.cline/rules/cline-reliability.md`.
 
 ---
 

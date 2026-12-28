@@ -19,6 +19,7 @@ import {
   BILLING_PACKAGES,
   formatVnd,
   getBillingPackage,
+  getPackageComparisonRows,
   type BankTransferConfig,
   type BillingPackageType,
   type PaymentOrderRow,
@@ -70,6 +71,8 @@ export function PricingWorkspace({
   const [creatingPkg, setCreatingPkg] = useState<BillingPackageType | null>(
     null
   );
+  const [previewPkgId, setPreviewPkgId] =
+    useState<BillingPackageType>("pro_semester");
   const [checkout, setCheckout] = useState<ActiveCheckout | null>(null);
   const [checkingOrder, setCheckingOrder] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -304,12 +307,15 @@ export function PricingWorkspace({
       >
         {BILLING_PACKAGES.map((pkg) => {
           const isBusy = creatingPkg === pkg.id;
+          const isPreviewed = previewPkgId === pkg.id;
           return (
             <article
               key={pkg.id}
+              onMouseEnter={() => setPreviewPkgId(pkg.id)}
+              onFocus={() => setPreviewPkgId(pkg.id)}
               className={`pricing-card group flex flex-col justify-between p-5 ${
                 pkg.popular ? "pricing-card-popular" : ""
-              }`}
+              } ${isPreviewed && !pkg.popular ? "border-teal-400/90" : ""}`}
             >
               {/* Thanh nhấn màu chạy ngang trên đỉnh thẻ khi di chuột vào */}
               <span aria-hidden="true" className="pricing-card-bar" />
@@ -379,63 +385,91 @@ export function PricingWorkspace({
         })}
       </section>
 
-      {/* So sánh nhanh Miễn phí vs Pro */}
-      <section className="bento-card p-5">
-        <h2 className="text-sm font-bold text-zinc-900">
-          So sánh quyền lợi Gói Miễn phí (0đ) và Gói Pro
-        </h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[540px] text-left text-xs">
-            <thead className="border-b border-zinc-100 text-zinc-500">
-              <tr>
-                <th className="py-2.5 pr-4 font-semibold">Tính năng</th>
-                <th className="px-4 py-2.5 font-semibold">Miễn phí (0đ)</th>
-                <th className="px-4 py-2.5 font-bold text-teal-800">
-                  Gói Pro
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 text-zinc-700">
-              <tr>
-                <td className="py-2.5 pr-4 font-medium">
-                  Quản lý Lớp &amp; Học sinh
-                </td>
-                <td className="px-4 py-2.5">Tối đa 1 lớp / 20 HS</td>
-                <td className="px-4 py-2.5 font-bold text-teal-800">
-                  Không giới hạn lớp · 60 HS/lớp
-                </td>
-              </tr>
-              <tr>
-                <td className="py-2.5 pr-4 font-medium">
-                  Trộn mã đề &amp; Xuất Word
-                </td>
-                <td className="px-4 py-2.5">2 mã đề (có watermark nhỏ)</td>
-                <td className="px-4 py-2.5 font-bold text-teal-800">
-                  4–12 mã đề sạch, không watermark
-                </td>
-              </tr>
-              <tr>
-                <td className="py-2.5 pr-4 font-medium">
-                  Phòng Game Live QR
-                </td>
-                <td className="px-4 py-2.5">Tối đa 15 học sinh</td>
-                <td className="px-4 py-2.5 font-bold text-teal-800">
-                  Tối đa 60 học sinh
-                </td>
-              </tr>
-              <tr>
-                <td className="py-2.5 pr-4 font-medium">
-                  Xuất Excel bảng điểm &amp; Link Zalo Phụ huynh
-                </td>
-                <td className="px-4 py-2.5 text-zinc-400">Đã khóa</td>
-                <td className="px-4 py-2.5 font-bold text-teal-800">
-                  Mở khóa toàn bộ
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {/* So sánh linh hoạt: tự đổi nội dung theo gói đang trỏ chuột / chọn */}
+      {(() => {
+        const previewPkg =
+          getBillingPackage(previewPkgId) ?? BILLING_PACKAGES[2];
+        const rows = getPackageComparisonRows(previewPkg);
+        return (
+          <section
+            aria-label="So sánh quyền lợi theo gói đang chọn"
+            className="bento-card p-5 transition-colors duration-200"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-zinc-900">
+                  So sánh quyền lợi: Miễn phí (0đ) vs{" "}
+                  <span className="text-teal-700">
+                    {previewPkg.name} ({formatVnd(previewPkg.amountVnd)})
+                  </span>
+                </h2>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  Rê chuột vào từng thẻ gói phía trên hoặc bấm chọn nhanh bên
+                  cạnh để xem chi tiết so sánh của gói đó.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-zinc-200 bg-[#f7f8fa] p-1">
+                {BILLING_PACKAGES.map((pkg) => {
+                  const active = pkg.id === previewPkg.id;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onMouseEnter={() => setPreviewPkgId(pkg.id)}
+                      onClick={() => setPreviewPkgId(pkg.id)}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        active
+                          ? "bg-teal-600 text-white shadow-2xs"
+                          : "text-zinc-600 hover:bg-white hover:text-zinc-900"
+                      }`}
+                    >
+                      {pkg.name.replace("Gói ", "")}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-3.5 overflow-x-auto">
+              <table className="w-full min-w-[540px] text-left text-xs">
+                <thead className="border-b border-zinc-100 text-zinc-500">
+                  <tr>
+                    <th className="py-2.5 pr-4 font-semibold">Tính năng</th>
+                    <th className="px-4 py-2.5 font-semibold">
+                      Miễn phí (0đ)
+                    </th>
+                    <th className="px-4 py-2.5 font-bold text-teal-800">
+                      {previewPkg.name}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 text-zinc-700">
+                  {rows.map((row) => (
+                    <tr key={row.feature} className="hover:bg-[#f7f8fa]/70">
+                      <td className="py-2.5 pr-4 font-medium text-zinc-800">
+                        {row.feature}
+                      </td>
+                      <td className="px-4 py-2.5 text-zinc-500">
+                        {row.freeValue}
+                      </td>
+                      <td
+                        className={`px-4 py-2.5 ${
+                          row.highlighted
+                            ? "font-bold text-teal-800"
+                            : "font-medium text-zinc-500"
+                        }`}
+                      >
+                        {row.selectedValue}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Lịch sử đơn hàng thanh toán */}
       <section className="bento-card overflow-hidden">

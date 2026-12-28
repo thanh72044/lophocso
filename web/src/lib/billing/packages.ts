@@ -142,6 +142,117 @@ export function formatVnd(amount: number): string {
   return `${safe.toLocaleString("vi-VN")}đ`;
 }
 
+export interface PackageComparisonRow {
+  feature: string;
+  freeValue: string;
+  selectedValue: string;
+  highlighted?: boolean;
+}
+
+/**
+ * Tạo bảng so sánh động giữa Gói Miễn phí (0đ) và đúng gói người dùng đang trỏ / chọn.
+ */
+export function getPackageComparisonRows(
+  pkg: BillingPackageDef
+): PackageComparisonRow[] {
+  const costSummary = !pkg.durationDays
+    ? `${formatVnd(pkg.amountVnd)} · Lượt AI không hết hạn`
+    : pkg.id === "pro_semester"
+      ? `${formatVnd(pkg.amountVnd)} / ${pkg.durationDays} ngày (~${formatVnd(Math.round(pkg.amountVnd / 5))}/tháng)`
+      : pkg.id === "pro_year"
+        ? `${formatVnd(pkg.amountVnd)} / ${pkg.durationDays} ngày (~${formatVnd(Math.round(pkg.amountVnd / 12))}/tháng)`
+        : `${formatVnd(pkg.amountVnd)} / ${pkg.durationDays} ngày`;
+
+  if (!pkg.grantsPro) {
+    return [
+      {
+        feature: "Chi phí & Thời hạn",
+        freeValue: "0đ · Dùng thử",
+        selectedValue: costSummary,
+        highlighted: true,
+      },
+      {
+        feature: "Lượt gọi AI (Sinh câu, Đổi số, Nhận xét)",
+        freeValue: "5 lượt tặng lần đầu",
+        selectedValue: `+${pkg.aiCreditsBonus} lượt AI (cộng dồn, không hết hạn)`,
+        highlighted: true,
+      },
+      {
+        feature: "Quản lý Lớp & Học sinh",
+        freeValue: "Tối đa 1 lớp / 20 HS",
+        selectedValue: "Giữ nguyên theo gói tài khoản hiện tại",
+        highlighted: false,
+      },
+      {
+        feature: "Trộn mã đề & Xuất Word",
+        freeValue: "2 mã đề (có watermark nhỏ)",
+        selectedValue: "Giữ nguyên theo gói tài khoản hiện tại",
+        highlighted: false,
+      },
+      {
+        feature: "Phòng Game Live QR",
+        freeValue: "Tối đa 15 học sinh",
+        selectedValue: "Giữ nguyên theo gói tài khoản hiện tại",
+        highlighted: false,
+      },
+      {
+        feature: "Xuất Excel bảng điểm & Link Zalo Phụ huynh",
+        freeValue: "Đã khóa",
+        selectedValue: "Mở khóa khi đăng ký Gói Pro",
+        highlighted: false,
+      },
+    ];
+  }
+
+  return [
+    {
+      feature: "Chi phí & Thời hạn",
+      freeValue: "0đ · Dùng thử",
+      selectedValue: costSummary,
+      highlighted: true,
+    },
+    {
+      feature: "Lượt gọi AI (Sinh câu, Đổi số, Nhận xét)",
+      freeValue: "5 lượt tặng lần đầu",
+      selectedValue: `Tặng kèm +${pkg.aiCreditsBonus} lượt AI`,
+      highlighted: true,
+    },
+    {
+      feature: "Quản lý Lớp & Học sinh",
+      freeValue: "Tối đa 1 lớp / 20 HS",
+      selectedValue: "Không giới hạn lớp · 60 HS/lớp",
+      highlighted: true,
+    },
+    {
+      feature: "Trộn mã đề & Xuất Word",
+      freeValue: "2 mã đề (có watermark nhỏ)",
+      selectedValue: "4–12 mã đề sạch, không watermark",
+      highlighted: true,
+    },
+    {
+      feature: "Phòng Game Live QR",
+      freeValue: "Tối đa 15 học sinh",
+      selectedValue: "Tối đa 60 học sinh",
+      highlighted: true,
+    },
+    {
+      feature: "Xuất Excel bảng điểm & Link Zalo Phụ huynh",
+      freeValue: "Đã khóa",
+      selectedValue: "Mở khóa toàn bộ",
+      highlighted: true,
+    },
+    {
+      feature: "Hỗ trợ & Cập nhật mẫu Bộ GD&ĐT",
+      freeValue: "Cơ bản",
+      selectedValue:
+        pkg.id === "pro_year"
+          ? "Ưu tiên cao nhất suốt năm học"
+          : "Ưu tiên hỗ trợ kỹ thuật",
+      highlighted: true,
+    },
+  ];
+}
+
 /** Sinh mã đơn thanh toán ngắn gọn, không dấu/khoảng trắng để ngân hàng không cắt nội dung CK. */
 export function generateOrderCode(nowDate: Date = new Date()): string {
   const yy = String(nowDate.getUTCFullYear()).slice(-2);

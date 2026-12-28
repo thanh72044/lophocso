@@ -214,5 +214,27 @@ test("SSR render PricingWorkspace hiển thị đầy đủ 4 gói, so sánh quy
   assert.ok(html.includes("Gói Pro Năm Học"));
   assert.ok(html.includes("LHS261228AABBCC"));
   assert.ok(html.includes("Mở mã QR"));
+  assert.ok(html.includes("So sánh quyền lợi: Miễn phí (0đ) vs"));
+
+  // Kiểm tra getPackageComparisonRows phân biệt đúng gói nạp lượt AI vs gói Pro
+  const creditsRows = billingLib.getPackageComparisonRows(
+    billingLib.getBillingPackage("credits_20")
+  );
+  assert.ok(
+    creditsRows.some((r) => r.selectedValue.includes("+20 lượt AI"))
+  );
+  assert.ok(
+    creditsRows.some((r) =>
+      r.selectedValue.includes("Giữ nguyên theo gói tài khoản hiện tại")
+    )
+  );
+
+  const yearRows = billingLib.getPackageComparisonRows(
+    billingLib.getBillingPackage("pro_year")
+  );
+  assert.ok(yearRows.some((r) => r.selectedValue.includes("+600 lượt AI")));
+  assert.ok(
+    yearRows.some((r) => r.selectedValue.includes("Ưu tiên cao nhất"))
+  );
 });
 

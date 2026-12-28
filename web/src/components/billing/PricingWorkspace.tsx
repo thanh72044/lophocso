@@ -307,20 +307,30 @@ export function PricingWorkspace({
           return (
             <article
               key={pkg.id}
-              className={`bento-card relative flex flex-col justify-between p-5 ${
+              className={`bento-card group relative flex flex-col justify-between overflow-hidden p-5 transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
                 pkg.popular
-                  ? "border-teal-500 ring-2 ring-teal-500/20"
-                  : ""
+                  ? "border-teal-500 ring-2 ring-teal-500/20 hover:border-teal-600 hover:shadow-teal-600/15 hover:ring-teal-500/35"
+                  : "hover:border-teal-400 hover:shadow-zinc-900/10 hover:ring-2 hover:ring-teal-500/15"
               }`}
             >
+              {/* Thanh nhấn màu mảnh trên đỉnh thẻ sáng lên khi di chuột vào */}
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-500 via-emerald-400 to-teal-600 transition-opacity duration-300 ${
+                  pkg.popular
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100"
+                }`}
+              />
+
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-extrabold text-zinc-900">
+                  <h2 className="text-base font-extrabold text-zinc-900 transition-colors duration-200 group-hover:text-teal-800">
                     {pkg.name}
                   </h2>
                   {pkg.badge && (
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-transform duration-200 group-hover:scale-105 ${
                         pkg.popular
                           ? "bg-teal-600 text-white"
                           : "bg-orange-50 text-orange-700"
@@ -335,8 +345,8 @@ export function PricingWorkspace({
                   {pkg.tagline}
                 </p>
 
-                <div className="mt-4 flex items-baseline gap-1.5 border-b border-zinc-100 pb-4">
-                  <span className="text-3xl font-extrabold tracking-tight text-zinc-900">
+                <div className="mt-4 flex items-baseline gap-1.5 border-b border-zinc-100 pb-4 transition-colors duration-200 group-hover:border-teal-100">
+                  <span className="text-3xl font-extrabold tracking-tight text-zinc-900 transition-colors duration-200 group-hover:text-teal-700">
                     {formatVnd(pkg.amountVnd)}
                   </span>
                   <span className="text-xs font-medium text-zinc-500">
@@ -349,7 +359,7 @@ export function PricingWorkspace({
                 <ul className="mt-4 space-y-2.5 text-xs leading-5 text-zinc-700">
                   {pkg.highlights.map((line) => (
                     <li key={line} className="flex items-start gap-2">
-                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600 transition-transform duration-200 group-hover:scale-110" />
                       <span>{line}</span>
                     </li>
                   ))}
@@ -360,16 +370,16 @@ export function PricingWorkspace({
                 type="button"
                 disabled={Boolean(creatingPkg)}
                 onClick={() => void handleSelectPackage(pkg.id)}
-                className={`mt-6 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold shadow-xs transition disabled:opacity-50 ${
+                className={`mt-6 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold shadow-xs transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                   pkg.popular
-                    ? "bg-teal-600 text-white hover:bg-teal-700"
-                    : "bg-zinc-900 text-white hover:bg-zinc-800"
+                    ? "bg-teal-600 text-white hover:bg-teal-700 group-hover:shadow-md group-hover:shadow-teal-600/25"
+                    : "bg-zinc-900 text-white group-hover:bg-teal-600 group-hover:shadow-md group-hover:shadow-teal-600/20 hover:bg-teal-700"
                 }`}
               >
                 {isBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <QrCode className="h-4 w-4" />
+                  <QrCode className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />
                 )}
                 {isBusy ? "Đang tạo mã VietQR..." : "Thanh toán VietQR"}
               </button>

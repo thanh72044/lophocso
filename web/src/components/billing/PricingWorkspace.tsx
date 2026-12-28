@@ -307,21 +307,12 @@ export function PricingWorkspace({
           return (
             <article
               key={pkg.id}
-              className={`bento-card group relative flex flex-col justify-between overflow-hidden p-5 transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
-                pkg.popular
-                  ? "border-teal-500 ring-2 ring-teal-500/20 hover:border-teal-600 hover:shadow-teal-600/15 hover:ring-teal-500/35"
-                  : "hover:border-teal-400 hover:shadow-zinc-900/10 hover:ring-2 hover:ring-teal-500/15"
+              className={`pricing-card group flex flex-col justify-between p-5 ${
+                pkg.popular ? "pricing-card-popular" : ""
               }`}
             >
-              {/* Thanh nhấn màu mảnh trên đỉnh thẻ sáng lên khi di chuột vào */}
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-teal-500 via-emerald-400 to-teal-600 transition-opacity duration-300 ${
-                  pkg.popular
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100"
-                }`}
-              />
+              {/* Thanh nhấn màu chạy ngang trên đỉnh thẻ khi di chuột vào */}
+              <span aria-hidden="true" className="pricing-card-bar" />
 
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -345,8 +336,8 @@ export function PricingWorkspace({
                   {pkg.tagline}
                 </p>
 
-                <div className="mt-4 flex items-baseline gap-1.5 border-b border-zinc-100 pb-4 transition-colors duration-200 group-hover:border-teal-100">
-                  <span className="text-3xl font-extrabold tracking-tight text-zinc-900 transition-colors duration-200 group-hover:text-teal-700">
+                <div className="mt-4 flex items-baseline gap-1.5 border-b border-zinc-100 pb-4 transition-colors duration-200 group-hover:border-teal-200/80">
+                  <span className="pricing-card-price text-3xl font-extrabold tracking-tight text-zinc-900 transition-colors duration-200">
                     {formatVnd(pkg.amountVnd)}
                   </span>
                   <span className="text-xs font-medium text-zinc-500">
@@ -370,10 +361,10 @@ export function PricingWorkspace({
                 type="button"
                 disabled={Boolean(creatingPkg)}
                 onClick={() => void handleSelectPackage(pkg.id)}
-                className={`mt-6 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold shadow-xs transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`pricing-card-cta mt-6 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-xs font-bold shadow-xs transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                   pkg.popular
-                    ? "bg-teal-600 text-white hover:bg-teal-700 group-hover:shadow-md group-hover:shadow-teal-600/25"
-                    : "bg-zinc-900 text-white group-hover:bg-teal-600 group-hover:shadow-md group-hover:shadow-teal-600/20 hover:bg-teal-700"
+                    ? "bg-teal-600 text-white hover:bg-teal-700"
+                    : "bg-zinc-900 text-white hover:bg-teal-700"
                 }`}
               >
                 {isBusy ? (

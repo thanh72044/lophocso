@@ -974,13 +974,21 @@ export function ReportsWorkspace({
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
-                    Link phiếu trực tuyến kèm mã QR cho từng phụ huynh được mở
-                    khóa ở <strong>gói Pro</strong>. Ở gói Miễn phí, thầy cô vẫn
-                    có thể soạn nhận xét và dùng nút{" "}
-                    <strong>Sao chép gửi Zalo Phụ huynh</strong> hoặc{" "}
-                    <strong>In / Lưu PDF phiếu</strong> ở trên hoàn toàn miễn
-                    phí!
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs leading-5 text-amber-900">
+                    <p className="min-w-0 flex-1">
+                      Link phiếu trực tuyến kèm mã QR cho từng phụ huynh được mở
+                      khóa ở <strong>gói Pro</strong>. Ở gói Miễn phí, thầy cô
+                      vẫn có thể soạn nhận xét và dùng nút{" "}
+                      <strong>Sao chép gửi Zalo Phụ huynh</strong> hoặc{" "}
+                      <strong>In / Lưu PDF phiếu</strong> ở trên hoàn toàn miễn
+                      phí!
+                    </p>
+                    <Link
+                      href="/pricing"
+                      className="inline-flex min-h-9 shrink-0 items-center rounded-xl bg-amber-600 px-3.5 text-xs font-bold text-white hover:bg-amber-700"
+                    >
+                      Xem gói Pro →
+                    </Link>
                   </div>
                 )}
               </div>

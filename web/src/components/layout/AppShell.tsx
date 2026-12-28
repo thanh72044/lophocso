@@ -25,7 +25,7 @@ export interface AppShellProps {
   role?: "teacher" | "admin";
   plan: "free" | "pro";
   aiCredits: number;
-  activePath: "/dashboard" | "/classes" | "/exams" | "/reports";
+  activePath: "/dashboard" | "/classes" | "/exams" | "/reports" | "/pricing";
   pageTitle?: string;
   /** Focus Mode: tự ẩn sidebar mặc định (dùng cho trang Soạn Ma trận để bảng rộng tối đa) */
   focusMode?: boolean;
@@ -37,10 +37,7 @@ const PRIMARY_NAV = [
   { href: "/classes", label: "Lớp học & Học sinh", icon: Users },
   { href: "/exams", label: "Đề thi & Ma trận", icon: FileSpreadsheet },
   { href: "/reports", label: "Phiếu & Phụ huynh", icon: Award },
-] as const;
-
-const UPCOMING_NAV = [
-  { label: "Nâng cấp & VietQR", stage: "Bước 3.3", icon: Crown },
+  { href: "/pricing", label: "Nâng cấp & VietQR", icon: Crown },
 ] as const;
 
 function getInitials(name: string, email: string): string {
@@ -154,31 +151,6 @@ export function AppShell({
             })}
           </nav>
         </div>
-
-        {/* Nhóm tính năng sắp ra mắt */}
-        {!isCompact && (
-          <div className="mt-6">
-            <p className="mb-2 px-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">
-              Lộ trình tiếp theo
-            </p>
-            <div className="space-y-1">
-              {UPCOMING_NAV.map(({ label, stage, icon: Icon }) => (
-                <div
-                  key={label}
-                  className="flex min-h-9 items-center justify-between rounded-xl px-3 py-1.5 text-xs text-zinc-400"
-                >
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{label}</span>
-                  </span>
-                  <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
-                    {stage}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Đáy Sidebar: Gói cước + Lượt AI + Hồ sơ */}

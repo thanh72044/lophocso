@@ -17,6 +17,7 @@ const PROTECTED_API_PREFIXES = [
   "/api/exams",
   "/api/game/sessions",
   "/api/reports",
+  "/api/payments",
 ];
 
 function copyCookies(source: NextResponse, target: NextResponse) {

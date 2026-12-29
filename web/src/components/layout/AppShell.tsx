@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { SessionGuard } from "@/components/auth/SessionGuard";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { isBetaFullAccessEnabled } from "@/lib/auth/permissions";
 import {
   Award,
   BookOpenCheck,
@@ -66,6 +67,7 @@ export function AppShell({
   const displayName = fullName.trim() || email || "Giáo viên";
   const initials = getInitials(fullName, email);
   const isAdmin = role === "admin";
+  const isBeta = isBetaFullAccessEnabled();
 
   const sidebarContent = (isCompact: boolean, closeDrawer?: () => void) => (
     <div className="flex h-full flex-col justify-between bg-white">
@@ -162,7 +164,7 @@ export function AppShell({
                 <Crown
                   aria-hidden="true"
                   className={`h-3.5 w-3.5 ${
-                    isAdmin
+                    isAdmin || isBeta
                       ? "text-teal-600"
                       : plan === "pro"
                         ? "text-orange-500"
@@ -173,7 +175,9 @@ export function AppShell({
                   ? "Quản trị viên"
                   : plan === "pro"
                     ? "Gói Pro"
-                    : "Gói Miễn phí"}
+                    : isBeta
+                      ? "Trải nghiệm Beta"
+                      : "Gói Miễn phí"}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-700">
                 <Sparkles aria-hidden="true" className="h-3 w-3" />
@@ -183,7 +187,9 @@ export function AppShell({
             <p className="mt-1.5 text-[11px] leading-4 text-zinc-500">
               {isAdmin || plan === "pro"
                 ? "Mở khóa đầy đủ lớp học và xuất đề sạch."
-                : "1 lớp · 20 HS · 2 mã đề · 5 lượt AI dùng thử."}
+                : isBeta
+                  ? "Đang mở miễn phí toàn bộ tính năng Pro trong bản thử nghiệm."
+                  : "1 lớp · 20 HS · 2 mã đề · 5 lượt AI dùng thử."}
             </p>
           </div>
         )}
@@ -305,7 +311,7 @@ export function AppShell({
           <div className="flex items-center gap-2 text-xs">
             <span
               className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold sm:inline-flex ${
-                isAdmin
+                isAdmin || isBeta
                   ? "bg-teal-50 text-teal-800"
                   : plan === "pro"
                     ? "bg-zinc-900 text-white"
@@ -313,7 +319,13 @@ export function AppShell({
               }`}
             >
               <Crown aria-hidden="true" className="h-3.5 w-3.5" />
-              {isAdmin ? "Quản trị viên" : plan === "pro" ? "Gói Pro" : "Miễn phí"}
+              {isAdmin
+                ? "Quản trị viên"
+                : plan === "pro"
+                  ? "Gói Pro"
+                  : isBeta
+                    ? "Beta Full Access"
+                    : "Miễn phí"}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 font-semibold text-orange-700">
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />

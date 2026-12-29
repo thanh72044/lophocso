@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadTypeScript } from "./load-typescript.mjs";
 
 const billingLib = loadTypeScript("src/lib/billing/packages.ts");
+const permLib = loadTypeScript("src/lib/auth/permissions.ts");
 const { PricingWorkspace } = loadTypeScript(
   "src/components/billing/PricingWorkspace.tsx"
 );
@@ -236,5 +237,47 @@ test("SSR render PricingWorkspace hiển thị đầy đủ 4 gói, so sánh quy
   assert.ok(
     yearRows.some((r) => r.selectedValue.includes("Ưu tiên cao nhất"))
   );
+});
+
+test("Chế độ Beta Full Access mở toàn bộ quyền Pro cho tài khoản Free và bật/tắt gọn bằng 1 cờ", () => {
+  const freeUser = { role: "teacher", plan: "free", ai_credits: 20 };
+
+  // Khi bật Beta Full Access -> tài khoản thường được hưởng full Pro
+  assert.equal(permLib.hasProAccess(freeUser, { betaFullAccess: true }), true);
+  const betaLimits = permLib.getPlanLimits(freeUser, { betaFullAccess: true });
+  assert.equal(betaLimits.maxClasses, null);
+  assert.equal(betaLimits.maxStudentsPerClass, 60);
+  assert.equal(betaLimits.maxExamVariants, 12);
+  assert.equal(betaLimits.maxLivePlayers, 60);
+
+  // Khi tắt Beta (mở bán chính thức) -> quay về giới hạn Freemium chuẩn
+  assert.equal(permLib.hasProAccess(freeUser, { betaFullAccess: false }), false);
+  const freeLimits = permLib.getPlanLimits(freeUser, { betaFullAccess: false });
+  assert.equal(freeLimits.maxClasses, 1);
+  assert.equal(freeLimits.maxStudentsPerClass, 20);
+  assert.equal(freeLimits.maxExamVariants, 2);
+  assert.equal(freeLimits.maxLivePlayers, 15);
+
+  // SSR PricingWorkspace ở chế độ Beta hiển thị banner miễn phí và không hiện nút thu tiền
+  const betaHtml = renderToStaticMarkup(
+    React.createElement(PricingWorkspace, {
+      initialPlan: "free",
+      initialPlanExpiresAt: null,
+      initialAiCredits: 20,
+      isAdmin: false,
+      betaFullAccess: true,
+      initialOrders: [],
+      initialBankInfo: {
+        bankBin: "",
+        bankShortName: "Ngân hàng",
+        accountNo: "",
+        accountName: "",
+        configured: false,
+      },
+    })
+  );
+  assert.ok(betaHtml.includes("PHÁT HÀNH THỬ NGHIỆM (BETA)"));
+  assert.ok(betaHtml.includes("Đang mở miễn phí (Bản Beta)"));
+  assert.equal(betaHtml.includes("Thanh toán VietQR"), false);
 });
 

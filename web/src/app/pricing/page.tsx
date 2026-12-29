@@ -3,7 +3,12 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/AppShell";
-import { isAdminUser, resolveUserRole } from "@/lib/auth/permissions";
+import {
+  isAdminUser,
+  isBetaFullAccessEnabled,
+  resolveUserRole,
+} from "@/lib/auth/permissions";
+import { ensureBetaAiCreditsIfEligible } from "@/lib/ai/credits";
 import type { PaymentOrderRow } from "@/lib/billing/packages";
 import { getServerBankConfig } from "@/lib/billing/vietqrServer";
 import { PricingWorkspace } from "@/components/billing/PricingWorkspace";
@@ -53,9 +58,16 @@ async function PricingContent() {
     plan_expires_at: null,
     ai_credits: 5,
   };
+  const role = resolveUserRole(rawProfile.role, user.app_metadata);
+  const adminFlag = isAdminUser({ role });
+  const effectiveCredits = adminFlag
+    ? rawProfile.ai_credits
+    : await ensureBetaAiCreditsIfEligible(user.id, rawProfile.ai_credits);
+
   const profile: ProfileRow = {
     ...rawProfile,
-    role: resolveUserRole(rawProfile.role, user.app_metadata),
+    role,
+    ai_credits: effectiveCredits,
   };
 
   return (
@@ -77,7 +89,8 @@ async function PricingContent() {
           initialPlan={profile.plan}
           initialPlanExpiresAt={profile.plan_expires_at ?? null}
           initialAiCredits={profile.ai_credits}
-          isAdmin={isAdminUser(profile)}
+          isAdmin={adminFlag}
+          betaFullAccess={isBetaFullAccessEnabled()}
           initialOrders={(ordersData as PaymentOrderRow[] | null) ?? []}
           initialBankInfo={getServerBankConfig()}
         />

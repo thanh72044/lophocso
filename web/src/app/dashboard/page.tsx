@@ -9,8 +9,10 @@ import { StandardQuickRefCard } from "@/components/dashboard/StandardQuickRefCar
 import {
   hasProAccess,
   isAdminUser,
+  isBetaFullAccessEnabled,
   resolveUserRole,
 } from "@/lib/auth/permissions";
+import { ensureBetaAiCreditsIfEligible } from "@/lib/ai/credits";
 import {
   extractTeachingDefaults,
   formatTeachingDefaultsSummary,
@@ -112,15 +114,22 @@ async function DashboardContent() {
     ai_credits: 5,
     export_credits: 3,
   };
+  const role = resolveUserRole(rawProfile.role, user.app_metadata);
+  const isAdmin = isAdminUser({ role });
+  const effectiveCredits = isAdmin
+    ? rawProfile.ai_credits
+    : await ensureBetaAiCreditsIfEligible(user.id, rawProfile.ai_credits);
+
   const profile: ProfileRow = {
     ...rawProfile,
-    role: resolveUserRole(rawProfile.role, user.app_metadata),
+    role,
+    ai_credits: effectiveCredits,
   };
 
   const fullName = profile.full_name ?? "";
   const schoolName = profile.school_name ?? "";
   const email = profile.email ?? user.email ?? "";
-  const isAdmin = isAdminUser(profile);
+  const isBeta = isBetaFullAccessEnabled();
   const isPro = hasProAccess(profile);
 
   const totalClasses = classesCount ?? 0;
@@ -582,14 +591,20 @@ async function DashboardContent() {
                 </h2>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    isAdmin
+                    isAdmin || isBeta
                       ? "bg-teal-50 text-teal-800"
                       : isPro
                         ? "bg-zinc-900 text-white"
                         : "bg-zinc-100 text-zinc-700"
                   }`}
                 >
-                  {isAdmin ? "Admin" : isPro ? "Pro" : "Miễn phí"}
+                  {isAdmin
+                    ? "Admin"
+                    : profile.plan === "pro"
+                      ? "Pro"
+                      : isBeta
+                        ? "Beta Full"
+                        : "Miễn phí"}
                 </span>
               </div>
 

@@ -11,13 +11,17 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  KeyRound,
   Loader2,
   Lock,
   MessageSquareText,
+  Phone,
   Plus,
   Printer,
   Save,
   Search,
+  Send,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
@@ -25,12 +29,15 @@ import {
   TrendingUp,
   Users,
   Wand2,
+  X,
 } from "lucide-react";
 import {
   COMMENT_TONE_LABELS,
   buildRuleBasedStudentComment,
+  buildZaloGroupLookupMessage,
   buildZaloParentMessage,
   parsePaperScoreValue,
+  parsePastedParentPhones,
   type CommentTone,
   type ReportSubmissionRow,
   type StudentReportBundle,
@@ -95,6 +102,18 @@ export function ReportsWorkspace({
   const [paperDate, setPaperDate] = useState("");
   const [savingPaperScore, setSavingPaperScore] = useState(false);
   const [deletingPaperId, setDeletingPaperId] = useState<string | null>(null);
+  const [batchGenerating, setBatchGenerating] = useState(false);
+  const [copiedGroupZalo, setCopiedGroupZalo] = useState(false);
+  const [showPhonesModal, setShowPhonesModal] = useState(false);
+  const [phoneDrafts, setPhoneDrafts] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const r of initialReports) {
+      map[r.student.id] = r.parentPhone;
+    }
+    return map;
+  });
+  const [pastePhonesText, setPastePhonesText] = useState("");
+  const [savingPhones, setSavingPhones] = useState(false);
   const [copiedZalo, setCopiedZalo] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -170,6 +189,225 @@ export function ReportsWorkspace({
     () => reports.filter((r) => Boolean(r.savedComment.trim())).length,
     [reports]
   );
+
+  const phoneEnteredCount = useMemo(
+    () => reports.filter((r) => Boolean(r.parentPhone.trim())).length,
+    [reports]
+  );
+
+  function getClassLookupUrl(): string {
+    if (!selectedClass) return "";
+    const path = `/tra-cuu/${encodeURIComponent(selectedClass.id)}`;
+    return typeof window !== "undefined"
+      ? `${window.location.origin}${path}`
+      : path;
+  }
+
+  async function handleBatchGenerateComments() {
+    if (!selectedClass || batchGenerating) return;
+    const missingCount = reports.filter((r) => !r.savedComment.trim()).length;
+    let overwriteExisting = false;
+    if (missingCount === 0) {
+      const ok = window.confirm(
+        "Tất cả học sinh trong lớp đều đã có lời nhận xét. Thầy cô có muốn tạo mới lại mẫu (0đ AI) cho toàn bộ lớp không?"
+      );
+      if (!ok) return;
+      overwriteExisting = true;
+    }
+
+    setBatchGenerating(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch("/api/reports/batch-comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classId: selectedClass.id,
+          tone,
+          overwriteExisting,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        generatedCount?: number;
+        commentsByStudent?: Record<
+          string,
+          { comment: string; updatedAt: string | null }
+        >;
+      };
+      if (!res.ok) {
+        setErrorMsg(data.error ?? "Không thể tạo nhận xét hàng loạt lúc này.");
+        return;
+      }
+
+      const map = data.commentsByStudent ?? {};
+      setReports((prev) =>
+        prev.map((r) =>
+          map[r.student.id]
+            ? {
+                ...r,
+                savedComment: map[r.student.id].comment,
+                savedCommentAt: map[r.student.id].updatedAt,
+              }
+            : r
+        )
+      );
+      setDraftByStudent((prev) => {
+        const next = { ...prev };
+        for (const [stId, item] of Object.entries(map)) {
+          next[stId] = item.comment;
+        }
+        return next;
+      });
+      setSuccessMsg(
+        `Đã tự động lập & lưu lời nhận xét (0đ AI) cho ${data.generatedCount ?? 0} học sinh trong lớp ${selectedClass.name}!`
+      );
+    } catch {
+      setErrorMsg("Mất kết nối mạng khi tạo nhận xét hàng loạt.");
+    } finally {
+      setBatchGenerating(false);
+    }
+  }
+
+  async function handleCopyZaloGroupMessage() {
+    if (!selectedClass || !isPro) return;
+    const msg = buildZaloGroupLookupMessage({
+      className: selectedClass.name,
+      schoolName,
+      teacherName,
+      lookupUrl: getClassLookupUrl(),
+      hasPhoneNumbers: phoneEnteredCount > 0,
+    });
+    try {
+      await navigator.clipboard.writeText(msg);
+      setCopiedGroupZalo(true);
+      window.setTimeout(() => setCopiedGroupZalo(false), 2400);
+    } catch {
+      setErrorMsg("Không sao chép tự động được, thầy cô hãy chọn tay link.");
+    }
+  }
+
+  function handleApplyPastedPhones() {
+    if (!pastePhonesText.trim()) return;
+    const matched = parsePastedParentPhones(
+      pastePhonesText,
+      reports.map((r) => r.student)
+    );
+    if (matched.length === 0) {
+      setErrorMsg(
+        "Chưa khớp được dòng nào. Thầy cô dán theo dạng: Họ và tên [Tab hoặc dấu gạch] Số điện thoại (VD: Lê Hoàng Cường - 0912345678)."
+      );
+      return;
+    }
+    setPhoneDrafts((prev) => {
+      const next = { ...prev };
+      for (const item of matched) {
+        next[item.studentId] = item.phone;
+      }
+      return next;
+    });
+    setPastePhonesText("");
+    setErrorMsg(null);
+    setSuccessMsg(
+      `Đã điền sẵn SĐT cho ${matched.length} học sinh. Bấm "Lưu danh sách SĐT" để ghi vào Supabase!`
+    );
+  }
+
+  async function handleSaveParentPhones() {
+    if (!selectedClass || savingPhones) return;
+    setSavingPhones(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const entries = reports.map((r) => ({
+        studentId: r.student.id,
+        phone: phoneDrafts[r.student.id] ?? "",
+      }));
+      const res = await fetch("/api/reports/parent-phones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          classId: selectedClass.id,
+          entries,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        savedNonEmptyCount?: number;
+        phonesByStudent?: Record<string, string>;
+      };
+      if (!res.ok) {
+        setErrorMsg(data.error ?? "Không thể lưu danh sách SĐT phụ huynh.");
+        return;
+      }
+
+      const savedMap = data.phonesByStudent ?? {};
+      setReports((prev) =>
+        prev.map((r) => ({
+          ...r,
+          parentPhone:
+            r.student.id in savedMap ? savedMap[r.student.id] : r.parentPhone,
+        }))
+      );
+      setPhoneDrafts((prev) => ({ ...prev, ...savedMap }));
+      setSuccessMsg(
+        `Đã lưu vào Supabase danh sách SĐT phụ huynh (${data.savedNonEmptyCount ?? 0}/${reports.length} em có SĐT).`
+      );
+    } catch {
+      setErrorMsg("Mất kết nối mạng khi lưu SĐT phụ huynh.");
+    } finally {
+      setSavingPhones(false);
+    }
+  }
+
+  function handlePrintPinSlips() {
+    if (!selectedClass || typeof window === "undefined") return;
+    const lookupUrl = getClassLookupUrl();
+    const escapeHtml = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const cardsHtml = reports
+      .map(
+        (r) => `
+      <div class="slip">
+        <div class="top">${escapeHtml(schoolName || "LỚP HỌC SỐ")} · LỚP ${escapeHtml(selectedClass.name)}</div>
+        <div class="name">${r.student.order_no}. ${escapeHtml(r.student.full_name)}</div>
+        <div class="row"><strong>Link tra cứu:</strong> ${escapeHtml(lookupUrl)}</div>
+        <div class="row"><strong>Mã PIN bảo mật:</strong> <span class="pin">${escapeHtml(r.lookupPin)}</span>${r.parentPhone ? ` &nbsp;|&nbsp; <strong>Hoặc 4 số cuối SĐT:</strong> ${escapeHtml(r.parentPhone.slice(-4))}` : ""}</div>
+        <div class="note">Quý phụ huynh mở link trên Zalo, nhập Họ tên con + Mã PIN (hoặc 4 số cuối SĐT) để xem phiếu nhận xét riêng tư.</div>
+      </div>`
+      )
+      .join("");
+
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (!win) {
+      setErrorMsg("Trình duyệt đang chặn cửa sổ bật lên để in phiếu cắt.");
+      return;
+    }
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Phiếu mã tra cứu Phụ huynh - Lớp ${escapeHtml(selectedClass.name)}</title>
+    <style>
+      body { font-family: Arial, sans-serif; padding: 16px; color: #111; }
+      h1 { font-size: 16px; margin: 0 0 12px; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .slip { border: 1px dashed #666; border-radius: 8px; padding: 10px 12px; break-inside: avoid; }
+      .top { font-size: 10px; font-weight: 700; color: #0f766e; text-transform: uppercase; }
+      .name { font-size: 14px; font-weight: 800; margin: 4px 0 6px; }
+      .row { font-size: 11px; margin: 3px 0; word-break: break-all; }
+      .pin { font-family: monospace; font-size: 13px; font-weight: 800; background: #f0fdfa; border: 1px solid #14b8a6; padding: 1px 6px; border-radius: 4px; }
+      .note { font-size: 10px; color: #555; margin-top: 6px; }
+      @media print { body { padding: 0; } }
+    </style></head><body>
+    <h1>PHIẾU CẮT MÃ TRA CỨU PHỤ HUYNH — LỚP ${escapeHtml(selectedClass.name)}</h1>
+    <div class="grid">${cardsHtml}</div>
+    <script>window.onload = function(){ window.print(); };</script>
+    </body></html>`);
+    win.document.close();
+  }
 
   function updateDraft(studentId: string, nextText: string) {
     setDraftByStudent((prev) => ({ ...prev, [studentId]: nextText }));
@@ -519,6 +757,102 @@ export function ReportsWorkspace({
           </Link>
         </div>
       </section>
+
+      {/* Thanh Gửi hàng loạt 1 Link Nhóm Zalo Lớp (0đ phí · Bảo mật từng phụ huynh) */}
+      {reports.length > 0 && (
+        <section className="print:hidden rounded-2xl border border-teal-200 bg-gradient-to-r from-teal-50/80 via-white to-sky-50/60 p-5 shadow-2xs">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Gửi 1 lần cho cả Nhóm Zalo · Bảo mật từng phụ huynh
+                </span>
+                <span className="text-xs font-semibold text-teal-900">
+                  {commentedCount}/{reports.length} phiếu đã viết ·{" "}
+                  {phoneEnteredCount}/{reports.length} em có SĐT PH · 100% có
+                  Mã PIN 6 ký tự
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs leading-5 text-zinc-600">
+                Thay vì nhắn lẻ từng người, thầy cô chỉ cần bấm{" "}
+                <strong>Tạo nhận xét cả lớp</strong> rồi thả{" "}
+                <strong>duy nhất 1 link tra cứu</strong> vào nhóm Zalo lớp.
+                Phụ huynh mở link nhập <strong>Họ tên con + SĐT Phụ huynh (4 số cuối)</strong>{" "}
+                hoặc <strong>Mã PIN 6 ký tự</strong> để xem phiếu riêng tư của
+                đúng con mình (0đ phí).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={batchGenerating}
+                onClick={() => void handleBatchGenerateComments()}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-teal-300 bg-white px-3.5 text-xs font-bold text-teal-800 shadow-2xs transition hover:bg-teal-50 disabled:opacity-50"
+              >
+                {batchGenerating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Wand2 className="h-4 w-4" />
+                )}
+                {batchGenerating
+                  ? "Đang lập cả lớp..."
+                  : "Tạo nhận xét cả lớp (0đ AI)"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPhonesModal(true)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 text-xs font-bold text-zinc-800 shadow-2xs transition hover:bg-zinc-50"
+              >
+                <KeyRound className="h-4 w-4 text-teal-700" />
+                SĐT &amp; Mã PIN cả lớp
+              </button>
+
+              {isPro ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyZaloGroupMessage()}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-600 px-4 text-xs font-bold text-white shadow-xs transition hover:bg-teal-700"
+                  >
+                    {copiedGroupZalo ? (
+                      <>
+                        <Check className="h-4 w-4" />
+                        Đã chép tin gửi Nhóm Zalo
+                      </>
+                    ) : (
+                      <>
+                        <Send className="h-4 w-4" />
+                        Sao chép gửi Nhóm Zalo (1 link)
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={`/tra-cuu/${encodeURIComponent(selectedClass.id)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-800 transition hover:bg-sky-100"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Mở thử cổng tra cứu
+                  </a>
+                </>
+              ) : (
+                <Link
+                  href="/pricing"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-bold text-white hover:bg-amber-700"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Mở Link Nhóm Zalo (Gói Pro)
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {errorMsg && (
         <div
@@ -1178,6 +1512,143 @@ export function ReportsWorkspace({
               </article>
             </section>
           )}
+        </div>
+      )}
+
+      {/* Modal Quản lý SĐT Phụ huynh & Mã PIN 6 ký tự cho cả lớp */}
+      {showPhonesModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/55 p-4 backdrop-blur-xs"
+        >
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-100 p-5">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-teal-700">
+                  Bảo mật tra cứu cho Phụ huynh · Lớp {selectedClass.name}
+                </p>
+                <h2 className="mt-0.5 text-lg font-extrabold text-zinc-900">
+                  SĐT Phụ huynh &amp; Mã PIN 6 ký tự cả lớp
+                </h2>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Phụ huynh có thể dùng <strong>4 số cuối SĐT</strong> (nếu thầy
+                  cô nhập bên dưới) hoặc <strong>Mã PIN 6 ký tự</strong> tự cấp
+                  sẵn để mở phiếu của đúng con mình.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng hộp thoại"
+                onClick={() => setShowPhonesModal(false)}
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              {/* Ô dán nhanh danh sách Họ tên + SĐT từ Excel */}
+              <div className="rounded-xl border border-zinc-200 bg-[#f7f8fa] p-3.5">
+                <p className="text-xs font-bold text-zinc-800">
+                  Dán nhanh từ Excel (Họ tên + SĐT mỗi dòng — không bắt buộc)
+                </p>
+                <textarea
+                  rows={2}
+                  value={pastePhonesText}
+                  onChange={(e) => setPastePhonesText(e.target.value)}
+                  placeholder={"VD:\nNguyễn Văn An\t0912345678\nLê Hoàng Cường - 0987654321"}
+                  className="mt-1.5 w-full rounded-xl border border-zinc-200 bg-white p-2.5 text-xs text-zinc-900 outline-none focus:border-teal-500"
+                />
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleApplyPastedPhones}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-zinc-900 px-3 text-xs font-bold text-white hover:bg-zinc-800"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    Khớp tự động vào bảng dưới
+                  </button>
+                </div>
+              </div>
+
+              {/* Bảng SĐT & Mã PIN từng học sinh */}
+              <div className="overflow-x-auto rounded-xl border border-zinc-200">
+                <table className="w-full min-w-[520px] text-left text-xs">
+                  <thead className="border-b border-zinc-100 bg-[#f7f8fa] font-semibold text-zinc-500">
+                    <tr>
+                      <th className="px-3.5 py-2.5">#</th>
+                      <th className="px-3.5 py-2.5">Họ và tên</th>
+                      <th className="px-3.5 py-2.5">SĐT Phụ huynh (tùy chọn)</th>
+                      <th className="px-3.5 py-2.5">Mã PIN 6 ký tự</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {reports.map((r) => (
+                      <tr key={r.student.id}>
+                        <td className="px-3.5 py-2 text-zinc-500">
+                          {r.student.order_no}
+                        </td>
+                        <td className="px-3.5 py-2 font-bold text-zinc-900">
+                          {r.student.full_name}
+                        </td>
+                        <td className="px-3.5 py-2">
+                          <input
+                            type="tel"
+                            aria-label={`SĐT phụ huynh của ${r.student.full_name}`}
+                            value={phoneDrafts[r.student.id] ?? ""}
+                            onChange={(e) =>
+                              setPhoneDrafts((prev) => ({
+                                ...prev,
+                                [r.student.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="VD: 0912345678"
+                            className="min-h-9 w-full max-w-[180px] rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-900 outline-none focus:border-teal-500"
+                          />
+                        </td>
+                        <td className="px-3.5 py-2">
+                          <span className="inline-block rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1 font-mono text-xs font-extrabold text-teal-900">
+                            {r.lookupPin}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-zinc-100 bg-[#f7f8fa] px-5 py-3.5">
+              <button
+                type="button"
+                onClick={handlePrintPinSlips}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 text-xs font-bold text-zinc-800 hover:bg-zinc-50"
+              >
+                <Printer className="h-4 w-4 text-teal-700" />
+                In phiếu cắt Mã PIN cả lớp
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPhonesModal(false)}
+                  className="min-h-10 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPhones}
+                  onClick={() => void handleSaveParentPhones()}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-600 px-5 text-xs font-bold text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
+                  {savingPhones ? "Đang lưu..." : "Lưu danh sách SĐT"}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -8,6 +8,9 @@ const reportLib = loadTypeScript("src/lib/reports/parentReport.ts");
 const { ReportsWorkspace } = loadTypeScript(
   "src/components/reports/ReportsWorkspace.tsx"
 );
+const { ParentClassLookup } = loadTypeScript(
+  "src/components/reports/ParentClassLookup.tsx"
+);
 
 function makeSampleData() {
   const students = [
@@ -283,5 +286,128 @@ test("Chỉ lấy điểm Thi Online + điểm Thi giấy nhập tay, KHÔNG tr�
   );
   // Log điểm giấy không bị lọt vào danh sách nhật ký sao
   assert.equal(an.behavior.recentLogs.length, 1);
+});
+
+test("Xác thực 2 yếu tố tra cứu phụ huynh (Họ tên + 4 số cuối SĐT hoặc Mã PIN 6 ký tự) & dán nhanh Excel", () => {
+  const { students, behaviorLogs, submissions } = makeSampleData();
+  const phoneLog = {
+    id: "log-phone-1",
+    student_id: "st-1",
+    points: 0,
+    reason: reportLib.encodeParentPhoneReason("0912-345-678"),
+    created_at: "2026-12-28T00:00:00.000Z",
+  };
+
+  const reports = reportLib.buildClassStudentReports({
+    className: "8A1",
+    students,
+    behaviorLogs: [...behaviorLogs, phoneLog],
+    submissions,
+  });
+
+  const an = reports[0];
+  assert.equal(an.parentPhone, "0912345678");
+  assert.equal(an.lookupPin, "A1B2C3");
+  // Log SĐT không lọt vào nhật ký sao thi đua
+  assert.equal(an.behavior.recentLogs.length, 1);
+
+  // Khớp Họ tên (không cần dấu vẫn nhận) + 4 số cuối SĐT
+  assert.equal(
+    reportLib.verifyParentLookupMatch({
+      inputName: "nguyen van an",
+      inputSecret: "5678",
+      studentName: an.student.full_name,
+      parentPhone: an.parentPhone,
+      lookupPin: an.lookupPin,
+    }),
+    true
+  );
+
+  // Khớp Họ tên + SĐT đầy đủ
+  assert.equal(
+    reportLib.verifyParentLookupMatch({
+      inputName: "Nguyễn Văn An",
+      inputSecret: "0912 345 678",
+      studentName: an.student.full_name,
+      parentPhone: an.parentPhone,
+      lookupPin: an.lookupPin,
+    }),
+    true
+  );
+
+  // Khớp Họ tên + Mã PIN 6 ký tự (không phân biệt hoa/thường)
+  assert.equal(
+    reportLib.verifyParentLookupMatch({
+      inputName: "Nguyễn Văn An",
+      inputSecret: "a1b2c3",
+      studentName: an.student.full_name,
+      parentPhone: an.parentPhone,
+      lookupPin: an.lookupPin,
+    }),
+    true
+  );
+
+  // Sai SĐT/PIN hoặc sai tên -> TỪ CHỐI tuyệt đối
+  assert.equal(
+    reportLib.verifyParentLookupMatch({
+      inputName: "Nguyễn Văn An",
+      inputSecret: "9999",
+      studentName: an.student.full_name,
+      parentPhone: an.parentPhone,
+      lookupPin: an.lookupPin,
+    }),
+    false
+  );
+  assert.equal(
+    reportLib.verifyParentLookupMatch({
+      inputName: "Trần Thị Bình",
+      inputSecret: "5678",
+      studentName: an.student.full_name,
+      parentPhone: an.parentPhone,
+      lookupPin: an.lookupPin,
+    }),
+    false
+  );
+
+  // Dán nhanh danh sách SĐT từ Excel
+  const pasted = reportLib.parsePastedParentPhones(
+    "1. Nguyễn Văn An\t0912.345.678\nTrần Thị Bình - 0988777666",
+    students
+  );
+  assert.equal(pasted.length, 2);
+  assert.equal(pasted[0].phone, "0912345678");
+  assert.equal(pasted[1].phone, "0988777666");
+
+  // Tin nhắn gửi Nhóm Zalo chung 1 link
+  const groupMsg = reportLib.buildZaloGroupLookupMessage({
+    className: "8A1",
+    schoolName: "THCS Nguyễn Du",
+    teacherName: "Cô Lan",
+    lookupUrl: "https://lophocso-beta.vercel.app/tra-cuu/cls-8a1",
+    hasPhoneNumbers: true,
+  });
+  assert.ok(groupMsg.includes("LỚP 8A1"));
+  assert.ok(groupMsg.includes("/tra-cuu/cls-8a1"));
+  assert.ok(groupMsg.includes("4 số cuối SĐT"));
+
+  // SSR trang tra cứu công khai KHÔNG lộ bất kỳ tên học sinh hay điểm nào trước khi xác thực
+  const lookupHtml = renderToStaticMarkup(
+    React.createElement(ParentClassLookup, {
+      status: "ok",
+      classInfo: {
+        id: "cls-8a1",
+        name: "8A1",
+        grade: "Lớp 8",
+        school_year: "2025-2026",
+      },
+      schoolName: "THCS Nguyễn Du",
+      teacherName: "Cô Lan",
+      hasPhoneNumbers: true,
+    })
+  );
+  assert.ok(lookupHtml.includes("Tra cứu Phiếu nhận xét — Lớp 8A1"));
+  assert.ok(lookupHtml.includes("Bảo mật riêng tư"));
+  assert.equal(lookupHtml.includes("Nguyễn Văn An"), false);
+  assert.equal(lookupHtml.includes("A1B2C3"), false);
 });
 

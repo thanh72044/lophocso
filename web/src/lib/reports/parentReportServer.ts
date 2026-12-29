@@ -3,8 +3,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasProAccess, resolveUserRole } from "@/lib/auth/permissions";
 import {
   PARENT_COMMENT_PREFIX,
+  PARENT_PHONE_PREFIX,
   buildClassStudentReports,
   encodeParentCommentReason,
+  encodeParentPhoneReason,
+  normalizeParentPhone,
   type ReportBehaviorLogRow,
   type ReportStudentRow,
   type ReportSubmissionRow,
@@ -310,6 +313,157 @@ export async function loadPublicParentReport(
     teacherName,
     schoolName,
     bundle: bundles[0],
+  };
+}
+
+/**
+ * Lưu hàng loạt SĐT phụ huynh của lớp vào behavior_logs (points = 0, tiền tố [SDT_PH], 0 SQL migration).
+ */
+export async function saveClassParentPhones(params: {
+  supabase: SupabaseClient;
+  userId: string;
+  entries: ReadonlyArray<{ studentId: string; phone: string }>;
+}): Promise<Record<string, string>> {
+  const { supabase, userId, entries } = params;
+  if (entries.length === 0) return {};
+
+  const studentIds = entries.map((e) => e.studentId);
+  await supabase
+    .from("behavior_logs")
+    .delete()
+    .eq("user_id", userId)
+    .in("student_id", studentIds)
+    .eq("points", 0)
+    .like("reason", `${PARENT_PHONE_PREFIX}%`);
+
+  const toInsert: Array<{
+    student_id: string;
+    user_id: string;
+    points: number;
+    reason: string;
+  }> = [];
+  const resultMap: Record<string, string> = {};
+
+  for (const entry of entries) {
+    const cleanPhone = normalizeParentPhone(entry.phone);
+    resultMap[entry.studentId] = cleanPhone;
+    if (cleanPhone) {
+      toInsert.push({
+        student_id: entry.studentId,
+        user_id: userId,
+        points: 0,
+        reason: encodeParentPhoneReason(cleanPhone),
+      });
+    }
+  }
+
+  if (toInsert.length > 0) {
+    const { error } = await supabase.from("behavior_logs").insert(toInsert);
+    if (error) {
+      throw new Error("Không thể lưu danh sách SĐT phụ huynh: " + error.message);
+    }
+  }
+
+  return resultMap;
+}
+
+/**
+ * Tải thông tin công khai tối thiểu của 1 lớp cho trang /tra-cuu/[classId]
+ * (CHỈ trả tên trường, tên lớp, tên giáo viên — TUYỆT ĐỐI KHÔNG lộ danh sách học sinh hay điểm).
+ */
+export async function loadPublicClassLookupMeta(
+  admin: SupabaseClient,
+  classId: string
+): Promise<
+  | { status: "not_found" }
+  | { status: "locked"; className: string; schoolName: string; teacherName: string }
+  | {
+      status: "ok";
+      classInfo: ReportClassRow;
+      schoolName: string;
+      teacherName: string;
+      hasPhoneNumbers: boolean;
+    }
+> {
+  const { data: classData } = await admin
+    .from("classes")
+    .select("id, user_id, name, grade, school_year")
+    .eq("id", classId)
+    .maybeSingle();
+
+  if (!classData) {
+    return { status: "not_found" };
+  }
+
+  const typedClass = classData as ReportClassRow & { user_id: string };
+
+  const [{ data: profileData }, authUserRes, { data: studentIdRows }] =
+    await Promise.all([
+      admin
+        .from("profiles")
+        .select("*")
+        .eq("id", typedClass.user_id)
+        .maybeSingle(),
+      admin.auth.admin.getUserById(typedClass.user_id).catch(() => ({
+        data: { user: null },
+      })),
+      admin
+        .from("students")
+        .select("id")
+        .eq("class_id", typedClass.id)
+        .eq("user_id", typedClass.user_id),
+    ]);
+
+  const profile = profileData as {
+    full_name?: string | null;
+    school_name?: string | null;
+    role?: string | null;
+    plan?: "free" | "pro" | null;
+  } | null;
+
+  const teacherName = profile?.full_name?.trim() ?? "";
+  const schoolName = profile?.school_name?.trim() ?? "";
+  const role = resolveUserRole(
+    profile?.role,
+    authUserRes?.data?.user?.app_metadata ?? null
+  );
+  const plan = profile?.plan ?? "free";
+
+  if (!hasProAccess({ role, plan })) {
+    return {
+      status: "locked",
+      className: typedClass.name,
+      schoolName,
+      teacherName,
+    };
+  }
+
+  const sIds = ((studentIdRows as Array<{ id: string }> | null) ?? []).map(
+    (r) => r.id
+  );
+  let hasPhoneNumbers = false;
+  if (sIds.length > 0) {
+    const { count } = await admin
+      .from("behavior_logs")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", typedClass.user_id)
+      .in("student_id", sIds)
+      .eq("points", 0)
+      .like("reason", `${PARENT_PHONE_PREFIX}%`);
+    hasPhoneNumbers = (count ?? 0) > 0;
+  }
+
+  return {
+    status: "ok",
+    classInfo: {
+      id: typedClass.id,
+      name: typedClass.name,
+      grade: typedClass.grade,
+      school_year: typedClass.school_year,
+    },
+    schoolName,
+    teacherName,
+    hasPhoneNumbers,
   };
 }
 

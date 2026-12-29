@@ -1,5 +1,6 @@
 export const PARENT_COMMENT_PREFIX = "[NHAN_XET_PH]";
 export const PAPER_SCORE_PREFIX = "[DIEM_GIAY]";
+export const PARENT_PHONE_PREFIX = "[SDT_PH]";
 
 export type CommentTone = "than_thien" | "khich_le" | "trang_trong";
 
@@ -64,6 +65,10 @@ export interface StudentReportBundle {
   exams: StudentExamDigest;
   savedComment: string;
   savedCommentAt: string | null;
+  /** SĐT phụ huynh đã lưu (chỉ chữ số, rỗng nếu chưa nhập) */
+  parentPhone: string;
+  /** Mã PIN 6 ký tự tự sinh cố định cho từng học sinh (dùng khi chưa có SĐT hoặc dự phòng) */
+  lookupPin: string;
 }
 
 /** Mã hóa lời nhận xét phụ huynh để lưu gọn trong behavior_logs (points = 0, không cần migration SQL). */
@@ -160,6 +165,168 @@ export function decodePaperScoreLog(
   }
 }
 
+/** Chuẩn hóa SĐT phụ huynh (chỉ giữ chữ số, hợp lệ 9–12 số; trả rỗng nếu xóa). */
+export function normalizeParentPhone(raw: unknown): string {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  if (digits.length < 9 || digits.length > 12) return "";
+  return digits;
+}
+
+export function encodeParentPhoneReason(phoneDigits: string): string {
+  return `${PARENT_PHONE_PREFIX}${normalizeParentPhone(phoneDigits)}`;
+}
+
+export function isParentPhoneLog(
+  log: Pick<ReportBehaviorLogRow, "points" | "reason">
+): boolean {
+  return (
+    Number(log.points) === 0 &&
+    typeof log.reason === "string" &&
+    log.reason.startsWith(PARENT_PHONE_PREFIX)
+  );
+}
+
+export function decodeParentPhoneReason(reason: string): string {
+  if (!reason.startsWith(PARENT_PHONE_PREFIX)) return "";
+  return normalizeParentPhone(reason.slice(PARENT_PHONE_PREFIX.length));
+}
+
+/** Sinh mã PIN tra cứu 6 ký tự in hoa ổn định từ parent_share_code của học sinh (0đ, không cần cột mới). */
+export function deriveStudentLookupPin(
+  parentShareCode: string | null | undefined,
+  fallbackId?: string
+): string {
+  const clean = (parentShareCode ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  if (clean.length >= 6) return clean.slice(0, 6);
+  const idClean = (fallbackId ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  return (clean + idClean).slice(0, 6).padEnd(6, "0");
+}
+
+/** Bỏ dấu tiếng Việt để hỗ trợ phụ huynh gõ nhanh trên điện thoại không bị kẹt vì thiếu dấu thanh. */
+export function stripVietnameseAccents(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Đối chiếu bảo mật 2 yếu tố: Họ tên học sinh + (SĐT phụ huynh đầy đủ/4-6 số cuối HOẶC Mã PIN 6 ký tự).
+ * Phải khớp ĐỒNG THỜI cả họ tên lẫn mã bí mật mới cho xem phiếu.
+ */
+export function verifyParentLookupMatch(params: {
+  inputName: string;
+  inputSecret: string;
+  studentName: string;
+  parentPhone: string;
+  lookupPin: string;
+}): boolean {
+  const cleanInputName = stripVietnameseAccents(params.inputName);
+  const cleanStudentName = stripVietnameseAccents(params.studentName);
+  if (!cleanInputName || cleanInputName !== cleanStudentName) {
+    return false;
+  }
+
+  const rawSecret = params.inputSecret.trim();
+  if (!rawSecret) return false;
+
+  // Kiểm tra khớp Mã PIN 6 ký tự (không phân biệt hoa/thường, bỏ khoảng trắng/dấu gạch)
+  const cleanAlnum = rawSecret.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  const expectedPin = params.lookupPin.trim().toUpperCase();
+  if (expectedPin && cleanAlnum === expectedPin) {
+    return true;
+  }
+
+  // Kiểm tra khớp SĐT phụ huynh (đầy đủ hoặc tối thiểu 4 số cuối)
+  const savedPhone = normalizeParentPhone(params.parentPhone);
+  const secretDigits = rawSecret.replace(/\D/g, "");
+  if (savedPhone && secretDigits.length >= 4) {
+    if (secretDigits === savedPhone) return true;
+    if (secretDigits.length <= savedPhone.length && savedPhone.endsWith(secretDigits)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** Tạo tin nhắn gửi 1 lần vào Nhóm Zalo chung của lớp kèm 1 link tra cứu bảo mật. */
+export function buildZaloGroupLookupMessage(params: {
+  className: string;
+  schoolName: string;
+  teacherName: string;
+  lookupUrl: string;
+  hasPhoneNumbers: boolean;
+}): string {
+  const lines: string[] = [];
+  lines.push(`📢 THÔNG BÁO PHIẾU NHẬN XÉT HỌC TẬP — LỚP ${params.className.toUpperCase()}`);
+  if (params.schoolName.trim()) {
+    lines.push(`🏫 ${params.schoolName.trim()}`);
+  }
+  lines.push("");
+  lines.push(
+    `Kính gửi Quý Phụ huynh lớp ${params.className}, thầy/cô đã cập nhật điểm kiểm tra, điểm sao thi đua và lời nhận xét mới nhất của các em.`
+  );
+  lines.push("");
+  lines.push(`🔗 Link tra cứu bảo mật (chỉ xem được phiếu của con mình):`);
+  lines.push(params.lookupUrl);
+  lines.push("");
+  lines.push("🔐 Hướng dẫn mở phiếu:");
+  lines.push("1. Bấm vào đường link trên (không cần đăng nhập).");
+  lines.push(
+    params.hasPhoneNumbers
+      ? "2. Nhập Họ và tên con + 4 số cuối SĐT Phụ huynh (hoặc Mã PIN 6 ký tự thầy/cô đã cấp)."
+      : "2. Nhập Họ và tên con + Mã PIN 6 ký tự riêng thầy/cô đã phát cho gia đình."
+  );
+  if (params.teacherName.trim()) {
+    lines.push("");
+    lines.push(`Trân trọng cảm ơn Quý Phụ huynh!\n— GV ${params.teacherName.trim()}`);
+  }
+  return lines.join("\n");
+}
+
+/** Phân tích danh sách dán nhanh từ Excel dạng "Họ tên <tab/phẩy/gạch> SĐT" để gán nhanh vào lớp. */
+export function parsePastedParentPhones(
+  rawText: string,
+  students: readonly Pick<ReportStudentRow, "id" | "full_name">[]
+): Array<{ studentId: string; phone: string }> {
+  const byNormName = new Map<string, string>();
+  for (const st of students) {
+    byNormName.set(stripVietnameseAccents(st.full_name), st.id);
+  }
+
+  const matched = new Map<string, string>();
+  for (const line of rawText.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const phoneMatch = /(0\d[\d\s.-]{7,13}\d)/.exec(trimmed);
+    if (!phoneMatch) continue;
+    const phone = normalizeParentPhone(phoneMatch[1]);
+    if (!phone) continue;
+
+    const namePart = trimmed
+      .slice(0, phoneMatch.index)
+      .replace(/^\d+[.)\s-]+/, "")
+      .replace(/[\s\-–—|,;:]+$/, "")
+      .trim();
+    if (!namePart) continue;
+
+    const studentId = byNormName.get(stripVietnameseAccents(namePart));
+    if (studentId) {
+      matched.set(studentId, phone);
+    }
+  }
+
+  return Array.from(matched.entries()).map(([studentId, phone]) => ({
+    studentId,
+    phone,
+  }));
+}
+
 /** Chuẩn hóa họ tên tiếng Việt để đối chiếu bài thi Online/Game Live với danh sách lớp. */
 export function normalizeVietnamesePersonName(raw: string): string {
   return raw
@@ -199,6 +366,7 @@ export function buildClassStudentReports(params: {
 }): StudentReportBundle[] {
   const logsByStudent = new Map<string, ReportBehaviorLogRow[]>();
   const paperScoreLogsByStudent = new Map<string, ReportBehaviorLogRow[]>();
+  const parentPhoneByStudent = new Map<string, string>();
   const savedCommentByStudent = new Map<
     string,
     { text: string; createdAt: string }
@@ -219,6 +387,16 @@ export function buildClassStudentReports(params: {
             createdAt: log.created_at,
           });
         }
+      }
+      continue;
+    }
+
+    if (isParentPhoneLog(log)) {
+      if (!parentPhoneByStudent.has(log.student_id)) {
+        parentPhoneByStudent.set(
+          log.student_id,
+          decodeParentPhoneReason(log.reason)
+        );
       }
       continue;
     }
@@ -319,6 +497,8 @@ export function buildClassStudentReports(params: {
       },
       savedComment: saved?.text ?? "",
       savedCommentAt: saved?.createdAt ?? null,
+      parentPhone: parentPhoneByStudent.get(student.id) ?? "",
+      lookupPin: deriveStudentLookupPin(student.parent_share_code, student.id),
     };
   });
 }

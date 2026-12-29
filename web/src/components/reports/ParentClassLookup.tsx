@@ -401,7 +401,7 @@ export function ParentClassLookup({
                 autoComplete="off"
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
-                placeholder="Ví dụ: Lê Hoàng Cường"
+                placeholder="Ví dụ: Nguyễn Minh Anh"
                 className="min-h-11 w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-3.5 pl-10 text-sm text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
               />
             </div>
@@ -428,8 +428,8 @@ export function ParentClassLookup({
                 onChange={(e) => setSecret(e.target.value)}
                 placeholder={
                   hasPhoneNumbers
-                    ? "VD: 5678 hoặc 0912345678 hoặc 7CB89B"
-                    : "VD: 7CB89B"
+                    ? "VD: 1234 hoặc 09xxxxxxxx hoặc X9Y8Z7"
+                    : "VD: X9Y8Z7"
                 }
                 className="min-h-11 w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-11 pl-10 text-sm font-semibold text-zinc-900 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15"
               />
